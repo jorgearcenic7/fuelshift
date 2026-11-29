@@ -63,6 +63,8 @@ Consultar `docs/codex-ecc.md` antes de configurar ECC.
 
 Mantener el estilo existente y código sencillo, modular y explicable por el propietario. Los comentarios deben ser naturales, profesionales y concisos; en español cuando expliquen decisiones de dominio. Explicar motivos, reglas de negocio, límites deliberados, casos límite, seguridad, ahorro de recursos o alternativas descartadas cuando aporten contexto. No repetir el código, introducir errores deliberados ni simular autoría humana.
 
-## Preparación de FuelShift 1.2.0
+## FuelShift 1.2.0: rutas
 
-La Fase 0 solo prepara metodología, agentes y skills. No autoriza implementar rutas o ahorro neto ni modificar aplicación, pipeline, dependencias, infraestructura, workflows o ADR existentes. Cloudflare Workers y el proveedor de rutas requieren una decisión arquitectónica posterior, con coste operativo de 0 €/mes verificado antes de su aprobación.
+La Fase 0 (metodología, agentes y skills) está cerrada. El ahorro neto por carretera y el intermediario de rutas ya están implementados según la [ADR 0007](docs/decisions/0007-intermediario-de-rutas.md) (Geoapify vía Cloudflare Workers Free, 0 €/mes confirmado por escrito).
+
+El planificador de rutas avanza en tres PR que el propietario aprueba por separado: sección `/rutas/` con el motor actual de una parada; optimizador de varias paradas; integración visual. Ninguna PR empieza sin aprobar la anterior. Cambiar contrato, límites o presupuesto del Worker requiere una ADR nueva aprobada; la ADR 0007 no se reescribe. Las pruebas E2E usan siempre el Worker simulado (`npm run build:e2e`), nunca la clave ni la cuota de producción. [docs/rutas-research.md](docs/rutas-research.md) recoge referencias, licencias y decisiones.

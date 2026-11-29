@@ -612,6 +612,474 @@
     0 2px 8px rgb(15 29 46 / 30%);
 }
 
+/* ===================== Rutas ===================== */
+
+/* Mapa a pantalla completa bajo la cabecera; en móvil, también sobre la barra
+   inferior. Solo se desplazan los paneles, nunca el documento. */
+.route-workspace {
+  position: relative;
+  height: calc(100dvh - var(--header-h));
+  overflow: hidden;
+  isolation: isolate;
+}
+
+html:has(.route-workspace),
+body:has(.route-workspace) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@media (max-width: 47.999rem) {
+  .route-workspace {
+    height: calc(
+      100dvh - var(--header-h) - var(--tabbar-h) - env(safe-area-inset-bottom)
+    );
+  }
+}
+
+/* Buscador flotante. Si el teclado reduce la zona visible (--keyboard-free),
+   se desplaza por dentro en lugar de quedar tapado. */
+.route-search-position {
+  position: absolute;
+  z-index: 20;
+  top: 1rem;
+  left: 1rem;
+  width: 23.5rem;
+  max-width: calc(100% - 2rem);
+}
+
+.route-search {
+  display: flex;
+  max-height: calc(var(--keyboard-free, 100dvh) - 2rem);
+  flex-direction: column;
+  gap: 0.5rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem;
+  border-radius: 1.125rem;
+}
+
+@media (max-width: 47.999rem) {
+  .route-search-position {
+    top: 0.625rem;
+    right: 0.625rem;
+    left: 0.625rem;
+    width: auto;
+    max-width: none;
+  }
+
+  .route-search {
+    max-height: calc(var(--keyboard-free, 100dvh) - 1.25rem);
+  }
+}
+
+.route-places {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.place-row {
+  display: flex;
+  min-height: 3rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0 0.25rem 0 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--mist);
+  transition:
+    background-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+
+.place-row-input:focus-within {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* 16 px como mínimo: iOS no amplía la página al enfocar el campo. */
+.place-input {
+  min-width: 0;
+  height: 2.75rem;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 0.125rem 0 0;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  outline: none;
+}
+
+.place-input::placeholder {
+  color: var(--placeholder);
+  font-weight: 500;
+}
+
+.place-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.place-dot {
+  display: block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 999px;
+}
+
+/* Mismos símbolos que los extremos de la ruta en el mapa. */
+.place-dot-origin {
+  background: #fff;
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.place-dot-destination {
+  background: var(--ink);
+  box-shadow:
+    inset 0 0 0 2.5px #fff,
+    0 0 0 1.5px var(--ink);
+}
+
+/* Línea de puntos entre salida y destino, alineada con los símbolos. */
+.route-places-divider {
+  width: 0;
+  height: 0.375rem;
+  margin-left: calc(0.875rem + 0.375rem - 1px);
+  border-left: 2px dotted rgb(15 29 46 / 24%);
+}
+
+.place-icon-button {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.625rem;
+  color: var(--muted);
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.place-icon-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.route-swap {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  box-shadow: 0 0 0 1px var(--line-strong);
+  transition:
+    background-color 160ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.route-swap:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.route-search-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.route-vehicle {
+  display: flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.125rem 0.75rem 0;
+  border-radius: 0.75rem;
+  background: var(--mist);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: left;
+  transition: background-color 160ms var(--ease-out);
+}
+
+.place-suggestions {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+  border-top: 1px solid var(--line);
+}
+
+.route-search-collapsed {
+  display: flex;
+  width: 100%;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.125rem 0.5rem 0;
+  font-size: 0.9375rem;
+}
+
+/* Controles del mapa: zoom y encuadre del recorrido. */
+.route-controls-position {
+  top: 1rem;
+  right: 1rem;
+}
+
+@media (max-width: 47.999rem) {
+  .route-controls-position {
+    top: calc(var(--route-card-bottom, 4rem) + 0.625rem);
+    right: 0.625rem;
+  }
+}
+
+.route-map-control-group {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: rgb(255 255 255 / 96%);
+  box-shadow:
+    0 0 0 1px rgb(15 29 46 / 7%),
+    0 8px 22px -12px rgb(15 29 46 / 40%);
+}
+
+.route-map-control {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  color: var(--ink-2);
+  transition: background-color 160ms var(--ease-out);
+}
+
+.route-map-control + .route-map-control {
+  border-top: 1px solid var(--line);
+}
+
+.route-map-control:active {
+  background: var(--mist);
+}
+
+/* Escala y atribución de MapLibre, siempre por encima del panel del viaje. */
+.route-workspace .maplibregl-ctrl-bottom-left,
+.route-workspace .maplibregl-ctrl-bottom-right {
+  bottom: var(--route-panel-clearance, 0px);
+  transition: bottom 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.route-workspace[data-mobile="true"] .maplibregl-ctrl-scale {
+  display: none;
+}
+
+.route-data-error {
+  top: calc(var(--route-card-bottom, 4rem) + 1rem);
+  left: 1rem;
+}
+
+/* Panel del viaje en escritorio: flotante, plegable y sin ocupar todo el ancho. */
+.route-dock {
+  position: absolute;
+  z-index: 20;
+  bottom: 1rem;
+  left: max(calc(50% - 18.5rem), 25.5rem);
+  display: flex;
+  width: min(37rem, calc(100% - 26.5rem));
+  max-height: min(54%, calc(100% - 2rem));
+  flex-direction: column;
+  padding: 0.875rem 1rem 0.875rem 1.125rem;
+  border-radius: 1.25rem;
+}
+
+/* En tableta el buscador y el panel comparten columna: el panel ocupa el
+   ancho y no sube más allá del buscador. */
+@media (max-width: 73.749rem) {
+  .route-dock {
+    right: 1rem;
+    left: 1rem;
+    width: auto;
+    max-height: min(54%, calc(100% - var(--route-card-bottom, 0px) - 2rem));
+  }
+}
+
+.route-dock-header {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.route-dock-toggle {
+  display: inline-flex;
+  min-height: 2.75rem;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.route-dock-chevron {
+  transition: transform 220ms var(--ease-out);
+}
+
+.route-dock[data-expanded="true"] .route-dock-chevron {
+  transform: rotate(180deg);
+}
+
+.route-dock-details {
+  min-height: 0;
+  flex: 1;
+  margin-top: 0.875rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.875rem 0.25rem 0.25rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.route-dock-details[hidden] {
+  display: none;
+}
+
+/* Hoja inferior móvil de tres posiciones: solo se anima la posición. */
+.route-sheet {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.375rem 1.375rem 0 0;
+  background: var(--side);
+  box-shadow:
+    0 0 0 1px rgb(15 29 46 / 6%),
+    0 -12px 30px -16px rgb(15 29 46 / 40%);
+  transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  will-change: transform;
+}
+
+.route-sheet[data-dragging="true"] {
+  transition: none;
+}
+
+.route-sheet-header {
+  flex-shrink: 0;
+  padding: 0 1rem 0.75rem;
+  touch-action: none;
+}
+
+.route-sheet-handle {
+  display: flex;
+  width: 100%;
+  height: 1.75rem;
+  align-items: center;
+  justify-content: center;
+}
+
+.route-sheet-handle > span {
+  width: 2.5rem;
+  height: 0.3125rem;
+  border-radius: 999px;
+  background: rgb(15 29 46 / 22%);
+}
+
+.route-sheet-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  padding: 0 1rem 1.25rem;
+}
+
+.route-sheet-scroll[data-scrollable="true"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Número de la parada, con el mismo color que su marcador en el mapa. */
+.trip-stop-badge {
+  display: inline-grid;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  flex-shrink: 0;
+  place-items: center;
+  padding: 0.125rem 0.375rem 0;
+  border-radius: 999px;
+  background: var(--navy);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.trip-stop-badge[data-profitability="worthwhile"] {
+  background: var(--positive);
+}
+
+.trip-stop-badge[data-profitability="not-worthwhile"] {
+  background: var(--dear);
+}
+
+.trip-stop-badge[data-profitability="negligible"] {
+  background: #a8740c;
+}
+
+/* Configuración del vehículo. */
+.vehicle-dialog {
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 1.25rem;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 60px -20px rgb(15 29 46 / 45%);
+}
+
+.vehicle-dialog::backdrop {
+  background: rgb(15 29 46 / 38%);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .place-icon-button:not(:disabled):hover,
+  .route-map-control:hover {
+    background: var(--mist);
+    color: var(--ink);
+  }
+
+  .route-swap:not(:disabled):hover {
+    background: var(--mist);
+  }
+
+  .route-vehicle:hover {
+    background: #e4eaf0;
+  }
+
+  .route-dock-toggle:hover {
+    background: #dce8f7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-sheet,
+  .route-dock-chevron,
+  .route-workspace .maplibregl-ctrl-bottom-left,
+  .route-workspace .maplibregl-ctrl-bottom-right {
+    transition: none;
+  }
+}
+
 /* ===================== Comparador ===================== */
 
 /* Botones con aria-pressed dentro de un control segmentado. */

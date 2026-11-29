@@ -210,9 +210,11 @@ export function RefuelResults({
           {reference.brand ?? "Sin rótulo"} ({reference.municipality})
         </strong>
         ,{" "}
-        {ranking.referenceBasis === "nearest"
-          ? "la más cercana por carretera."
-          : "la referencia que has elegido."}
+        {ranking.referenceBasis === "selected"
+          ? "la referencia que has elegido."
+          : movement === "detour"
+            ? "la que menos te desvía de la ruta."
+            : "la más cercana por carretera."}
         {ranking.referenceBasis === "selected" ? (
           <>
             {" "}

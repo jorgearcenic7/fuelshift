@@ -27,6 +27,8 @@ describe("página de privacidad", () => {
       "no más de 24 h",
       "Hasta 2 meses",
       "https://www.aepd.es/",
+      "Calcular» en Rutas",
+      "almacenamiento local",
     ]) {
       expect(html).toContain(text);
     }
