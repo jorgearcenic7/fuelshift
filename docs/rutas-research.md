@@ -120,6 +120,77 @@ en `localStorage` del navegador. La página de privacidad lo explica.
   cancelar no se piden matrices, que un doble clic hace un solo cálculo y que cambiar el destino
   durante el cálculo lo cancela.
 
+## PR 2: motor de varias paradas (`src/domain/trip-plan/`)
+
+- **Algoritmo:** programación dinámica exacta sobre un grafo acíclico (estaciones ordenadas por
+  el corredor) con etiquetas de Pareto (coste, tiempo, paradas). El combustible no se
+  discretiza: por el lema de Khuller, Malekian y Mestre, al llegar a una parada solo puede
+  quedar la reserva, un depósito lleno en una estación anterior más barata menos el tramo, o el
+  inicial menos el tramo desde el origen. Comprobado contra un oráculo de fuerza bruta con
+  litros enteros en 400 escenarios con semilla, y con una mutación del algoritmo que el oráculo
+  detecta.
+- **Hipótesis:** consumo proporcional a la distancia, reserva constante, tiempo de parada fijo,
+  cada parada compra algo y tramos con desigualdad triangular. El óptimo es relativo a las
+  candidatas y tramos evaluados; si se recortan etiquetas por memoria, `exhaustive` es false.
+- **Modelo de corredor:** los tramos entre estaciones se estiman con la vuelta al trazado de una,
+  el corredor entre ambas y la ida a la otra. Son `estimate` hasta validarlos; una estación cuyo
+  acceso contradice el trazado solo puede ser parada única.
+- **Economía:** todos los itinerarios salen con el mismo combustible y, si compran, llegan con la
+  reserva de llegada; el desembolso es comparable. La referencia es el itinerario más rápido sin
+  mirar precios, comprando lo justo en cada parada. El combustible de los desvíos ya forma parte
+  del desembolso. El coste energético del trayecto es desconocido sin precio del combustible
+  inicial.
+- **Créditos y Worker:** ver la [ADR 0008](decisions/0008-motor-de-varias-paradas.md),
+  aceptada parcialmente. `/v1/route` admite hasta 4 paradas y devuelve `legs[]`; ruta 450 y
+  matriz 1650 créditos; límites por visitante sin cambios.
+- **Por qué valen las hipótesis:**
+  - El lema se demuestra con un intercambio de compras entre dos paradas consecutivas. Vale
+    para cantidades reales, no solo enteras: el consumo es lineal en la distancia, la reserva y
+    la capacidad son constantes, el precio es fijo por estación y el tiempo no depende de los
+    litros.
+  - La frontera se forma sobre secuencias y exige la desigualdad triangular. El modelo de
+    corredor la impone con cotas inferiores tomadas de los datos del proveedor. Si los tramos
+    no la cumplen, el resultado sigue siendo viable, pero puede no ser óptimo (motivo
+    `inconsistent-legs` si no se encuentra itinerario).
+- **Evidencias:**
+  - El oráculo de litros enteros solo prueba los casos enteros (matriz de intervalos
+    totalmente unimodular).
+  - Los casos continuos los cubre un segundo oráculo independiente, un programa lineal por
+    secuencia resuelto por enumeración de vértices, con capacidades, reservas, consumos,
+    cantidades y precios decimales, límites de autonomía al microlitro y diferencias mínimas.
+  - Las pruebas aleatorias aportan evidencia, no una demostración; el redondeo de coma
+    flotante se tolera con una holgura de 1e-9 L.
+- **Validación:**
+  - Cada alternativa validada guarda sus propios legs y su geometría. Si otra validación cambia
+    un tramo compartido, pasa a `superseded`: deja de mostrarse como confirmada y vuelve a
+    «estimado».
+  - Se puede validar cualquier alternativa de la frontera; solo se sigue una estrategia si se
+    indica, siempre dentro del límite de validaciones y créditos del plan.
+
+### Cantidad mínima por parada (estudio para el PR 3)
+
+El óptimo económico puede proponer paradas de pocos litros: en un viaje simulado de 1150 km
+salen 3,8 L en una de ellas. La preferencia prevista es de 10 L, configurable y desactivable, y
+**no** cambia el optimizador:
+
+- `usefulness.ts` señala las paradas pequeñas y propone, dentro de la frontera ya calculada,
+  la alternativa más barata sin ellas.
+- Junto a ella se muestran siempre el verdadero óptimo y lo que cuesta de más (`premium`).
+- La frontera ya incluye alternativas con menos paradas; el deslizador de tiempo y
+  `versusFastest` permiten elegir sin entender el algoritmo.
+
+Exigir un mínimo dentro del algoritmo rompería el lema, que solo contempla llenar o comprar lo
+justo. Para hacerlo habría que:
+
+- resolver un programa lineal con cotas inferiores por cada secuencia;
+- contrastarlo con el oráculo continuo;
+- medir cuántas veces se pierde el óptimo o se vuelve inviable una secuencia.
+
+Queda como decisión del PR 3, con datos reales de uso.
+
+- **Pendiente de decidir en el PR 3:** cómo presentar estimado, validado y superado, y si la
+  preferencia de 10 L se activa por defecto.
+
 ## Mejoras no bloqueantes para el PR 3
 
 - Marcadores: con muchas candidatas en una ciudad los círculos se solapan con el mapa alejado.

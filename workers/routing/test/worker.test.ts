@@ -46,24 +46,24 @@ describe("presupuesto global bajo concurrencia", () => {
       ),
     );
 
-    // Cada búsqueda reserva 2 × 15 = 30 créditos de matriz (límite 1800).
+    // Cada búsqueda reserva 2 × 15 = 30 créditos de matriz (límite 1650).
     const counts = statusCounts(responses);
     expect(counts[200]).toBeGreaterThan(0);
-    expect(counts[200]).toBeLessThanOrEqual(60);
+    expect(counts[200]).toBeLessThanOrEqual(55);
     expect(
       responses.every((response) => [200, 429, 503].includes(response.status)),
     ).toBe(true);
     // La operación pendiente también puede cortar la ráfaga; después se
     // comprueba por separado que el saldo restante se agota y persiste.
-    while (harness.spent("matrix") < 1800) {
+    while (harness.spent("matrix") < 1650) {
       harness.advance(1001);
       await harness.send(
         post("/v1/legs", nearbyBody(), ipFor(4000 + harness.spent())),
       );
     }
-    expect(harness.spent("matrix")).toBe(1800);
+    expect(harness.spent("matrix")).toBe(1650);
     expect(harness.spent()).toBeLessThanOrEqual(2400);
-    expect(harness.provider.stats().charged).toBeLessThanOrEqual(1800);
+    expect(harness.provider.stats().charged).toBeLessThanOrEqual(1650);
     const rejected = await harness.send(
       post("/v1/legs", nearbyBody(), ipFor(9999)),
     );
@@ -90,8 +90,8 @@ describe("presupuesto global bajo concurrencia", () => {
     });
     await Promise.all(requests.map((request) => harness.send(request)));
 
-    expect(harness.spent("matrix")).toBeLessThanOrEqual(1800);
-    expect(harness.spent("routing")).toBeLessThanOrEqual(300);
+    expect(harness.spent("matrix")).toBeLessThanOrEqual(1650);
+    expect(harness.spent("routing")).toBeLessThanOrEqual(450);
     expect(harness.spent("autocomplete")).toBeLessThanOrEqual(300);
     expect(harness.spent()).toBeLessThanOrEqual(2400);
     // Todo lo que el proveedor habría cobrado está contabilizado.
@@ -203,20 +203,20 @@ describe("coste sin cota verificable", () => {
       200,
     );
     expect(harness.spent("routing")).toBe(11);
-    const next = await harness.send(post("/v1/route", trip, ipFor(2)));
-    expect(next.status).toBe(200);
-    // La reserva mínima (1) cabía, pero tras liquidar 11 + 11 ya no queda nada.
-    const blocked = await harness.send(post("/v1/route", trip, ipFor(3)));
+    // La reserva estimada (1 + 1 recargo por ≈ 680 km estimados) ya no cabe
+    // en los 12 créditos: se corta antes de llamar, sin rebasar el cupo otra vez.
+    const blocked = await harness.send(post("/v1/route", trip, ipFor(2)));
     expect(blocked.status).toBe(503);
-    expect(harness.provider.stats().calls).toBe(2);
+    expect(harness.provider.stats().calls).toBe(1);
     expect(harness.provider.stats().charged).toBe(harness.spent());
   });
 
   it("los reintentos se reservan y contabilizan aparte", async () => {
     const harness = createHarness({ mode: "503-then-ok", roadFactor: 5 });
     expect((await harness.send(post("/v1/route", trip))).status).toBe(200);
-    // Primer intento fallido: se mantiene su reserva (1). Segundo: 1 + 5 recargos.
-    expect(harness.spent("routing")).toBe(1 + 6);
+    // Primer intento fallido: se mantiene su reserva estimada (1 + 1). Segundo:
+    // la real, 1 + 5 recargos.
+    expect(harness.spent("routing")).toBe(2 + 6);
     expect(harness.provider.stats().calls).toBe(2);
   });
 

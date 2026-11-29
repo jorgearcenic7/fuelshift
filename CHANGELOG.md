@@ -7,6 +7,33 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (motor de varias paradas)
+
+- Motor determinista de repostajes de varias paradas para vehículos de combustión
+  (`src/domain/trip-plan/`):
+  - programación dinámica exacta con frontera de Pareto (coste, tiempo y paradas) y estados de
+    combustible del lema de Khuller, Malekian y Mestre;
+  - estrategias más rápida, equilibrada (15 min por defecto) y más económica;
+  - cantidades, combustible y autonomía en cada parada;
+  - ahorro frente a una referencia sin optimizar precios;
+  - validación bajo demanda con los legs reales y estados estimado, validado, superado,
+    inviable, no evaluado y sin presupuesto;
+  - recálculo local sin consultas y deduplicación por contenido.
+  - Lo comprueban dos oráculos independientes: litros enteros y programación lineal con
+    decimales.
+- Worker de rutas (ADR 0008):
+  - `/v1/route` admite hasta 4 paradas (`vias`) y devuelve `legs[]`, con validación de
+    duplicados, separación y zigzags; `via` sigue funcionando;
+  - el cliente añade `routeThrough`.
+
+### Cambiado (Worker de rutas)
+
+- Reparto del presupuesto diario: ruta 300 → 450 y matriz 1800 → 1650, sin cambiar el total
+  de 2400 créditos.
+- Matriz y ruta reservan antes de llamar el recargo por distancia estimado (línea recta × 1,35)
+  y liquidan el máximo entre lo reservado y lo real, sin devoluciones.
+- Los límites por visitante no cambian.
+
 ### Cambiado
 
 - Mapa en móvil con más espacio útil: hoja inferior más baja, leyenda junto a la escala

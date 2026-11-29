@@ -27,6 +27,7 @@ import {
   AUTOCOMPLETE_CREDITS,
   autocompleteCost,
   chargePolicy,
+  estimatedRoadMeters,
   matrixActualCredits,
   matrixCost,
   routeActualCredits,
@@ -59,6 +60,12 @@ export interface Deps {
   fetch?: typeof fetch;
   limits?: RoutingLimits;
   now?: () => number;
+  /**
+   * `ctx.waitUntil` de Cloudflare: mantiene viva la operación (llamadas y
+   * liquidación) aunque el visitante corte la conexión, para que ninguna
+   * reserva quede sin liquidar y bloquee el servicio.
+   */
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 const MESSAGES: Record<RoutingApiErrorCode, string> = {
@@ -306,10 +313,15 @@ async function runBillable<T>(
   // No reintentar nada si hubo pausa o deuda contable. Ya se han esperado
   // todas las llamadas; ninguna plaza se libera por el fallo de su compañera.
   if (retryable.length > 0 && retryable.length === failed.length) {
+    // El primer intento ya pudo cobrarse: cualquier denegación del reintento
+    // (concurrencia, ritmo, presupuesto) se comunica como «no disponible», nunca
+    // como un límite previo sin coste.
     const retryIds = await reserve(context, {
       action: "retry",
       requestKey: operation.key,
       items: retryable.map((index) => items[index]),
+    }).catch(() => {
+      throw new ApiError("unavailable");
     });
     const retried = await Promise.allSettled(
       retryIds.map((id, i) => execute(retryable[i], id)),
@@ -347,19 +359,35 @@ async function handleLegs(
   });
   const to = { sources: [body.start], targets: body.locations };
   const from = { sources: body.locations, targets: [body.end] };
+  const toMeters = body.locations.map((p) =>
+    estimatedRoadMeters(body.start, p),
+  );
+  const fromMeters = body.locations.map((p) =>
+    estimatedRoadMeters(p, body.end),
+  );
   const [toStation, fromStation] = await runBillable(context, {
     action: isRoundTrip(body) ? "nearby" : "trip-legs",
     key: await requestKey(context.visitor, ROUTING_API_PATHS.legs, body),
     items: [
       {
         endpoint: "matrix",
-        bound: matrixCost(to.sources.length, to.targets.length),
+        bound: matrixCost(
+          to.sources.length,
+          to.targets.length,
+          undefined,
+          toMeters,
+        ),
         call: () => provider.matrix(to),
         actual: (matrix) => matrixActualCredits(matrix.cells),
       },
       {
         endpoint: "matrix",
-        bound: matrixCost(from.sources.length, from.targets.length),
+        bound: matrixCost(
+          from.sources.length,
+          from.targets.length,
+          undefined,
+          fromMeters,
+        ),
         call: () => provider.matrix(from),
         actual: (matrix) => matrixActualCredits(matrix.cells),
       },
@@ -383,25 +411,46 @@ async function handleRoute(
     apiKey: context.env.GEOAPIFY_API_KEY,
     http: context.http,
   });
-  const waypoints = body.via
-    ? [body.start, body.via, body.end]
-    : [body.start, body.end];
+  const waypoints = [body.start, ...body.vias, body.end];
+  const estimated = waypoints
+    .slice(1)
+    .reduce(
+      (sum, point, i) => sum + estimatedRoadMeters(waypoints[i], point),
+      0,
+    );
   const [route] = await runBillable(context, {
-    action: body.via ? "selected-route" : "trip-route",
+    action:
+      body.vias.length >= 2
+        ? "itinerary-route"
+        : body.vias.length === 1
+          ? "selected-route"
+          : "trip-route",
     key: await requestKey(context.visitor, ROUTING_API_PATHS.route, body),
     items: [
       {
         endpoint: "routing",
-        bound: routeCost(waypoints.length),
+        bound: routeCost(waypoints.length, undefined, estimated),
         call: () => provider.route(waypoints),
         actual: (result) => routeActualCredits(result.leg, waypoints.length),
       },
     ],
   });
+  // El coste ya está liquidado. Un itinerario de varias paradas exige un tramo
+  // por cada par de puntos: si faltan, «no disponible», nunca a medias. Las
+  // rutas del contrato anterior responden como siempre y añaden `legs` solo si
+  // el proveedor los devolvió completos.
+  const complete =
+    route.legs?.length === waypoints.length - 1
+      ? route.legs
+      : waypoints.length === 2
+        ? [route.leg]
+        : null;
+  if (!complete && body.vias.length >= 2) throw new ApiError("unavailable");
   return {
     provider: "geoapify",
     computedAt: route.computedAt,
     leg: route.leg,
+    legs: complete ?? [],
     geometry: route.geometry,
   };
 }
@@ -487,20 +536,28 @@ export async function handleRequest(
         timeoutMs: limits.providerTimeoutMs,
       },
     };
-    const body =
+    const work =
       route === "legs"
-        ? await handleLegs(context, payload)
+        ? handleLegs(context, payload)
         : route === "route"
-          ? await handleRoute(context, payload)
-          : await handleAutocomplete(context, url);
-    return respond(body, 200, cors);
+          ? handleRoute(context, payload)
+          : handleAutocomplete(context, url);
+    deps.waitUntil?.(work.catch(() => undefined));
+    return respond(await work, 200, cors);
   } catch (error) {
     return fail(error instanceof ApiError ? error.code : "unavailable");
   }
 }
 
 const worker = {
-  fetch: (request: Request, env: Env) => handleRequest(request, env),
+  fetch: (
+    request: Request,
+    env: Env,
+    ctx?: { waitUntil(promise: Promise<unknown>): void },
+  ) =>
+    handleRequest(request, env, {
+      waitUntil: ctx ? (promise) => ctx.waitUntil(promise) : undefined,
+    }),
 };
 
 export default worker;

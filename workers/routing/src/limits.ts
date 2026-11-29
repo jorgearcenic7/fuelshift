@@ -11,6 +11,8 @@ export type Action =
   | "trip-route"
   | "trip-legs"
   | "selected-route"
+  /** Ruta con varias paradas para validar un itinerario (ADR 0008). */
+  | "itinerary-route"
   | "autocomplete"
   | "retry";
 
@@ -24,6 +26,7 @@ export const ACTIONS: readonly Action[] = [
   "trip-route",
   "trip-legs",
   "selected-route",
+  "itinerary-route",
   "autocomplete",
   "retry",
 ];
@@ -68,7 +71,9 @@ export const DEFAULT_LIMITS: RoutingLimits = {
   // operación admitida puede superar el presupuesto. Sin la garantía escrita
   // del proveedor solo se reservan costes fijos (costs.ts).
   providerCredits: { geoapify: 2400 },
-  endpointCredits: { matrix: 1800, routing: 300, autocomplete: 300 },
+  // ADR 0008: la validación de itinerarios traslada gasto de la matriz a la
+  // ruta. El total sigue en 2400.
+  endpointCredits: { matrix: 1650, routing: 450, autocomplete: 300 },
   maxCreditsPerReservation: 120,
   visitor: {
     searchesPerMinute: 3,

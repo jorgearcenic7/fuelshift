@@ -12,6 +12,19 @@ export const ROUTING_API_LIMITS = {
   maxBodyBytes: 4096,
   /** Radio máximo de «cerca de mí», igual al de la preselección. */
   nearbyRadiusKm: 50,
+  /**
+   * Itinerarios de varias paradas (ADR 0008): hasta 4 paradas intermedias
+   * ordenadas, separadas al menos 100 m y sin recorridos en zigzag. La suma de
+   * saltos en línea recta no puede superar 2 veces la recta origen–destino más
+   * 100 km: acota los recargos por distancia que un cuerpo manipulado podría
+   * provocar.
+   */
+  itinerary: {
+    maxVias: 4,
+    minSeparationMeters: 100,
+    maxPathRatio: 2,
+    maxPathExtraKm: 100,
+  },
   autocomplete: { minLength: 3, maxLength: 80, results: 5 },
 } as const;
 
@@ -62,10 +75,14 @@ export interface LegsBody {
   locations: Coordinates[];
 }
 
+/**
+ * `via` (una parada) es el contrato anterior y se mantiene; `vias` admite de 1
+ * a 4 paradas en orden. Nunca los dos a la vez. Se normaliza a `vias`.
+ */
 export interface RouteBody {
   start: Coordinates;
   end: Coordinates;
-  via?: Coordinates;
+  vias: Coordinates[];
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -148,26 +165,58 @@ export function parseLegsBody(value: unknown): LegsBody | null {
 }
 
 export function parseRouteBody(value: unknown): RouteBody | null {
-  if (
-    !isPlainObject(value) ||
-    !hasExactKeys(
-      value,
-      "via" in value ? ["start", "end", "via"] : ["start", "end"],
-    )
-  ) {
-    return null;
-  }
+  if (!isPlainObject(value) || ("via" in value && "vias" in value)) return null;
+  const extra = "via" in value ? ["via"] : "vias" in value ? ["vias"] : [];
+  if (!hasExactKeys(value, ["start", "end", ...extra])) return null;
   const start = parsePoint(value.start);
   const end = parsePoint(value.end);
-  const via = "via" in value ? parsePoint(value.via) : undefined;
-  if (
-    !start ||
-    !end ||
-    via === null ||
-    !sameRegion([start, end, ...(via ? [via] : [])])
-  )
-    return null;
-  return { start, end, ...(via ? { via } : {}) };
+  if (!start || !end) return null;
+
+  let vias: Coordinates[] = [];
+  if ("via" in value) {
+    const via = parsePoint(value.via);
+    if (!via) return null;
+    vias = [via];
+  } else if ("vias" in value) {
+    const raw = value.vias;
+    if (
+      !Array.isArray(raw) ||
+      raw.length < 1 ||
+      raw.length > ROUTING_API_LIMITS.itinerary.maxVias
+    ) {
+      return null;
+    }
+    const parsed = raw.map(parsePoint);
+    if (parsed.some((point) => point === null)) return null;
+    vias = parsed as Coordinates[];
+  }
+  if (!sameRegion([start, end, ...vias])) return null;
+  // Con una sola parada se mantiene el contrato anterior, que admite volver al
+  // origen («Mostrar recorrido» de «cerca de mí»).
+  if (vias.length >= 2 && !isPlausibleItinerary(start, vias, end)) return null;
+  return { start, end, vias };
+}
+
+/** Paradas distintas, separadas y sin rodeos desproporcionados. */
+function isPlausibleItinerary(
+  start: Coordinates,
+  vias: readonly Coordinates[],
+  end: Coordinates,
+): boolean {
+  const { minSeparationMeters, maxPathRatio, maxPathExtraKm } =
+    ROUTING_API_LIMITS.itinerary;
+  const points = [start, ...vias, end];
+  const minKm = minSeparationMeters / 1000;
+  for (let i = 0; i < points.length; i += 1) {
+    for (let j = i + 1; j < points.length; j += 1) {
+      if (distanceInKm(points[i], points[j]) < minKm) return false;
+    }
+  }
+  let pathKm = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    pathKm += distanceInKm(points[i - 1], points[i]);
+  }
+  return pathKm <= maxPathRatio * distanceInKm(start, end) + maxPathExtraKm;
 }
 
 /** Texto de autocompletado normalizado, o null si no cumple longitud o caracteres. */
@@ -208,6 +257,11 @@ export interface RouteResponse {
   provider: RoutingProviderId;
   computedAt: string;
   leg: RoadLeg;
+  /**
+   * Distancia y tiempo de cada tramo entre puntos consecutivos (ADR 0008). Los
+   * clientes anteriores lo ignoran.
+   */
+  legs: RoadLeg[];
   geometry: Coordinates[];
 }
 

@@ -33,6 +33,8 @@ export interface RoadRoute {
   provider: RoutingProviderId;
   computedAt: string;
   leg: RoadLeg;
+  /** Tramos entre puntos consecutivos, si el proveedor los devuelve. */
+  legs?: RoadLeg[];
   /** Trazado de la ruta para dibujarlo y para preseleccionar estaciones cercanas. */
   geometry: Coordinates[];
 }

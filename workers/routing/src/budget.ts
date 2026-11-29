@@ -84,6 +84,14 @@ const SCHEMA = [
    )`,
 ];
 
+/** Operaciones que cuentan en los límites de búsquedas por visitante. */
+const isSearch = (action: Action) =>
+  action === "nearby" ||
+  action === "trip-route" ||
+  action === "trip-legs" ||
+  action === "selected-route" ||
+  action === "itinerary-route";
+
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const isText = (value: unknown, max = 128): value is string =>
@@ -173,15 +181,11 @@ export class BudgetLedger {
 
   private denyByRate(input: ReserveInput, now: number): DenyReason | null {
     const { visitor: v, global: g } = this.limits;
-    const kind =
-      input.action === "nearby" ||
-      input.action === "trip-route" ||
-      input.action === "trip-legs" ||
-      input.action === "selected-route"
-        ? "search"
-        : input.action === "autocomplete"
-          ? "autocomplete"
-          : null;
+    const kind = isSearch(input.action)
+      ? "search"
+      : input.action === "autocomplete"
+        ? "autocomplete"
+        : null;
     if (!kind) return null;
     const [perMinute, perDay, globalPerMinute] =
       kind === "search"
@@ -307,12 +311,7 @@ export class BudgetLedger {
           now,
         ),
       );
-      if (
-        input.action === "nearby" ||
-        input.action === "trip-route" ||
-        input.action === "trip-legs" ||
-        input.action === "selected-route"
-      ) {
+      if (isSearch(input.action)) {
         this.storage.sql.exec(
           "INSERT INTO visitor_events (visitor, kind, created_at) VALUES (?, 'search', ?)",
           input.visitor,
