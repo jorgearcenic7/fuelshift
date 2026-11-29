@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
@@ -9,6 +9,8 @@ export default defineConfig({
     },
   },
   test: {
+    // Las pruebas de navegador (Playwright) viven en e2e/ y tienen su runner.
+    exclude: [...configDefaults.exclude, "e2e/**"],
     coverage: {
       // Lógica sin React: dominio, contrato de datos, utilidades y Worker de rutas.
       // Los scripts de despliegue se prueban ejecutándolos como procesos, que v8

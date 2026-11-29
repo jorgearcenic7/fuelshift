@@ -19,6 +19,17 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ### Añadido
 
+- Sección **Rutas** (`/rutas/`) en la navegación principal: mapa a pantalla completa con
+  buscador flotante de salida y destino (ubicación opcional e intercambio), vehículo en un
+  diálogo guardado solo en el navegador, trazado con contorno y gasolineras numeradas por
+  ahorro neto. Panel del viaje flotante y plegable en escritorio y hoja de tres posiciones en
+  móvil (gesto, asa y teclado). El encuadre deja el recorrido fuera de los paneles. Reutiliza
+  el cálculo de una parada de «Durante un viaje» y el mismo Worker, sin cambiar su contrato.
+- «Planificar el viaje completo en Rutas» desde el panel del mapa: traslada vehículo y
+  direcciones por la sesión del navegador, no por la URL.
+- Pruebas E2E con `@playwright/test` (Chromium y WebKit, escritorio y móvil) sobre un build
+  con el servicio de rutas simulado (`npm run build:e2e`, `npm run test:e2e`), y capturas de
+  revisión bajo demanda. Research y decisiones en `docs/rutas-research.md`.
 - Confirmación escrita de Geoapify (27 de noviembre de 2026): el plan Free no genera cargos al
   superar la cuota (responde con HTTP 429), admite el uso público en producción y aplica su DPA
   estándar. El Worker de rutas se activa con

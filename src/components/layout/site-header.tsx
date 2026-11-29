@@ -15,7 +15,7 @@ const ICON_PROPS = {
 } as const;
 
 const NAV_ITEMS: readonly {
-  id: "mapa" | "comparador" | "estadisticas";
+  id: "mapa" | "rutas" | "comparador" | "estadisticas";
   href: string;
   label: string;
   icon: ReactNode;
@@ -28,6 +28,18 @@ const NAV_ITEMS: readonly {
       <svg {...ICON_PROPS} className="size-[1.375rem]">
         <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z" />
         <path d="M9 4v14M15 6v14" />
+      </svg>
+    ),
+  },
+  {
+    id: "rutas",
+    href: "/rutas/",
+    label: "Rutas",
+    icon: (
+      <svg {...ICON_PROPS} className="size-[1.375rem]">
+        <circle cx="6" cy="19" r="2.5" />
+        <circle cx="18" cy="5" r="2.5" />
+        <path d="M8.5 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h7.5" />
       </svg>
     ),
   },
@@ -111,7 +123,7 @@ export function SiteHeader({
 
       <nav
         aria-label="Navegación principal"
-        className="tabbar fixed inset-x-0 bottom-0 z-50 grid grid-cols-3 border-t border-[rgb(15_29_46/8%)] bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-[18px] backdrop-saturate-150 md:hidden"
+        className="tabbar fixed inset-x-0 bottom-0 z-50 grid grid-cols-4 border-t border-[rgb(15_29_46/8%)] bg-white/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-[18px] backdrop-saturate-150 md:hidden"
       >
         {NAV_ITEMS.map(({ id, href, label, icon }) => (
           <a

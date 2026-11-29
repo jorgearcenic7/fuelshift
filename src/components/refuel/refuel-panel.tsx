@@ -23,6 +23,11 @@ import {
 } from "@/domain/refuel/outcome";
 import { ROUTING_API_LIMITS } from "@/domain/refuel/routing-api";
 import {
+  serializeHandoff,
+  TRIP_HANDOFF_KEY,
+} from "@/domain/routes/trip-handoff";
+import { DEFAULT_ROUTE_VEHICLE } from "@/domain/routes/vehicle";
+import {
   FUEL_LABELS,
   type Coordinates,
   type FuelCode,
@@ -392,6 +397,75 @@ export function RefuelPanel({
             search={searchAddress}
             disabled={!enabled}
           />
+        ) : null}
+
+        {mode === "trip" ? (
+          <a
+            href="/rutas/"
+            className="link-action press -mt-2 self-start"
+            onClick={(event) => {
+              // El planificador recibe vehículo y direcciones por la sesión
+              // del navegador, no por la URL. Sin datos válidos, abre vacío.
+              // Con modificadores se abre otra pestaña: no se deja nada en
+              // la sesión de esta.
+              if (
+                event.button !== 0 ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey
+              ) {
+                return;
+              }
+              try {
+                const vehicle =
+                  assumptions && invalidFields.length === 0
+                    ? assumptions
+                    : {
+                        ...DEFAULT_ROUTE_VEHICLE,
+                        fuel: refuelFuel ?? DEFAULT_ROUTE_VEHICLE.fuel,
+                      };
+                const address = (value: AddressSuggestion | null) =>
+                  value
+                    ? {
+                        kind: "address" as const,
+                        label: value.label,
+                        location: value.location,
+                      }
+                    : null;
+                window.sessionStorage.setItem(
+                  TRIP_HANDOFF_KEY,
+                  serializeHandoff(
+                    {
+                      vehicle,
+                      origin:
+                        originMode === "address"
+                          ? address(originAddress)
+                          : null,
+                      destination: address(destination),
+                    },
+                    Date.now(),
+                  ),
+                );
+              } catch {
+                // Sin almacenamiento de sesión, el planificador abre vacío.
+              }
+            }}
+          >
+            Planificar el viaje completo en Rutas
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="size-4"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+          </a>
         ) : null}
 
         <fieldset className="grid grid-cols-2 gap-x-3 gap-y-1">
