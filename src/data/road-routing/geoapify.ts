@@ -3,6 +3,7 @@ import {
   isValidCoordinates,
   RoutingError,
   toRoadLeg,
+  type RoadLeg,
   type RoadMatrix,
   type RoadMatrixRequest,
   type RoadRoute,
@@ -61,7 +62,7 @@ export function parseGeoapifyMatrix(
 
 export function parseGeoapifyRoute(
   body: unknown,
-): Pick<RoadRoute, "leg" | "geometry"> {
+): Pick<RoadRoute, "leg" | "geometry" | "legs"> {
   const feature =
     isRecord(body) && Array.isArray(body.features) ? body.features[0] : null;
   if (!isRecord(feature) || !isRecord(feature.properties)) {
@@ -76,7 +77,24 @@ export function parseGeoapifyRoute(
   if (!leg) {
     throw new RoutingError("invalid-response", "Ruta sin distancia.", PROVIDER);
   }
-  return { leg, geometry: parseLineGeometry(feature.geometry, PROVIDER) };
+  // Tramos solo si todos son legibles; nunca se completan huecos. Si faltan, la
+  // ruta sigue valiendo para el contrato anterior y el Worker rechaza validar
+  // con ella un itinerario de varias paradas.
+  const rawLegs = feature.properties.legs;
+  const parsed = Array.isArray(rawLegs)
+    ? rawLegs.map((item: unknown) =>
+        isRecord(item) ? toRoadLeg(item.distance, item.time) : null,
+      )
+    : [];
+  const legs =
+    parsed.length > 0 && parsed.every((item) => item !== null)
+      ? (parsed as RoadLeg[])
+      : undefined;
+  return {
+    leg,
+    ...(legs ? { legs } : {}),
+    geometry: parseLineGeometry(feature.geometry, PROVIDER),
+  };
 }
 
 export function createGeoapifyProvider(

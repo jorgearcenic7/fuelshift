@@ -1,9 +1,9 @@
-import type {
-  RoadLegs,
-  RoadRoute,
-  RoadRoutingProvider,
-} from "@/domain/refuel/road-routing";
+import type { RoadLegs, RoadRoute } from "@/domain/refuel/road-routing";
 import type { Coordinates } from "@/domain/stations";
+import type {
+  ItineraryRoute,
+  TripRoutingProvider,
+} from "@/domain/trip-plan/planner";
 
 export interface RoutingCacheOptions {
   ttlMs?: number;
@@ -23,18 +23,18 @@ const key = (points: readonly Coordinates[]) =>
  * presupuesto persistente del Worker.
  */
 export function withRoutingCache(
-  provider: RoadRoutingProvider,
+  provider: TripRoutingProvider,
   options: RoutingCacheOptions = {},
-): RoadRoutingProvider {
+): TripRoutingProvider {
   const ttlMs = options.ttlMs ?? 10 * 60 * 1000;
   const maxEntries = options.maxEntries ?? 30;
   const now = options.now ?? Date.now;
   const entries = new Map<
     string,
-    { storedAt: number; value: RoadLegs | RoadRoute }
+    { storedAt: number; value: RoadLegs | RoadRoute | ItineraryRoute }
   >();
 
-  async function cached<T extends RoadLegs | RoadRoute>(
+  async function cached<T extends RoadLegs | RoadRoute | ItineraryRoute>(
     entryKey: string,
     load: () => Promise<T>,
   ): Promise<T> {
@@ -51,9 +51,21 @@ export function withRoutingCache(
     return value;
   }
 
+  const { routeThrough } = provider;
   return {
     id: provider.id,
     maxLocations: provider.maxLocations,
+    // Un itinerario validado se reutiliza en la sesión: volver a abrir la
+    // misma alternativa no repite la ruta ni gasta otra operación.
+    ...(routeThrough
+      ? {
+          maxVias: provider.maxVias,
+          routeThrough: (waypoints: readonly Coordinates[], signal?: AbortSignal) =>
+            cached(`t|${key(waypoints)}`, () =>
+              routeThrough.call(provider, waypoints, signal),
+            ),
+        }
+      : {}),
     legs: (request, signal) =>
       cached(
         `l|${key([request.start, request.end])}|${key(request.locations)}`,

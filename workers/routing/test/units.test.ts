@@ -5,12 +5,14 @@ import {
   autocompleteCost,
   CHARGE_GUARANTEE_CONFIRMED,
   chargePolicy,
+  estimatedRoadMeters,
   matrixActualCredits,
   matrixBaseCredits,
   matrixCost,
   NO_MODIFIERS,
   routeActualCredits,
   routeCost,
+  ROAD_DISTANCE_FACTOR,
   type CostBound,
 } from "../src/costs";
 import { DEFAULT_LIMITS } from "../src/limits";
@@ -27,13 +29,34 @@ describe("coste de Geoapify", () => {
     expect(matrixBaseCredits(20, 30)).toBe(300);
   });
 
-  it("matriz y ruta no tienen cota previa: solo un mínimo", () => {
+  it("matriz y ruta no tienen cota previa: un mínimo y una estimación del recargo", () => {
     expect(matrixCost(1, 15)).toEqual({
       kind: "unbounded",
       minimumCredits: 15,
+      estimatedCredits: 15,
     });
-    expect(routeCost(2)).toEqual({ kind: "unbounded", minimumCredits: 1 });
+    expect(routeCost(2)).toEqual({
+      kind: "unbounded",
+      minimumCredits: 1,
+      estimatedCredits: 1,
+    });
+    // La estimación suma un recargo por cada 500 km estimados de cada distancia.
+    expect(
+      matrixCost(1, 3, NO_MODIFIERS, [100_000, 600_000, 1_100_000]),
+    ).toMatchObject({ minimumCredits: 3, estimatedCredits: 3 + 1 + 2 });
+    expect(routeCost(5, NO_MODIFIERS, 1_250_000)).toMatchObject({
+      minimumCredits: 4,
+      estimatedCredits: 6,
+    });
     expect(autocompleteCost()).toEqual({ kind: "fixed", credits: 1 });
+  });
+
+  it("estima la distancia por carretera por encima de la línea recta", () => {
+    const madrid = { latitude: 40.4168, longitude: -3.7038 };
+    const barcelona = { latitude: 41.3874, longitude: 2.1686 };
+    // ≈ 505 km en línea recta × 1,35 ≈ 682 km: por encima de los ≈ 620 km reales.
+    expect(estimatedRoadMeters(madrid, barcelona) / 1000).toBeGreaterThan(620);
+    expect(ROAD_DISTANCE_FACTOR).toBeGreaterThan(1.3);
   });
 
   it("calcula el coste real con un recargo por cada 500 km de cada distancia", () => {
@@ -57,6 +80,7 @@ describe("coste de Geoapify", () => {
     expect(matrixCost(1, 15, matrixModifiers)).toEqual({
       kind: "unbounded",
       minimumCredits: 21,
+      estimatedCredits: 21,
     });
     expect(matrixActualCredits([[leg(600)]], matrixModifiers)).toBe(1 + 6 + 1);
 
@@ -79,6 +103,7 @@ describe("coste de Geoapify", () => {
     expect(routeCost(2, routeModifiers)).toEqual({
       kind: "unbounded",
       minimumCredits: 5,
+      estimatedCredits: 5,
     });
   });
 });
@@ -116,9 +141,10 @@ describe("política económica previa", () => {
     const { providerCredits, endpointCredits, windowMs } = DEFAULT_LIMITS;
     expect(windowMs).toBe(24 * 60 * 60 * 1000);
     expect(providerCredits.geoapify).toBe(2400);
+    // ADR 0008: ruta 300 → 450 y matriz 1800 → 1650, sin ampliar el total.
     expect(endpointCredits).toEqual({
-      matrix: 1800,
-      routing: 300,
+      matrix: 1650,
+      routing: 450,
       autocomplete: 300,
     });
     expect(
@@ -133,6 +159,7 @@ describe("política económica previa", () => {
       endpointCredits.matrix,
     );
     expect(minimum(routeCost(3))).toBeLessThanOrEqual(endpointCredits.routing);
+    expect(minimum(routeCost(6))).toBeLessThanOrEqual(endpointCredits.routing);
     expect(minimum(autocompleteCost())).toBeLessThanOrEqual(
       endpointCredits.autocomplete,
     );

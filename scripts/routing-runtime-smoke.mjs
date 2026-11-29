@@ -86,8 +86,8 @@ const spent = (rows, endpoint) =>
     const result = await stats(worker);
     assert.equal(result.providerCredits, 2400);
     assert.deepEqual(result.endpointCredits, {
-      matrix: 1800,
-      routing: 300,
+      matrix: 1650,
+      routing: 450,
       autocomplete: 300,
     });
     assert.deepEqual(

@@ -1,4 +1,5 @@
 import type { RoadLeg } from "@/domain/refuel/road-routing";
+import { distanceInKm, type Coordinates } from "@/domain/stations";
 
 /**
  * Coste en créditos de Geoapify, consultado el 2026-11-26 en
@@ -23,8 +24,22 @@ import type { RoadLeg } from "@/domain/refuel/road-routing";
  * ninguna estimación geográfica lo acota. Por eso matriz y ruta no tienen cota
  * máxima verificable y solo se permiten con la garantía escrita del proveedor
  * de que superar la cuota no genera cargos (ver `chargePolicy`).
+ *
+ * Desde la ADR 0008 se reserva además una estimación del recargo con la línea
+ * recta × `ROAD_DISTANCE_FACTOR`. No es una cota: si el coste real la supera, la
+ * liquidación sube; si queda por debajo, la reserva se mantiene (no hay
+ * devoluciones de peticiones enviadas). Así el presupuesto corta antes y la
+ * diferencia que puede rebasarlo se limita a la de una sola operación, porque
+ * solo hay una en curso a la vez.
  */
 const SURCHARGE_METERS = 500_000;
+
+/**
+ * Relación carretera / línea recta para estimar el recargo antes de llamar.
+ * Por encima de lo habitual en la península (≈ 1,2 en Madrid–Barcelona y
+ * ≈ 1,3 en A Coruña–Málaga), para errar hacia reservar de más.
+ */
+export const ROAD_DISTANCE_FACTOR = 1.35;
 
 /** Opciones con recargo. El adaptador actual no envía ninguna. */
 export interface GeoapifyModifiers {
@@ -53,7 +68,12 @@ export const NO_MODIFIERS: Readonly<GeoapifyModifiers> = {
  */
 export type CostBound =
   | { kind: "fixed"; credits: number }
-  | { kind: "unbounded"; minimumCredits: number };
+  | {
+      kind: "unbounded";
+      minimumCredits: number;
+      /** Mínimo más el recargo estimado; es lo que se reserva. */
+      estimatedCredits: number;
+    };
 
 const distanceSurcharge = (meters: number) =>
   Math.floor(meters / SURCHARGE_METERS);
@@ -84,15 +104,24 @@ function routeModifierCredits(
   );
 }
 
+/** Distancia estimada por carretera de cada celda, en metros. */
 export function matrixCost(
   sources: number,
   targets: number,
   modifiers: GeoapifyModifiers = NO_MODIFIERS,
+  estimatedCellMeters: readonly number[] = [],
 ): CostBound {
+  const minimumCredits =
+    matrixBaseCredits(sources, targets) + matrixModifierCredits(modifiers);
   return {
     kind: "unbounded",
-    minimumCredits:
-      matrixBaseCredits(sources, targets) + matrixModifierCredits(modifiers),
+    minimumCredits,
+    estimatedCredits:
+      minimumCredits +
+      estimatedCellMeters.reduce(
+        (sum, meters) => sum + distanceSurcharge(meters),
+        0,
+      ),
   };
 }
 
@@ -119,12 +148,20 @@ export function matrixActualCredits(
 export function routeCost(
   waypoints: number,
   modifiers: GeoapifyModifiers = NO_MODIFIERS,
+  estimatedMeters = 0,
 ): CostBound {
   const pairs = waypoints - 1;
+  const minimumCredits = pairs + routeModifierCredits(modifiers, pairs);
   return {
     kind: "unbounded",
-    minimumCredits: pairs + routeModifierCredits(modifiers, pairs),
+    minimumCredits,
+    estimatedCredits: minimumCredits + distanceSurcharge(estimatedMeters),
   };
+}
+
+/** Línea recta × `ROAD_DISTANCE_FACTOR` entre dos puntos, en metros. */
+export function estimatedRoadMeters(a: Coordinates, b: Coordinates): number {
+  return distanceInKm(a, b) * 1000 * ROAD_DISTANCE_FACTOR;
 }
 
 export function routeActualCredits(
@@ -164,8 +201,9 @@ export type ChargeDecision =
  * Política económica previa a cada petición:
  * - coste fijo: se reserva exactamente ese coste;
  * - coste sin cota: bloqueado salvo garantía escrita; con ella se reserva el
- *   mínimo y se liquida el coste real, que sigue contando en el presupuesto y
- *   corta peticiones posteriores.
+ *   mínimo más el recargo estimado y se liquida el máximo entre lo reservado y
+ *   el coste real, que sigue contando en el presupuesto y corta peticiones
+ *   posteriores.
  */
 export function chargePolicy(
   bound: CostBound,
@@ -177,5 +215,8 @@ export function chargePolicy(
   if (guarantee !== CHARGE_GUARANTEE_CONFIRMED) {
     return { allowed: false, reason: "cost-unbounded" };
   }
-  return { allowed: true, reserveCredits: bound.minimumCredits };
+  return {
+    allowed: true,
+    reserveCredits: Math.max(bound.minimumCredits, bound.estimatedCredits),
+  };
 }

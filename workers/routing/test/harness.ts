@@ -60,6 +60,8 @@ export function fakeGeoapify(
   roadFactor = 1.3,
 ) {
   let mode = initialMode;
+  /** Cómo devuelve los tramos la ruta simulada: completos, ausentes o incompletos. */
+  let legsMode: "ok" | "missing" | "short" = "ok";
   let calls = 0;
   let charged = 0;
   const hosts = new Set<string>();
@@ -116,21 +118,20 @@ export function fakeGeoapify(
           const [latitude, longitude] = pair.split(",").map(Number);
           return { latitude, longitude };
         });
-      const { distance, time } = points.slice(1).reduce(
-        (sum, point, index) => {
-          const part = leg(points[index], point);
-          return {
-            distance: sum.distance + part.distance,
-            time: sum.time + part.time,
-          };
-        },
-        { distance: 0, time: 0 },
-      );
+      const parts = points
+        .slice(1)
+        .map((point, index) => leg(points[index], point));
+      const distance = parts.reduce((sum, part) => sum + part.distance, 0);
+      const time = parts.reduce((sum, part) => sum + part.time, 0);
       charged += points.length - 1 + Math.floor(distance / 500_000);
+      const legs =
+        legsMode === "missing"
+          ? {}
+          : { legs: legsMode === "short" ? parts.slice(1) : parts };
       return Response.json({
         features: [
           {
-            properties: { distance, time, distance_units: "meters" },
+            properties: { distance, time, distance_units: "meters", ...legs },
             geometry: {
               type: "LineString",
               coordinates: points.map((point) => [
@@ -157,6 +158,9 @@ export function fakeGeoapify(
     fetch,
     setMode: (next: ProviderMode) => {
       mode = next;
+    },
+    setLegs: (next: "ok" | "missing" | "short") => {
+      legsMode = next;
     },
     stats: () => ({
       calls,

@@ -7,7 +7,7 @@ import {
   toRoadLeg,
   type RoadLeg,
   type RoadMatrix,
-  type RoadRoutingProvider,
+  type RoadRoute,
   type RoutingErrorKind,
 } from "@/domain/refuel/road-routing";
 import {
@@ -18,6 +18,7 @@ import {
   type RoutingApiErrorCode,
 } from "@/domain/refuel/routing-api";
 import type { Coordinates } from "@/domain/stations";
+import type { TripRoutingProvider } from "@/domain/trip-plan/planner";
 
 import { DEFAULT_TIMEOUT_MS, isRecord } from "./http";
 import { parseLineGeometry } from "./geometry";
@@ -143,7 +144,7 @@ function computedAt(body: Record<string, unknown>): string {
 
 export function createWorkerRoutingProvider(
   config: WorkerClientConfig,
-): RoadRoutingProvider {
+): TripRoutingProvider {
   const baseUrl = config.baseUrl.replace(/\/$/, "");
 
   async function post(path: string, payload: unknown, signal?: AbortSignal) {
@@ -192,7 +193,10 @@ export function createWorkerRoutingProvider(
     },
 
     async route(waypoints: readonly Coordinates[], signal?: AbortSignal) {
-      if ((waypoints.length !== 2 && waypoints.length !== 3) || !waypoints.every(isValidCoordinates)) {
+      if (
+        (waypoints.length !== 2 && waypoints.length !== 3) ||
+        !waypoints.every(isValidCoordinates)
+      ) {
         throw new RoutingError(
           "invalid-request",
           "La ruta necesita origen y destino válidos.",
@@ -201,26 +205,96 @@ export function createWorkerRoutingProvider(
       }
       const start = waypoints[0];
       const end = waypoints[waypoints.length - 1];
-      const body = await post(ROUTING_API_PATHS.route, { start, end, ...(waypoints.length === 3 ? { via: waypoints[1] } : {}) }, signal);
-      const leg = isRecord(body.leg)
-        ? toRoadLeg(body.leg.distanceMeters, body.leg.durationSeconds)
-        : null;
-      if (!leg) {
-        throw new RoutingError("invalid-response", "Ruta sin distancia.", PROVIDER);
-      }
-      const geometry = Array.isArray(body.geometry)
-        ? parseLineGeometry(
-            {
-              type: "LineString",
-              coordinates: body.geometry.map((point: unknown) =>
-                isRecord(point) ? [point.longitude, point.latitude] : null,
-              ),
-            },
-            PROVIDER,
-          )
-        : parseLineGeometry(null, PROVIDER);
-      return { provider: PROVIDER, computedAt: computedAt(body), leg, geometry };
+      // Contrato anterior (`via`), compatible con versiones previas del Worker.
+      const body = await post(
+        ROUTING_API_PATHS.route,
+        { start, end, ...(waypoints.length === 3 ? { via: waypoints[1] } : {}) },
+        signal,
+      );
+      return parseRoute(body, null);
     },
+
+    maxVias: ROUTING_API_LIMITS.itinerary.maxVias,
+
+    async routeThrough(waypoints: readonly Coordinates[], signal?: AbortSignal) {
+      const vias = waypoints.slice(1, -1);
+      if (
+        vias.length < 1 ||
+        vias.length > ROUTING_API_LIMITS.itinerary.maxVias ||
+        !waypoints.every(isValidCoordinates)
+      ) {
+        throw new RoutingError(
+          "invalid-request",
+          "El itinerario necesita entre una y cuatro paradas válidas.",
+          PROVIDER,
+        );
+      }
+      const body = await post(
+        ROUTING_API_PATHS.route,
+        { start: waypoints[0], end: waypoints[waypoints.length - 1], vias },
+        signal,
+      );
+      const route = parseRoute(body, waypoints.length - 1);
+      return { ...route, legs: route.legs! };
+    },
+  };
+}
+
+/**
+ * Respuesta de `/v1/route`. Con `expectedLegs` exige un tramo por par de
+ * puntos: sin ellos no se puede confirmar un itinerario.
+ */
+function parseRoute(
+  body: Record<string, unknown>,
+  expectedLegs: number | null,
+): RoadRoute {
+  const leg = isRecord(body.leg)
+    ? toRoadLeg(body.leg.distanceMeters, body.leg.durationSeconds)
+    : null;
+  if (!leg) {
+    throw new RoutingError("invalid-response", "Ruta sin distancia.", PROVIDER);
+  }
+  const geometry = Array.isArray(body.geometry)
+    ? parseLineGeometry(
+        {
+          type: "LineString",
+          coordinates: body.geometry.map((point: unknown) =>
+            isRecord(point) ? [point.longitude, point.latitude] : null,
+          ),
+        },
+        PROVIDER,
+      )
+    : parseLineGeometry(null, PROVIDER);
+  const legs = Array.isArray(body.legs)
+    ? body.legs.map((item: unknown) =>
+        isRecord(item)
+          ? toRoadLeg(item.distanceMeters, item.durationSeconds)
+          : null,
+      )
+    : null;
+  if (expectedLegs !== null) {
+    if (
+      !legs ||
+      legs.length !== expectedLegs ||
+      legs.some((item) => item === null)
+    ) {
+      throw new RoutingError(
+        "invalid-response",
+        "Tramos del itinerario incompletos.",
+        PROVIDER,
+      );
+    }
+  }
+  const valid =
+    legs && legs.length > 0 && legs.every((item) => item !== null)
+      ? (legs as RoadLeg[])
+      : undefined;
+  return {
+    provider: PROVIDER,
+    computedAt: computedAt(body),
+    leg,
+    ...(valid ? { legs: valid } : {}),
+    geometry,
   };
 }
 

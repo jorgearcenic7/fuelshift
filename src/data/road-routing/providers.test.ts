@@ -273,3 +273,77 @@ describe("caché de rutas en memoria", () => {
     expect(counts().routeCalls).toBe(2);
   });
 });
+
+describe("ruta con varias paradas", () => {
+  const route = (properties: Record<string, unknown>) =>
+    json({
+      features: [
+        {
+          properties: { distance: 30_000, time: 1800, distance_units: "meters", ...properties },
+          geometry: { type: "LineString", coordinates: [[-3.7, 40.4], [-3.5, 40.6]] },
+        },
+      ],
+    });
+
+  it("lee los legs de Geoapify y descarta los ilegibles sin invalidar la ruta", async () => {
+    const legs = [
+      { distance: 10_000, time: 600 },
+      { distance: 20_000, time: 1200 },
+    ];
+    const ok = createGeoapifyProvider({
+      http: { fetch: fakeFetch(route({ legs })).fetch },
+      now,
+    });
+    expect((await ok.route([a, b, c])).legs).toEqual([
+      { distanceMeters: 10_000, durationSeconds: 600 },
+      { distanceMeters: 20_000, durationSeconds: 1200 },
+    ]);
+    // Contrato anterior: una ruta sin tramos legibles sigue sirviendo con su total.
+    for (const broken of [undefined, [{ distance: -1, time: 5 }], [], "x"]) {
+      const provider = createGeoapifyProvider({
+        http: { fetch: fakeFetch(route({ legs: broken })).fetch },
+        now,
+      });
+      const result = await provider.route([a, b, c]);
+      expect(result.legs).toBeUndefined();
+      expect(result.leg.distanceMeters).toBe(30_000);
+    }
+  });
+
+  it("la caché reutiliza un itinerario validado y no guarda los fallos", async () => {
+    let calls = 0;
+    const base = {
+      id: "geoapify" as const,
+      maxLocations: 15,
+      maxVias: 4,
+      legs: async () => {
+        throw new Error("no se usa");
+      },
+      route: async () => {
+        throw new Error("no se usa");
+      },
+      async routeThrough(waypoints: readonly { latitude: number; longitude: number }[]) {
+        calls += 1;
+        if (calls === 1) throw new RoutingError("unavailable", "Caído", "geoapify");
+        return {
+          provider: "geoapify" as const,
+          computedAt: "2026-11-29T12:00:00Z",
+          leg: { distanceMeters: 2, durationSeconds: 2 },
+          legs: [
+            { distanceMeters: 1, durationSeconds: 1 },
+            { distanceMeters: 1, durationSeconds: 1 },
+          ],
+          geometry: [...waypoints],
+        };
+      },
+    };
+    const cached = withRoutingCache(base);
+    expect(cached.maxVias).toBe(4);
+    await expect(cached.routeThrough!([a, b, c])).rejects.toBeInstanceOf(RoutingError);
+    await cached.routeThrough!([a, b, c]);
+    await cached.routeThrough!([a, b, c]);
+    expect(calls).toBe(2);
+    const plain = withRoutingCache({ ...base, routeThrough: undefined, maxVias: undefined });
+    expect(plain.routeThrough).toBeUndefined();
+  });
+});

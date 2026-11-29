@@ -52,10 +52,10 @@ export const ROUTE_PRESELECTION: PreselectionOptions = {
  * por precio se perdería la estación de referencia (la más próxima); solo por
  * cercanía, las que justifican el desplazamiento.
  */
-function interleaveNearestAndCheapest<T extends Station>(
-  candidates: Candidate<T>[],
+export function interleaveNearestAndCheapest<C extends Candidate>(
+  candidates: readonly C[],
   maxCandidates: number,
-): Candidate<T>[] {
+): C[] {
   const byDistance = [...candidates].sort(
     (left, right) =>
       left.screeningKm - right.screeningKm || left.price - right.price,
@@ -65,7 +65,7 @@ function interleaveNearestAndCheapest<T extends Station>(
       left.price - right.price || left.screeningKm - right.screeningKm,
   );
 
-  const chosen = new Map<string, Candidate<T>>();
+  const chosen = new Map<string, C>();
   const limit = Math.min(maxCandidates, candidates.length);
   for (let index = 0; chosen.size < limit; index += 1) {
     for (const list of [byDistance, byPrice]) {
