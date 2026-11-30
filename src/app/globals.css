@@ -1451,15 +1451,6 @@ body:has(.route-workspace) {
 
 /* ===================== Composición editorial ===================== */
 
-.site-brand {
-  font-size: 1.5rem;
-  letter-spacing: -0.04em;
-}
-.site-brand > span:first-child {
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 0.75rem;
-}
 .desktop-nav {
   padding: 4px;
   border-radius: 0.875rem;
