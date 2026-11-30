@@ -7,12 +7,12 @@ import type { Metadata } from "next";
 export const SITE_URL = "https://fuelshift.pages.dev";
 export const SITE_NAME = "FuelShift";
 
-/** Tarjeta para compartir, generada por `og-image.png/route.tsx`. */
+/** Tarjeta para compartir: archivo estático del paquete de marca en public/. */
 export const OG_IMAGE = {
   url: "/og-image.png",
-  width: 1200,
-  height: 630,
-  alt: "FuelShift: precios oficiales de carburantes en España, comparador y estadísticas",
+  width: 1280,
+  height: 640,
+  alt: "FuelShift: gasolineras, costes energéticos y rutas por España",
 };
 
 /**

@@ -23,6 +23,16 @@ const overpass = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   applicationName: SITE_NAME,
+  // Iconos y manifiesto del paquete de marca, servidos desde public/. El .ico
+  // incluye 16, 32 y 48 px; se declara 32x32, el tamaño recomendado.
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
+  manifest: "/site.webmanifest",
   ...pageMetadata({
     title: "Mapa de gasolineras | FuelShift",
     description:

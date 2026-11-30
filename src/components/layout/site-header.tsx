@@ -1,8 +1,15 @@
 import type { ReactNode } from "react";
 
+// brand/ es la fuente única del logotipo y queda fuera del alias @/ (src/).
+// eslint-disable-next-line no-restricted-imports -- recurso de marca, no una capa
+import logo from "../../../brand/fuelshift-logo.svg";
+
 // Enlaces HTML: la exportación estática no necesita un servidor de Next para
 // resolver fragmentos RSC. El mapa y sus datos se cargan al visitar la ruta.
 const MAP_HREF = "/";
+
+// Next tipa las importaciones .svg como `any`; se fija la forma que entrega.
+const LOGO: { src: string; width: number; height: number } = logo;
 
 const ICON_PROPS = {
   viewBox: "0 0 24 24",
@@ -78,22 +85,19 @@ export function SiteHeader({
       <header className="site-header border-line relative z-30 h-[var(--header-h)] border-b bg-white">
         <div className="mx-auto grid h-full w-full grid-cols-[1fr_auto] items-center gap-2 px-4 md:grid-cols-[1fr_auto_1fr] md:px-5">
           <a
-            className="site-brand press text-ink inline-flex h-11 items-center gap-2.5 justify-self-start rounded-lg text-[1.1875rem] font-extrabold tracking-[-0.02em]"
+            className="press inline-flex h-11 items-center justify-self-start rounded-lg"
             href={MAP_HREF}
           >
-            <span
-              aria-hidden="true"
-              className="bg-navy grid size-[1.875rem] place-items-center rounded-[0.5625rem] text-white"
-            >
-              <svg {...ICON_PROPS} className="size-[1.125rem]">
-                <path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16" />
-                <path d="M3 21h13M7 8h5" />
-                <path d="M15 10h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V8.5L19 5" />
-              </svg>
-            </span>
-            <span className="optical">
-              Fuel<span className="text-accent">Shift</span>
-            </span>
+            {/* Logotipo completo con el texto en trazados: no depende de la
+                fuente de la web. Misma altura (2,25 rem) que el icono anterior. */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- exportación estática, SVG sin optimizar */}
+            <img
+              src={LOGO.src}
+              width={LOGO.width}
+              height={LOGO.height}
+              alt="FuelShift"
+              className="block h-9 w-auto"
+            />
           </a>
           {/* Escritorio y tableta: navegación en la cabecera. En móvil la
               misma navegación pasa a la barra inferior. */}

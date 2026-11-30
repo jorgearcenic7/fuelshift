@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/fuelshift-logo-dark.svg">
+    <img src="brand/fuelshift-logo.svg" alt="FuelShift" height="56">
+  </picture>
+</p>
+
 # FuelShift
 
 [![CI](https://github.com/jorgearcenic7/fuelshift/actions/workflows/ci.yml/badge.svg)](https://github.com/jorgearcenic7/fuelshift/actions/workflows/ci.yml)

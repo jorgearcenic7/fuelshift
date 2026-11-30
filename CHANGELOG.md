@@ -34,6 +34,11 @@ Todos los cambios relevantes de FuelShift. El formato sigue
   separadas (CC BY 4.0 con las modificaciones para RIPREE; uso no comercial para REVE),
   pruebas sin red y la guía [`docs/movilidad-electrica.md`](docs/movilidad-electrica.md).
 
+### Cambiado (identidad visual)
+
+- Nuevo logotipo de FuelShift en la cabecera, el README y la tarjeta para compartir. Fuentes en
+  `brand/`; favicon, iconos de app, manifiesto web y `og-image.png` estáticos en `public/`.
+
 ### Cambiado (documentación)
 
 - README reorganizado: estado de cada funcionalidad (publicada, implementada pendiente de
