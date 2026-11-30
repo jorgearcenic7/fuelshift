@@ -14,6 +14,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0006](0006-estadisticas-en-un-solo-lugar.md) | Estadísticas calculadas solo en TypeScript; histórico en `scripts/`  | Aceptada              |
 | [0007](0007-intermediario-de-rutas.md)        | Intermediario de rutas en Workers Free con presupuesto persistente   | Aceptada              |
 | [0008](0008-motor-de-varias-paradas.md)       | Varias paradas: validación con legs reales y reparto del presupuesto | Aceptada parcialmente |
+| [0009](0009-datos-de-recarga-electrica.md)    | Recarga eléctrica: catálogo RIPREE y enriquecimiento REVE            | Propuesta             |
 
 Las ADR 0001 a 0006 se registraron el 21 de octubre de 2026 a partir de decisiones ya aplicadas
 y documentadas en el repositorio.

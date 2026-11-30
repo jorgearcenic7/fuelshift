@@ -1,22 +1,40 @@
 # FuelShift
 
-**Web: <https://fuelshift.pages.dev>**
+[![CI](https://github.com/jorgearcenic7/fuelshift/actions/workflows/ci.yml/badge.svg)](https://github.com/jorgearcenic7/fuelshift/actions/workflows/ci.yml)
+[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 
-FuelShift es una aplicación web pública para consultar precios oficiales de carburantes en
-España, comparar costes energéticos y explorar su evolución. El mapa es el centro de una
-interfaz azul y verde adaptada a escritorio y móvil, con filtros, ranking y fichas de estaciones.
-El comparador permite editar los supuestos de consumo y precio, y las estadísticas reúnen un
-mapa provincial, indicadores e históricos independientes: observaciones diarias de FuelShift
-desde octubre de 2026 y fotografías oficiales de MITECO con muestreo mensual desde 2007.
+**Producción: <https://fuelshift.pages.dev>**
 
-Las versiones del código se registran en [CHANGELOG.md](CHANGELOG.md). La fecha de los datos es
-otra cosa: la aplicación indica las fechas de los datos y de su recuperación.
+FuelShift es una aplicación web pública y gratuita para decidir dónde y cuándo repostar en
+España con **datos oficiales**. Muestra los precios de MITECO en un mapa, calcula el ahorro neto
+de desviarse a una gasolinera con distancias reales por carretera, compara el gasto energético
+de coches de gasolina, diésel y eléctricos, y ofrece estadísticas e históricos desde 2007.
 
-![Mapa actual en escritorio con búsqueda, filtros, ranking y agrupaciones de estaciones](docs/img/mapa-escritorio.webp)
+Funciona con un coste operativo de **0 €/mes**: web estática, pipeline de datos en GitHub
+Actions y un único servicio dinámico, el intermediario de rutas, en planes gratuitos.
+
+La visión es **un único mapa energético** con gasolineras, cargadores e instalaciones mixtas, y
+**un único planificador de rutas** que se adapte al vehículo elegido (gasolina, diésel o
+eléctrico). La parte eléctrica está en su primera fase y todavía no se muestra en la web.
+
+## Estado de las funcionalidades
+
+| Estado                                     | Funcionalidad                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Publicado** en producción                | Mapa de gasolineras con filtros, ranking, mapa de calor y fichas · Repostar cerca de mí y durante un viaje (ahorro neto por carretera) · Sección **Rutas** con una parada recomendada · Comparador de gasto energético · Estadísticas, histórico diario desde octubre de 2026 y mensual oficial desde 2007 · Página de privacidad |
+| **Implementado**, pendiente de integración | Motor de repostajes de **varias paradas** (código y Worker en `main`; falta su interfaz en Rutas) · Ingesta oficial de **puntos de recarga** RIPREE y cliente REVE (en el pipeline; no publicados, REVE desactivado)                                                                                                              |
+| **Planificado**                            | Mapa único con gasolineras y cargadores · Planificador eléctrico · Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                        |
+
+Los cambios aún no etiquetados están en «Sin publicar» del [CHANGELOG](CHANGELOG.md). La última
+versión etiquetada es la **1.1.0** (16 de noviembre de 2026).
+
+## Capturas
+
+![Mapa en escritorio con búsqueda, filtros, ranking y agrupaciones de estaciones](docs/img/mapa-escritorio.webp)
 
 <p align="center">
   <a href="docs/img/mapa-movil.webp">
-    <img src="docs/img/mapa-movil.webp" alt="Mapa actual en móvil con panel de búsqueda y navegación inferior" width="320">
+    <img src="docs/img/mapa-movil.webp" alt="Mapa en móvil con panel de búsqueda y navegación inferior" width="320">
   </a>
 </p>
 
@@ -24,298 +42,236 @@ otra cosa: la aplicación indica las fechas de los datos y de su recuperación.
 
 ![Estadísticas con mapa provincial, histórico diario desde octubre de 2026 e histórico mensual oficial desde enero de 2007](docs/img/estadisticas-escritorio.webp)
 
-Capturas reales de [la web publicada](https://fuelshift.pages.dev), tomadas con Playwright el
-**16 de noviembre de 2026**, sin modificar la interfaz ni los datos. Los precios actuales se
-descargaron ese día; el diario mostrado abarca del 19/10/2026 al 16/11/2026 y el mensual, de
-enero de 2007 a noviembre de 2026. Las imágenes están optimizadas en WebP.
+Capturas reales de la web publicada, tomadas con Playwright el **16 de noviembre de 2026** sin
+modificar la interfaz ni los datos. Son anteriores a la sección Rutas y a los paneles de
+repostaje, que todavía no tienen captura; los precios corresponden a ese día.
 
-## Qué hace
+## Funcionalidades publicadas
 
-- **Mapa de gasolineras** con las ~11 500 estaciones terrestres de MITECO: búsqueda, filtros por
-  combustible, marca y precio, orden por precio o distancia, geolocalización opcional, ranking de
-  las más baratas, mapa de calor de precios y ficha de cada estación con horario, todos sus precios
-  y cómo llegar.
-- **Comparador** del gasto energético de un coche de gasolina, diésel o eléctrico (solo energía,
-  no coste total de propiedad): modos sencillo y personalizado, cifras editables, sliders,
-  gasto anual y proyección a varios años. Puede usar el precio de una estación si se llega desde
-  el mapa; los valores iniciales del simulador son ejemplos editables, no tarifas oficiales.
-- **Estadísticas**: mapa de diferencias provinciales, medias nacional y por provincia, mínimos,
-  máximos, coste de un depósito de referencia y ranking provincial.
-- **Histórico diario** desde el **19 de octubre de 2026**: observaciones conservadas por
-  FuelShift a partir de sus ingestas de precios actuales de MITECO.
-- **Histórico oficial con muestreo mensual** desde **enero de 2007**: fotografías de MITECO del
-  día 1 de cada mes, para España y los 52 ámbitos provinciales, con selección de combustible,
-  ámbito y periodo según la cobertura real.
+- **Mapa de gasolineras**: las ~11 500 estaciones terrestres de MITECO, con búsqueda, filtros
+  por combustible, marca y precio, orden por precio o distancia, geolocalización opcional,
+  ranking y ficha con horario, todos los precios y cómo llegar. El **mapa de calor** dibuja una
+  superficie de precios (media ponderada con un núcleo gaussiano de σ = 8 km) con una escala fija
+  entre los percentiles 5 y 95 nacionales, para que un mismo precio conserve su color al filtrar.
+- **Repostar cerca de mí y durante un viaje**: ordena gasolineras por **ahorro neto**, es decir,
+  el ahorro en el depósito menos el coste del desvío, con distancias y tiempos reales por
+  carretera. Solo consulta al pulsar.
+- **Rutas** (`/rutas/`): mapa a pantalla completa con salida y destino, vehículo guardado solo
+  en el navegador, trazado de la ruta y gasolineras numeradas por ahorro neto para una parada.
+- **Comparador** del gasto en energía (no del coste total de propiedad) de gasolina, diésel y
+  eléctrico, con cifras editables y proyección a varios años. Los valores iniciales son ejemplos
+  editables, no tarifas oficiales.
+- **Estadísticas**: medias nacional y provinciales, mínimos, máximos, mapa de diferencias y
+  coste de un depósito de referencia, calculados por FuelShift a partir de precios oficiales.
+- **Dos históricos separados**, sin rellenar huecos: el diario de FuelShift desde el
+  19/10/2026 ([detalle](docs/price-history.md)) y fotografías oficiales de MITECO del día 1 de
+  cada mes desde enero de 2007 ([detalle](docs/miteco-monthly-history.md)).
+- **Privacidad** ([`/privacidad/`](https://fuelshift.pages.dev/privacidad/)): sin cuentas,
+  cookies ni analítica; explica qué se envía, a quién y durante cuánto tiempo.
 
-- **Repostar cerca de mí y durante un viaje**: ordena gasolineras por ahorro neto con
-  distancias y tiempos reales por carretera, calculados por Geoapify a través de un Worker
-  propio de Cloudflare (ADR 0007). Solo consulta al pulsar, con presupuesto diario y límites
-  por visitante; si el servicio no está disponible, el resto de la web sigue funcionando.
-- **[Privacidad](https://fuelshift.pages.dev/privacidad/)**: sin cuentas, cookies ni
-  analítica; la página explica qué datos se envían, a quién y durante cuánto tiempo.
+## Rutas y optimización de repostajes
 
-Ambos históricos muestran gasolina 95 E5, gasolina 98 E5 y gasóleo A. Las medias las calcula
-FuelShift a partir de los precios oficiales de estaciones; no son estadísticas publicadas por
-MITECO. Las dos series se presentan por separado y no se rellenan los huecos con datos inventados.
+Las distancias y tiempos por carretera los calcula Geoapify a través de un **Worker propio de
+Cloudflare** que guarda la clave como secreto. Ese Worker aplica un presupuesto persistente de
+2400 créditos cada 24 h y límites por visitante; si no está disponible, el resto de la web
+sigue funcionando ([ADR 0007](docs/decisions/0007-intermediario-de-rutas.md)).
+
+El **motor de varias paradas** ya está en `main` (`src/domain/trip-plan/`,
+[ADR 0008](docs/decisions/0008-motor-de-varias-paradas.md)), pero aún no se muestra en Rutas:
+
+- programación dinámica exacta con frontera de Pareto entre coste, tiempo y número de paradas;
+- estrategias **más rápida, equilibrada y más económica**, con cantidad a repostar en cada parada;
+- validación bajo demanda con los tramos reales de la ruta y recálculo local sin nuevas consultas;
+- comprobado frente a dos oráculos independientes.
+
+El planificador avanza en tres entregas aprobadas por separado: sección Rutas (publicada), motor
+de varias paradas (fusionado) e integración visual (pendiente). Referencias y licencias en
+[`docs/rutas-research.md`](docs/rutas-research.md).
+
+## Movilidad eléctrica: primera fase (no publicada)
+
+La [ADR 0009](docs/decisions/0009-datos-de-recarga-electrica.md), en estado **propuesta**,
+combina dos fuentes oficiales porque ninguna basta sola:
+
+| Fuente                                                                                                                   | Aporta                                                                             | Acceso y condiciones                                                                            | Papel                            |
+| ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------- |
+| [RIPREE](https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/6ee8d46f-93bd-478f-8e29-3ba4f6d8405c) (MITECO) | Emplazamientos, puntos de recarga (EVSE) y conectores: operador, potencia, horario | Exportación pública sin clave, CC BY 4.0                                                        | Catálogo del mapa                |
+| [REVE](https://www.mapareve.es/docs/api/external/v1) (Red Eléctrica)                                                     | Tarifas completas por conector y estado operativo                                  | Clave gratuita; uso no comercial citando a REE y la fecha; 5 peticiones por URL y 1000 por hora | Enriquecimiento, **desactivado** |
+
+- La ingesta de RIPREE valida las 29 columnas oficiales, agrupa conector → EVSE → emplazamiento
+  y publica un contrato JSON versionado (`contracts/schemas/charging-*.schema.json`). Sobre la
+  exportación real del 30/11/2026 aceptó 12 177 emplazamientos, 36 196 EVSE y 43 409 conectores;
+  rechazó un conector con un estándar no OCPI.
+- REVE solo se cruza por el identificador oficial del EVSE, sin fusiones por cercanía ni
+  tarifas de EVSE ambiguos. Cada EVSE distingue tarifas comunicadas, inexistentes, caducadas
+  o desconocidas.
+- La sincronización es incremental y reanudable, con cuota persistente (5 peticiones por
+  ejecución hasta confirmar el rol de la clave), cerrojo, bloqueo ante recorridos incompletos
+  y códigos de salida para automatizar. Nunca escribe la clave en registros, estado ni salidas.
+- Nada de esto se consulta ni se publica automáticamente. Activar REVE requiere la aprobación
+  del propietario, confirmar con REE la republicación y una PR específica.
+
+Fuentes verificadas, dudas abiertas y procedimiento de activación en
+[`docs/movilidad-electrica.md`](docs/movilidad-electrica.md).
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+  MITECO["MITECO<br/>precios y RIPREE"] --> PIPE["Pipeline Python<br/>validación y JSON"]
+  REVE["REVE<br/>(desactivado)"] -.-> PIPE
+  PIPE --> PAGES["Next.js estático<br/>Cloudflare Pages"]
+  PAGES --> USER["Navegador"]
+  USER -->|"solo al pulsar"| WORKER["Worker de rutas<br/>Cloudflare Workers"]
+  WORKER --> GEO["Geoapify"]
+  USER --> TILES["OpenFreeMap<br/>teselas"]
+```
+
+- **Sin base de datos ni backend propio** para los datos: JSON estáticos validados con JSON
+  Schema, publicados de forma transaccional y con el último conjunto válido conservado ante
+  cualquier fallo ([ADR 0002](docs/decisions/0002-sin-base-de-datos.md),
+  [0003](docs/decisions/0003-contrato-json-publicado.md)).
+- **Capas separadas** en el frontend: `app → components → data → domain`, comprobado con ESLint.
+  El dominio (ahorro, rutas, motor de paradas) no depende de React ni de E/S.
+- **Contratos compartidos** en [`contracts/`](contracts/README.md): el pipeline y la web prueban
+  contra los mismos esquemas y ejemplos.
+
+Todas las decisiones están en [`docs/decisions/`](docs/decisions/README.md).
+
+## Fuentes, licencias y atribución
+
+| Datos                                  | Titular                    | Licencia o condiciones                                               |
+| -------------------------------------- | -------------------------- | -------------------------------------------------------------------- |
+| Precios de carburantes e histórico     | MITECO                     | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)            |
+| Catálogo de puntos de recarga (RIPREE) | MITECO                     | CC BY 4.0 (aún no publicado en la web)                               |
+| Tarifas y estado de recarga (REVE)     | Red Eléctrica de España    | No comercial, con mención de la fuente y la fecha (aún no publicado) |
+| Rutas y geocodificación                | Geoapify, © OpenStreetMap | Plan Free; «Powered by Geoapify \| © OpenStreetMap contributors»    |
+| Teselas del mapa                       | OpenFreeMap, OpenStreetMap | Instancia pública sin clave ni garantía de disponibilidad            |
+
+FuelShift indica las transformaciones que aplica (por ejemplo, las medias son cálculos propios,
+no estadísticas de MITECO). Las unidades de cada producto siguen la Orden ITC/2308/2007; detalle
+en [`docs/data-contract.md`](docs/data-contract.md).
 
 ## Stack
 
-- Next.js 16 con App Router y exportación estática, React 19 y TypeScript estricto.
-- Tailwind CSS 4, MapLibre GL JS, fuentes locales y gráficos SVG propios, sin librería de gráficos.
-- Vitest, Playwright con Edge/Chrome/Chromium instalado, ESLint y Prettier para verificar el frontend.
-- Python 3.12, Pydantic, Pytest y Ruff para el pipeline de datos.
-- GitHub Actions con controles reproducibles y servicios gratuitos.
+- **Web**: Next.js 16 (App Router, exportación estática), React 19, TypeScript estricto,
+  Tailwind CSS 4, MapLibre GL JS y gráficos SVG propios.
+- **Datos**: Python 3.12, Pydantic y JSON Schema 2020-12.
+- **Rutas**: Cloudflare Workers Free con Durable Objects SQLite.
+- **Calidad**: Vitest, Playwright, Pytest, ESLint, Prettier y Ruff.
+- **Operación**: GitHub Actions, Cloudflare Pages Free y Dependabot.
 
-No se usan bases de datos, autenticación ni APIs de pago. El mapa usa la instancia pública y
-gratuita de OpenFreeMap, sin clave; no ofrece garantía de disponibilidad. Las rutas usan el plan
-Free de Geoapify desde un Worker en Cloudflare Workers Free con Durable Objects SQLite
-(`workers/routing/`), que guarda la clave como secreto y limita el consumo a 2400 créditos por
-cada 24 h. Geoapify confirmó por escrito el 27 de noviembre de 2026 que superar la cuota Free
-no genera cargos: las peticiones se rechazan con HTTP 429.
+## Automatización, seguridad y coste
 
-## Requisitos e instalación
+| Workflow                                                                   | Cuándo             | Qué hace                                                                                                          |
+| -------------------------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| [`ci.yml`](.github/workflows/ci.yml)                                       | PR y push a `main` | Higiene del repositorio, formato, ESLint, tipos, Vitest con cobertura, build, Ruff y Pytest                       |
+| [`deploy-cloudflare.yml`](.github/workflows/deploy-cloudflare.yml)         | Cada 4 h y manual  | Descarga MITECO, valida y despliega si cambian los datos o los históricos ([guía](docs/deployment-cloudflare.md)) |
+| [`update-miteco-history.yml`](.github/workflows/update-miteco-history.yml) | Día 3 de cada mes  | Añade la fotografía mensual oficial pendiente                                                                     |
+| [`vigilancia-produccion.yml`](.github/workflows/vigilancia-produccion.yml) | Cada hora          | Comprueba la web publicada y abre o cierra una incidencia ([guía](docs/monitoring.md))                            |
+| [`verify-miteco.yml`](.github/workflows/verify-miteco.yml)                 | Manual             | Verifica la descarga real sin publicar                                                                            |
 
-En Windows se necesita Git, Node.js 24 con npm 11 y Python 3.12. Desde PowerShell, en la raíz
-del repositorio:
+- **0 €/mes**: Cloudflare Pages y Workers Free, GitHub Actions y fuentes gratuitas. Geoapify
+  confirmó por escrito (27/11/2026) que superar la cuota Free no genera cargos: responde HTTP 429.
+- **Secretos** solo en GitHub y Cloudflare, nunca en el navegador ni en el código. La clave de
+  REVE solo se usaría en el pipeline, en una cabecera, y nunca se sigue una redirección con ella.
+- **Cabeceras de seguridad** (CSP, `X-Frame-Options`, `Permissions-Policy`…) en
+  `public/_headers` ([detalle](docs/security-headers.md)); auditoría en
+  [`docs/security-audit.md`](docs/security-audit.md).
+- **Privacidad**: sin cookies ni analítica; la ubicación solo se pide al pulsar y no se guarda.
+- Publicación y vuelta atrás: [`docs/release.md`](docs/release.md).
+
+## Instalación y ejecución local
+
+Requisitos: Git, Node.js 24 con npm 11 y Python 3.12. En PowerShell, desde la raíz:
 
 ```powershell
 npm ci
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.lock
-```
 
-Las dependencias JavaScript quedan fijadas en `package-lock.json` y las herramientas Python en
-`requirements-dev.lock`.
-
-## Ingesta oficial de MITECO
-
-La ingesta realiza una única descarga del conjunto nacional desde el
-[servicio REST oficial de MITECO](https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/),
-valida y normaliza el contenido, genera los archivos en un directorio provisional y sustituye
-el conjunto local anterior solo si todos los controles terminan correctamente.
-
-```powershell
-$env:PYTHONPATH = "pipeline/src"
-.\.venv\Scripts\python.exe -m fuelshift_data --output data/processed/miteco
-```
-
-La salida, ignorada por Git, contiene `manifest.json` y un JSON por identificador oficial de
-provincia dentro de `provinces/`. El orden es determinista y el manifiesto incluye hashes,
-procedencia, licencia, fechas separadas y métricas de calidad. El contrato completo está en
-[`docs/static-data-contract.md`](docs/static-data-contract.md).
-
-Por defecto, la ejecución falla si recibe menos de 10 000 estaciones, rechaza más del 2 % o el
-número de estaciones válidas cae más de un 20 % respecto al último manifiesto. Los umbrales se
-pueden ajustar mediante las opciones de la CLI. Un timeout, error HTTP, JSON inválido, respuesta
-vacía o fallo de validación tampoco reemplaza el último conjunto válido.
-
-Los precios se conservan como cadenas decimales exactas y los valores vacíos se omiten. La API
-solo comunica una fecha global sin zona horaria explícita y no aporta una fecha individual por
-precio. La API tampoco declara unidades, pero el conjunto procede de la Orden ITC/2308/2007, cuyos
-anexos vigentes (Resolución de 5 de diciembre de 2025) fijan euros por litro para gasolinas,
-gasóleos, biodiésel, bioetanol, combustibles renovables, GLP y AdBlue, y euros por kilogramo para
-gas natural, biogás, hidrógeno, metanol y amoniaco. La web muestra la unidad de cada producto
-según esa norma. Las fuentes, la correspondencia de los 23 productos y las demás limitaciones
-están en [`docs/data-contract.md`](docs/data-contract.md).
-
-El catálogo oficial publica el conjunto bajo
-[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Toda
-redistribución debe mantener la atribución a MITECO, enlazar la licencia e indicar las
-transformaciones realizadas.
-
-## Preparar y abrir el mapa
-
-Después de ejecutar la ingesta, valida y prepara la copia estática que sirve Next.js:
-
-```powershell
+# Descargar y validar los precios de MITECO, preparar la copia web y arrancar
 $env:PYTHONPATH = "pipeline/src"
 .\.venv\Scripts\python.exe -m fuelshift_data --output data/processed/miteco
 npm run data:prepare
 npm run dev
 ```
 
-Abre <http://localhost:3000>. `npm run data:prepare` valida de nuevo versión, rutas, tamaños,
-hashes SHA-256, recuentos e identificadores antes de sustituir `public/data/miteco/`. Los datos
-de origen y la copia web están ignorados por Git. Si no se han preparado datos, el build sigue
-funcionando y la interfaz muestra un estado vacío explícito.
+Abre <http://localhost:3000>. Sin datos preparados, la web compila y muestra un estado vacío
+explícito. Los datos descargados y generados están ignorados por Git. El contrato de los
+precios está en [`docs/static-data-contract.md`](docs/static-data-contract.md).
 
-El navegador descarga el manifiesto y las provincias progresivamente con concurrencia limitada,
-las conserva en memoria y delega el clustering visual en MapLibre. La geolocalización solo se
-solicita al pulsar «Usar mi ubicación» y no se persiste.
-
-La vista «Mapa de calor» reutiliza esas estaciones y no descarga nada más. Representa las mismas
-estaciones que la lista: el combustible elegido y los filtros activos. En el navegador calcula una
-superficie de precios con píxeles de 0,05° (unos 5 km): cada píxel es la media de los precios
-cercanos ponderada con un núcleo gaussiano de σ = 8 km, con un alcance de 24 km. Al ser una media,
-la densidad de estaciones no cambia el color, solo la opacidad. Donde no hay estaciones cerca, el
-mapa queda transparente. MapLibre dibuja la superficie como imagen con interpolación lineal, así
-que se ve como un degradado continuo. La escala va de verde a rojo pasando por amarillo, entre los
-percentiles 5 y 95 de la superficie **nacional sin filtrar** de cada combustible. Por eso no cambia
-al filtrar ni al mover el mapa, y un mismo precio conserva su color. La leyenda distingue esos
-límites de los precios mínimo y máximo reales de las estaciones mostradas. Sin filtros activos se
-reutiliza el cálculo nacional; con filtros solo se recalcula la superficie, no la escala. La rampa
-usa los colores ya validados para daltonismo y la leyenda rotula los extremos con texto.
-
-## Estadísticas
-
-La página `/estadisticas` se calcula durante `npm run build`: el proceso de build lee la copia
-validada de `public/data/miteco/` y el navegador recibe los agregados, sin descargar el conjunto
-completo de estaciones. Muestra, para Gasolina 95 E5, Gasolina 98 E5 y Gasóleo A, la media
-nacional calculada con todas las estaciones válidas, el mínimo y el máximo reales, la media por
-provincia y su diferencia con la media nacional. Las provincias con menos de 10 estaciones se
-marcan como muestra reducida y las que no tienen datos se muestran sin valor. Son estadísticas
-calculadas por FuelShift, no publicadas por MITECO. El mapa provincial y el coste de un depósito
-de referencia de 50 litros ayudan a comparar esos mismos datos.
-
-### Dos históricos, dos fuentes temporales
-
-|              | Diario de FuelShift                                                                                  | Histórico oficial de MITECO con muestreo mensual                                                                        |
-| ------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Fuente       | Ingestas de precios actuales y estadísticas calculadas en cada build.                                | Respuestas históricas oficiales de `EstacionesTerrestresHist/{FECHA}`; FuelShift calcula las medias.                    |
-| Inicio       | 19 de octubre de 2026; no reconstruye días anteriores.                                               | 1 de enero de 2007, primera fecha admitida por la API.                                                                  |
-| Frecuencia   | Como máximo una observación por día con dato conservado; no es una media de todas las horas del día. | Una fotografía del día 1 de cada mes a las 00:00 según la API; no es la media de todos los días del mes.                |
-| Cobertura    | España y provincias con datos; periodos de 7, 30 y 90 días, con aviso si están incompletos.          | España y los 52 ámbitos provinciales, incluidas Ceuta y Melilla; periodos disponibles según la serie elegida.           |
-| Persistencia | Registros diarios en la rama `data/historico` y copia publicada.                                     | Base estática, artefactos validados y recuperación de la última copia publicada.                                        |
-| Limitaciones | Puede haber días sin observación.                                                                    | Puede haber meses sin precio para un combustible o ámbito; los cambios de estaciones afectan a la comparación temporal. |
-
-Las medias nacionales se calculan sobre estaciones con precio válido, no sobre medias
-provinciales. Los gráficos muestran las fechas y los recuentos de cada serie y mantienen sus
-huecos explícitos; no mezclan el diario reciente con el mensual desde 2007.
-
-### Histórico diario
-
-El build también publica la instantánea en `/data/estadisticas.json`, que
-`scripts/price-history.mjs` convierte en un registro diario del histórico. El guardado automático
-en la rama de datos `data/historico` está activo y conserva observaciones reales desde el 19 de
-octubre de 2026. La página descarga el histórico publicado en `/data/historico/`; si no hubiera
-ninguno, muestra «Todavía no hay histórico». Véase [docs/price-history.md](docs/price-history.md).
-
-### Histórico oficial con muestreo mensual desde 2007
-
-La base implementada contiene **239 fotografías mensuales, de enero de 2007 a noviembre de
-2026**, y 159 series: España y 52 ámbitos provinciales para los tres combustibles. Ese intervalo
-no cubre todavía 20 años completos. La cobertura concreta se muestra por serie: por ejemplo,
-hay meses sin gasolina 98 E5 en Melilla y no se representan como precio cero.
-
-La web carga `/data/historico-miteco/manifest.json` y solo el JSON del ámbito y combustible
-seleccionados. Conserva la fuente, las fechas solicitada y devuelta, la recuperación, las
-exclusiones y la procedencia de cada muestra. La actualización incremental está programada para
-el día 3 de cada mes y requiere `MITECO_MONTHLY_ENABLED=true`; recupera los meses pendientes con
-un máximo de tres descargas por ejecución. Si falla, conserva el último conjunto válido.
-
-La metodología, los contratos, los huecos de cobertura y los comandos de reproducción están en
-[`docs/miteco-monthly-history.md`](docs/miteco-monthly-history.md).
-
-## Desarrollo y comprobaciones
-
-La [metodología de desarrollo asistido por IA](docs/desarrollo-ia.md) define tareas,
-perfiles, uso de recursos y revisión; [AGENTS.md](AGENTS.md) mantiene las reglas
-compartidas y reserva al propietario todas las operaciones de escritura en Git.
+Ingesta de puntos de recarga (no la usa la web todavía):
 
 ```powershell
-# Servidor local
-npm run dev
+.\.venv\Scripts\python.exe -m fuelshift_data.charging publicar --output data/processed/recarga
+```
 
-# Frontend
+## Pruebas
+
+```powershell
+# Web
 npm run format:check
 npm run lint
 npm run typecheck
-npm test
-npm run test:coverage
+npm test                 # Vitest; npm run test:coverage para la cobertura
 npm run build
 
-# Prueba E2E automatizada con Playwright (requiere la web en ejecución y Edge, Chrome o Chromium local;
-# FUELSHIFT_URL cambia la dirección, por defecto http://localhost:3000)
-npm run test:browser
+# Navegador: E2E (Chromium y WebKit) con el Worker de rutas simulado, sin clave ni cuota real
+npm run build:e2e
+npm run test:e2e
+npm run test:browser     # prueba de humo contra una web en ejecución (FUELSHIFT_URL)
 
-# Worker de rutas en workerd local (Wrangler), con proveedores simulados y sin red
+# Worker de rutas en workerd local, con proveedores simulados
 node scripts/routing-runtime-smoke.mjs
 
-# Python (las pruebas usan fixtures y no acceden a la red)
+# Pipeline: sin acceso a la red
 .\.venv\Scripts\python.exe -m ruff format --check pipeline
 .\.venv\Scripts\python.exe -m ruff check pipeline
 .\.venv\Scripts\python.exe -m pytest
 ```
 
-`npm run build` genera la exportación estática en `out/`; tanto `out/` como `.next/` están
-ignorados por Git. El workflow manual `Verificación manual MITECO` permite comprobar la descarga
-real y conservar el resultado durante un día como artefacto; no programa ingestas ni publica
-datos persistentes.
-
-`npm run test:coverage` mide `src/lib`, `src/domain` y `src/data`; los scripts de `scripts/` se
-prueban ejecutándolos como procesos y quedan fuera de esa medición.
-
-En Windows, Next.js 16.4 escribe ciertos fragmentos de rutas anidadas como
-`out/comparador/__next.comparador/__PAGE__.txt` en lugar de `__next.comparador.__PAGE__.txt`.
-La navegación actual usa enlaces HTML entre las páginas y no depende de precargar esos
-fragmentos RSC. Los builds de CI y de Cloudflare Pages se generan en Linux.
-
 ## Estructura
 
 ```text
 src/
-  app/                 Rutas, layout y estilos globales de Next.js
+  app/                 Páginas de Next.js (mapa, rutas, comparador, estadísticas, privacidad)
   components/          Componentes visuales
-  data/                Carga y validación de los JSON publicados
-  domain/              Tipos y reglas de dominio del frontend, sin React ni E/S
-  lib/                 Utilidades genéricas, sin dependencias de las demás capas
+  data/                Carga y validación de los JSON publicados y cliente del Worker
+  domain/              Reglas de dominio sin React ni E/S
+    refuel/, routes/   Ahorro neto de una parada y contratos de rutas
+    trip-plan/         Motor de varias paradas
+  lib/                 Utilidades genéricas
+workers/routing/       Worker de Cloudflare que intermedia Geoapify
 pipeline/
-  src/fuelshift_data/
-    download.py         Cliente HTTP limitado y con reintentos
-    normalization.py    Adaptación del contrato oficial verificado
-    models.py           Modelos normalizados validados
-    validation.py       Controles de calidad y comparación histórica
-    generation.py       JSON determinista y publicación transaccional
-    pipeline.py         Orquestación de la ingesta
-    cli.py              Interfaz de línea de comandos
-    monthly_history.py  Recuperación y agregación del histórico oficial mensual
-    monthly_delivery.py Validación, recuperación y entrega de las series mensuales
-  tests/                Pruebas aisladas de la red
-contracts/              JSON Schema de los datos publicados y ejemplos
-scripts/                Preparación de datos, histórico, vigilancia y pruebas de navegador
-public/_headers         Cabeceras de seguridad de Cloudflare Pages
-docs/                   Contratos, decisiones (decisions/), operación, publicación y capturas
-.github/workflows/      Integración continua, despliegue, vigilancia y verificación manual
+  src/fuelshift_data/  Ingesta de MITECO, históricos mensuales y charging/ (RIPREE y REVE)
+  tests/               Pruebas aisladas de la red
+contracts/             JSON Schema de los datos publicados y ejemplos
+scripts/               Preparación de datos, histórico diario, vigilancia y pruebas de navegador
+e2e/                   Pruebas E2E con Playwright
+docs/                  Decisiones (ADR), contratos, operación, seguridad y capturas
+.github/workflows/     CI, despliegue, históricos y vigilancia
 ```
 
-En `src/`, las dependencias solo avanzan en el sentido `app → components → data → domain`, y
-cualquier capa puede usar `lib`. ESLint lo comprueba con `no-restricted-imports`
-([`eslint.config.mjs`](eslint.config.mjs)); las pruebas quedan exentas.
+## Roadmap
 
-El despliegue estático en Cloudflare Pages Free comprueba MITECO cada cuatro horas y también puede
-ejecutarse manualmente. Las ejecuciones programadas pueden retrasarse; la web muestra la fecha
-de descarga y avisa si los datos son antiguos. Publica cuando cambia el contenido normalizado
-de las estaciones o hay cambios que entregar en los históricos; una ejecución manual puede
-forzar la publicación de cambios de código sin omitir ninguna validación.
-Una comprobación programada sin cambios no ejecuta el build ni Wrangler. La configuración, los
-secretos, la protección del manifiesto anterior, la recuperación y los límites están documentados en
-[`docs/deployment-cloudflare.md`](docs/deployment-cloudflare.md).
+1. **Integración visual del motor de varias paradas** en Rutas, con las estrategias rápida,
+   equilibrada y económica.
+2. **Mapa energético único**: gasolineras y cargadores en el mismo mapa, con filtros por tipo
+   de instalación, combustible, conector, potencia, operador y precio, y atribución de REE.
+3. **Activación de REVE** tras la autorización y la confirmación de republicación.
+4. **Planificador eléctrico** en Rutas: batería, consumo, conectores compatibles, curva de carga
+   y tarifas reales, con un algoritmo propio separado del de repostaje.
+5. **Comparador y estadísticas** con precios de recarga reales.
 
-## Vigilancia y alertas
+## Desarrollo
 
-Cada hora, el workflow [`vigilancia-produccion.yml`](.github/workflows/vigilancia-produccion.yml)
-comprueba la web publicada (páginas, recursos, manifiesto, hashes provinciales, antigüedad de los
-datos, estadísticas, histórico y fallos seguidos de la ingesta). Si algo falla abre una incidencia
-`alerta-produccion` en GitHub, que notifica al propietario, y la cierra sola al recuperarse. Los
-umbrales, el diagnóstico y la recuperación están en [`docs/monitoring.md`](docs/monitoring.md).
-
-## Seguridad y versiones
-
-La versión actual es la **1.1.0** (16 de noviembre de 2026), que añade el histórico mensual
-oficial desde 2007 y el rediseño. Las versiones etiquetadas y las fechas de los datos son
-independientes.
-
-La web no usa credenciales en el navegador ni servicios de pago. El Worker de rutas lo
-despliega a mano el propietario; su activación, desactivación de emergencia y garantías están en
-la [ADR 0007](docs/decisions/0007-intermediario-de-rutas.md), y el tratamiento de datos, en la
-página `/privacidad/` (`src/app/privacidad/page.tsx`). Las cabeceras de seguridad
-(CSP, `X-Frame-Options`, `Permissions-Policy` y otras) se publican desde `public/_headers`; su
-motivo y cómo se probaron están en [`docs/security-headers.md`](docs/security-headers.md). Los
-cambios de cada versión se recogen en [`CHANGELOG.md`](CHANGELOG.md) y el procedimiento de
-publicación, verificación y vuelta atrás en [`docs/release.md`](docs/release.md).
+El proyecto sigue una [metodología de desarrollo asistido por IA](docs/desarrollo-ia.md) con
+tareas acotadas, revisión independiente y control humano: el propietario revisa y ejecuta todas
+las operaciones de Git, las PR y las publicaciones ([AGENTS.md](AGENTS.md)). Los cambios usan
+Conventional Commits y se registran en el [CHANGELOG](CHANGELOG.md).
 
 ## Licencia
 
-El código se publica con licencia [MIT](LICENSE). Los datos de precios son de MITECO y se
-redistribuyen con licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), con
-atribución y las transformaciones indicadas arriba.
+Código bajo licencia [MIT](LICENSE). Los datos pertenecen a sus titulares y se reutilizan según
+las condiciones de la tabla de fuentes, con atribución y las transformaciones indicadas.

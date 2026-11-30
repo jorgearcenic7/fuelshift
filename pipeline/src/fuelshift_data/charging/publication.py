@@ -1,0 +1,584 @@
+"""Publicación determinista y transaccional del conjunto de recarga (`recarga/`).
+
+El catálogo procede de RIPREE (CC BY 4.0). Si se aporta un estado de REVE con
+sincronizaciones completas, cada EVSE añade un bloque `reve` con tarifas y estado operativo,
+siempre con su fecha y sin fusiones ambiguas: el cruce se hace solo por el identificador
+oficial del EVSE. Las condiciones de reutilización de cada fuente se declaran por separado.
+"""
+
+import hashlib
+import json
+import re
+import shutil
+import tempfile
+from collections import Counter, defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from pathlib import Path
+
+from fuelshift_data.charging.models import (
+    ChargingSite,
+    Connector,
+    ConnectorTariffs,
+    Evse,
+    EvseOperationalStatus,
+    Price,
+    PriceComponent,
+    ReveConnector,
+    Tariff,
+    TariffRestrictions,
+    evse_match_key,
+)
+from fuelshift_data.charging.reve import REVE_DOCS_URL, iso_utc
+from fuelshift_data.charging.ripree import (
+    RIPREE_CATALOG_URL,
+    RIPREE_EXPORT_PAGE_URL,
+    RipreeQuality,
+)
+from fuelshift_data.exceptions import PublicationError
+from fuelshift_data.generation import LICENSE_URL, replace_directory, write_json
+
+SCHEMA_VERSION = "1.0.0"
+RIPREE_ATTRIBUTION = (
+    "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO), Registro de "
+    "Instalaciones de Puntos de Recarga de Energía Eléctrica (RIPREE)"
+)
+REVE_ATTRIBUTION = "Red Eléctrica de España (REE), Mapa REVE"
+REVE_CONDITIONS = (
+    "Uso no comercial con mención de la fuente y de la fecha de actualización, sin alterar "
+    "el sentido de los datos (acceso a la API concedido el 30/11/2026)."
+)
+# CC BY 4.0 exige indicar si se han modificado los datos.
+RIPREE_MODIFICATIONS = (
+    "Filas por conector agrupadas en emplazamientos, EVSE y conectores.",
+    "Código INE de provincia derivado del nombre oficial.",
+    "Cero inicial restituido en el código postal solo si coincide con la provincia; si no, null.",
+    "Tensión o intensidad 0 o vacías publicadas como null (no informadas).",
+    "Horarios convertidos a tramos por día; los no interpretables, como desconocidos.",
+    "Filas que no superan la validación excluidas; véanse los motivos en quality.",
+)
+OFFICIAL_EXPORT_NAME = re.compile(r"^InstalacionesPublicas_\d{8}_\d{6}\.csv$")
+
+
+class TariffStatus(StrEnum):
+    """Qué se sabe de las tarifas de un EVSE: no confundir «desconocido» con «sin tarifa»."""
+
+    REPORTED = "reported"  # hay al menos una tarifa vigente o futura publicada
+    NONE_REPORTED = "none_reported"  # REVE tiene el conector y no comunica ninguna tarifa
+    EXPIRED = "expired"  # REVE solo comunica tarifas ya caducadas
+    AMBIGUOUS = "ambiguous"  # varios EVSE de REVE con el mismo identificador oficial
+    UNKNOWN = "unknown"  # REVE no tiene información de tarifas para este EVSE
+
+
+@dataclass(frozen=True, slots=True)
+class RipreeProvenance:
+    retrieved_at: datetime
+    source_url: str
+    file_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ReveSnapshot:
+    """Registros de REVE de sincronizaciones completas, ya validados."""
+
+    connectors: Sequence[ReveConnector]
+    tariffs: Sequence[ConnectorTariffs]
+    statuses: Sequence[EvseOperationalStatus]
+    synced_at: Mapping[str, str | None]
+    # Momento de referencia para descartar tarifas cuyo `end_at` ya pasó.
+    as_of: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class TariffAttachment:
+    connector: ReveConnector | None
+    ripree_connector_id: str | None
+    record: ConnectorTariffs
+
+
+@dataclass(slots=True)
+class ReveEnrichment:
+    as_of: datetime
+    tariffs: dict[str, list[TariffAttachment]] = field(default_factory=dict)
+    statuses: dict[str, EvseOperationalStatus] = field(default_factory=dict)
+    tariff_status: dict[str, TariffStatus] = field(default_factory=dict)
+    ambiguous: set[str] = field(default_factory=set)
+    coverage: dict[str, int] = field(default_factory=dict)
+
+    def status_for(self, key: str) -> TariffStatus:
+        if key in self.ambiguous:
+            return TariffStatus.AMBIGUOUS
+        if key in self.tariffs:
+            return TariffStatus.REPORTED
+        return self.tariff_status.get(key, TariffStatus.UNKNOWN)
+
+    def data_updated_at(self) -> dict[str, str | None]:
+        tariffs = [a.record.updated_at for items in self.tariffs.values() for a in items]
+        statuses = [status.updated_at for status in self.statuses.values()]
+        return {
+            "connectors/tariffs": _iso(max(tariffs)) if tariffs else None,
+            "evses/operational_status": _iso(max(statuses)) if statuses else None,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class ChargingPublicationSummary:
+    destination: Path
+    province_file_count: int
+    total_bytes: int
+    reve_included: bool
+
+
+def build_reve_enrichment(sites: Sequence[ChargingSite], snapshot: ReveSnapshot) -> ReveEnrichment:
+    """Asociar datos de REVE a EVSE de RIPREE solo cuando el cruce es inequívoco."""
+
+    evses: dict[str, Evse] = {
+        evse_match_key(evse.evse_id): evse for site in sites for evse in site.evses
+    }
+    connectors = {item.connector_sgv_id: item for item in snapshot.connectors}
+    # Un identificador oficial que REVE asigna a varios EVSE propios (uid SGV distintos) es
+    # ambiguo: ni sus tarifas ni su estado se publican.
+    reve_evses: dict[str, set[str]] = defaultdict(set)
+    for item in snapshot.connectors:
+        reve_evses[evse_match_key(item.evse_id)].add(item.evse_sgv_id)
+    for item in snapshot.statuses:
+        reve_evses[evse_match_key(item.evse_id)].add(item.evse_sgv_id)
+    ambiguous = {key for key, uids in reve_evses.items() if len(uids) > 1}
+    # Conectores REVE equivalentes en un mismo EVSE: ninguno se atribuye a un conector
+    # concreto de RIPREE aunque allí sea único.
+    reve_signatures = Counter(
+        (evse_match_key(item.evse_id), _signature(item)) for item in snapshot.connectors
+    )
+    coverage: Counter[str] = Counter()
+    enrichment = ReveEnrichment(as_of=snapshot.as_of)
+    enrichment.ambiguous = ambiguous & set(evses)
+
+    for record in snapshot.tariffs:
+        descriptor = connectors.get(record.connector_sgv_id)
+        evse_id = record.evse_id or (descriptor.evse_id if descriptor else None)
+        if evse_id is None:
+            coverage["tarifas_sin_evse"] += 1
+            continue
+        if descriptor and evse_match_key(descriptor.evse_id) != evse_match_key(evse_id):
+            # REVE contradice su propio cruce: no se adivina cuál es correcto.
+            coverage["tarifas_con_evse_contradictorio"] += 1
+            continue
+        key = evse_match_key(evse_id)
+        evse = evses.get(key)
+        if evse is None:
+            coverage["tarifas_de_evse_fuera_de_ripree"] += 1
+            continue
+        if key in ambiguous:
+            coverage["tarifas_de_evse_ambiguo"] += 1
+            continue
+        if not record.tariffs:
+            coverage["conectores_reve_sin_tarifa"] += 1
+            enrichment.tariff_status.setdefault(key, TariffStatus.NONE_REPORTED)
+            continue
+        live = tuple(t for t in record.tariffs if not t.end_at or t.end_at > snapshot.as_of)
+        if len(live) < len(record.tariffs):
+            coverage["tarifas_caducadas"] += len(record.tariffs) - len(live)
+        if not live:
+            enrichment.tariff_status[key] = TariffStatus.EXPIRED
+            continue
+        ripree_connector_id = _unique_connector(evse.connectors, descriptor)
+        if descriptor and reve_signatures[(key, _signature(descriptor))] > 1:
+            ripree_connector_id = None
+        if descriptor and ripree_connector_id is None:
+            coverage["conectores_sin_correspondencia_unica"] += 1
+        enrichment.tariffs.setdefault(key, []).append(
+            TariffAttachment(
+                descriptor, ripree_connector_id, record.model_copy(update={"tariffs": live})
+            )
+        )
+
+    for status in snapshot.statuses:
+        key = evse_match_key(status.evse_id)
+        if key not in evses:
+            coverage["estados_de_evse_fuera_de_ripree"] += 1
+            continue
+        if key in ambiguous:
+            coverage["estados_de_evse_ambiguo"] += 1
+            continue
+        previous = enrichment.statuses.get(key)
+        if previous is None or previous.updated_at <= status.updated_at:
+            enrichment.statuses[key] = status
+
+    coverage["evse_ambiguos"] = len(enrichment.ambiguous)
+    coverage["evse_con_tarifa"] = len(enrichment.tariffs)
+    coverage["evse_con_estado_operativo"] = len(enrichment.statuses)
+    coverage["evse_ripree"] = len(evses)
+    enrichment.coverage = dict(sorted(coverage.items()))
+    return enrichment
+
+
+def publish_charging_dataset(
+    sites: Sequence[ChargingSite],
+    quality: RipreeQuality,
+    provenance: RipreeProvenance,
+    destination: Path,
+    *,
+    reve: ReveSnapshot | None = None,
+) -> ChargingPublicationSummary:
+    """Generar y validar en un directorio provisional; sustituir el anterior si todo va bien."""
+
+    if provenance.retrieved_at.tzinfo is None:
+        raise PublicationError("retrieved_at debe incluir zona horaria")
+    if destination.is_symlink():
+        raise PublicationError("El destino de publicación no puede ser un enlace simbólico")
+    enrichment = build_reve_enrichment(sites, reve) if reve is not None else None
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}-staging-", dir=destination.parent))
+    try:
+        province_count = _write(sites, quality, provenance, reve, enrichment, staging)
+        _validate(staging)
+        total_bytes = sum(path.stat().st_size for path in staging.rglob("*.json"))
+        replace_directory(staging, destination)
+    except Exception:
+        if staging.exists():
+            shutil.rmtree(staging)
+        raise
+    return ChargingPublicationSummary(destination, province_count, total_bytes, reve is not None)
+
+
+def read_previous_site_count(destination: Path) -> int | None:
+    manifest = destination / "manifest.json"
+    if not manifest.exists():
+        return None
+    try:
+        value = json.loads(manifest.read_text(encoding="utf-8")).get("site_count")
+    except (OSError, json.JSONDecodeError) as error:
+        # Sin el recuento anterior no se puede aplicar el control de caída: mejor no publicar.
+        raise PublicationError("El manifiesto de recarga anterior no se puede leer") from error
+    if not isinstance(value, int) or value <= 0:
+        raise PublicationError("El manifiesto de recarga anterior no tiene site_count válido")
+    return value
+
+
+# --- Escritura ------------------------------------------------------------------------------
+
+
+def _write(
+    sites: Sequence[ChargingSite],
+    quality: RipreeQuality,
+    provenance: RipreeProvenance,
+    reve: ReveSnapshot | None,
+    enrichment: ReveEnrichment | None,
+    staging: Path,
+) -> int:
+    grouped: dict[str, list[ChargingSite]] = defaultdict(list)
+    for site in sites:
+        grouped[site.province_id].append(site)
+
+    (staging / "provinces").mkdir()
+    entries: list[dict[str, object]] = []
+    for province_id in sorted(grouped):
+        province_sites = sorted(grouped[province_id], key=lambda site: site.site_id)
+        relative = Path("provinces") / f"{province_id}.json"
+        content = write_json(
+            staging / relative,
+            {
+                "province": {"id": province_id, "name": province_sites[0].province},
+                "schema_version": SCHEMA_VERSION,
+                "sites": [_site(site, enrichment) for site in province_sites],
+            },
+        )
+        entries.append(
+            {
+                "bytes": len(content),
+                "evse_count": sum(len(site.evses) for site in province_sites),
+                "file": relative.as_posix(),
+                "id": province_id,
+                "name": province_sites[0].province,
+                "sha256": hashlib.sha256(content).hexdigest(),
+                "site_count": len(province_sites),
+            }
+        )
+
+    write_json(
+        staging / "manifest.json",
+        {
+            "connector_count": quality.connector_count,
+            "evse_count": quality.evse_count,
+            "province_count": len(entries),
+            "provinces": entries,
+            "quality": {
+                "discarded_site_count": quality.discarded_site_count,
+                "previous_site_count": quality.previous_site_count,
+                "rejected_row_count": quality.rejected_row_count,
+                "rejection_ratio": format(quality.rejection_ratio, "f"),
+                "rejection_reasons": quality.rejection_reasons,
+                "site_drop_ratio": (
+                    format(quality.site_drop_ratio, "f")
+                    if quality.site_drop_ratio is not None
+                    else None
+                ),
+                "source_row_count": quality.source_row_count,
+            },
+            "retrieved_at": _iso(provenance.retrieved_at),
+            "schema_version": SCHEMA_VERSION,
+            "site_count": len(sites),
+            "sources": {
+                "reve": _reve_source(reve, enrichment),
+                "ripree": {
+                    "applies_to": "Todos los campos salvo evses[].reve",
+                    "attribution": RIPREE_ATTRIBUTION,
+                    "catalog": RIPREE_CATALOG_URL,
+                    # Solo el nombre de una exportación oficial; nunca rutas o nombres locales.
+                    "file_name": (
+                        provenance.file_name
+                        if provenance.file_name
+                        and OFFICIAL_EXPORT_NAME.fullmatch(provenance.file_name)
+                        else None
+                    ),
+                    "license": {"id": "CC-BY-4.0", "url": LICENSE_URL},
+                    "modifications": list(RIPREE_MODIFICATIONS),
+                    "page": RIPREE_EXPORT_PAGE_URL,
+                    "timezone_of_local_dates": None,
+                    "url": provenance.source_url,
+                },
+            },
+        },
+    )
+    return len(entries)
+
+
+def _reve_source(
+    reve: ReveSnapshot | None, enrichment: ReveEnrichment | None
+) -> dict[str, object] | None:
+    if reve is None or enrichment is None:
+        return None
+    return {
+        "applies_to": "evses[].reve",
+        "as_of": _iso(enrichment.as_of),
+        "attribution": REVE_ATTRIBUTION,
+        "commercial_use": False,
+        "conditions": REVE_CONDITIONS,
+        "coverage": enrichment.coverage,
+        "data_updated_at": enrichment.data_updated_at(),
+        "documentation": REVE_DOCS_URL,
+        "license": None,
+        "synced_at": dict(sorted(reve.synced_at.items())),
+    }
+
+
+def _site(site: ChargingSite, enrichment: ReveEnrichment | None) -> dict[str, object]:
+    return {
+        "address": site.address,
+        "evses": [_evse(evse, enrichment) for evse in site.evses],
+        "facilities": list(site.facilities),
+        "id": site.site_id,
+        "location": {
+            "latitude": float(site.coordinates.latitude),
+            "longitude": float(site.coordinates.longitude),
+        },
+        "municipality": site.municipality,
+        "name": site.name,
+        "opening_hours": {
+            "kind": site.opening_hours.kind.value,
+            "periods": [
+                {"begin": period.begin, "end": period.end, "weekday": period.weekday}
+                for period in site.opening_hours.periods
+            ],
+        },
+        "operator": {"code": site.operator.code, "name": site.operator.name},
+        "parking_type": site.parking_type,
+        "postal_code": site.postal_code,
+    }
+
+
+def _evse(evse: Evse, enrichment: ReveEnrichment | None) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "accessible": evse.accessible,
+        "capabilities": list(evse.capabilities),
+        "connectors": [_connector(connector) for connector in evse.connectors],
+        "id": evse.evse_id,
+        "registry_code": evse.registry_code,
+        "registry_status": evse.registry_status,
+        "updated_at_local": evse.updated_at_local.isoformat(timespec="seconds"),
+    }
+    if enrichment is not None:
+        key = evse_match_key(evse.evse_id)
+        status = enrichment.statuses.get(key)
+        payload["reve"] = {
+            # null: REVE no comunica estado para este EVSE o el cruce es ambiguo.
+            "operational": (
+                {"updated_at": _iso(status.updated_at), "value": status.operational}
+                if status
+                else None
+            ),
+            "tariff_status": enrichment.status_for(key).value,
+            "tariffs": [
+                _attachment(item, enrichment.as_of)
+                for item in sorted(
+                    enrichment.tariffs.get(key, []),
+                    key=lambda item: item.record.connector_sgv_id,
+                )
+            ],
+        }
+    return payload
+
+
+def _connector(connector: Connector) -> dict[str, object]:
+    return {
+        "format": connector.format.value,
+        "id": connector.connector_id,
+        "max_amperage_a": _decimal(connector.max_amperage_a),
+        "max_power_kw": _decimal(connector.max_power_kw),
+        "max_voltage_v": connector.max_voltage_v,
+        "power_type": connector.power_type.value,
+        "standard": connector.standard,
+    }
+
+
+def _attachment(item: TariffAttachment, as_of: datetime) -> dict[str, object]:
+    descriptor = item.connector
+    return {
+        "connector": (
+            {
+                "format": descriptor.format.value,
+                "max_power_kw": _decimal(descriptor.max_power_kw),
+                "power_type": descriptor.power_type.value,
+                "standard": descriptor.standard,
+            }
+            if descriptor
+            else None
+        ),
+        "reve_connector_id": item.record.connector_sgv_id,
+        "ripree_connector_id": item.ripree_connector_id,
+        "tariffs": [_tariff(tariff, as_of) for tariff in item.record.tariffs],
+        "updated_at": _iso(item.record.updated_at),
+    }
+
+
+def _tariff(tariff: Tariff, as_of: datetime) -> dict[str, object]:
+    return {
+        "alt_texts": [{"language": t.language, "text": t.text} for t in tariff.alt_texts],
+        "alt_url": tariff.alt_url,
+        "currency": tariff.currency,
+        "elements": [
+            {
+                "price_components": [
+                    _component(component) for component in element.price_components
+                ],
+                "restrictions": _restrictions(element.restrictions),
+            }
+            for element in tariff.elements
+        ],
+        "end_at": _iso(tariff.end_at) if tariff.end_at else None,
+        "id": tariff.tariff_id,
+        "max_price": _price(tariff.max_price),
+        "min_price": _price(tariff.min_price),
+        "start_at": _iso(tariff.start_at) if tariff.start_at else None,
+        "type": tariff.tariff_type.value if tariff.tariff_type else None,
+        "updated_at": _iso(tariff.updated_at),
+        # Validez en el momento de publicar (`sources.reve.as_of`); el lector debe volver a
+        # evaluarla con start_at y end_at, porque una tarifa futura pasará a vigente.
+        "validity": "future" if tariff.start_at and tariff.start_at > as_of else "current",
+    }
+
+
+def _price(price: Price | None) -> dict[str, object] | None:
+    if price is None:
+        return None
+    return {"excl_vat": _decimal(price.excl_vat), "incl_vat": _decimal(price.incl_vat)}
+
+
+def _component(component: PriceComponent) -> dict[str, object]:
+    return {
+        "price_excluding_vat": _decimal(component.price),
+        "step_size": component.step_size,
+        "type": component.type.value,
+        "vat_percent": _decimal(component.vat_percent),
+    }
+
+
+def _restrictions(restrictions: TariffRestrictions | None) -> dict[str, object] | None:
+    if restrictions is None:
+        return None
+    values: dict[str, object] = {}
+    for key in sorted(TariffRestrictions.model_fields):
+        value = getattr(restrictions, key)
+        if value is None or value == ():
+            continue
+        if isinstance(value, Decimal):
+            values[key] = _decimal(value)
+        elif isinstance(value, tuple):
+            values[key] = [item.value for item in value]
+        elif isinstance(value, StrEnum):
+            values[key] = value.value
+        else:
+            values[key] = value
+    return values
+
+
+def _unique_connector(
+    connectors: Iterable[Connector], descriptor: ReveConnector | None
+) -> str | None:
+    if descriptor is None:
+        return None
+    matches = [
+        connector.connector_id
+        for connector in connectors
+        if (connector.standard, connector.format.value, connector.power_type.value)
+        == _signature(descriptor)
+    ]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _decimal(value: Decimal | None) -> str | None:
+    if value is None:
+        return None
+    # Sin exponente ni «-0»: el contrato exige `^\d+(\.\d+)?$`.
+    return "0" if value == 0 else format(value.normalize(), "f")
+
+
+def _signature(connector: ReveConnector) -> tuple[str, str, str]:
+    return (connector.standard, connector.format.value, connector.power_type.value)
+
+
+def _iso(value: datetime) -> str:
+    return iso_utc(value)
+
+
+def _validate(staging: Path) -> None:
+    try:
+        manifest = json.loads((staging / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise PublicationError("El manifest.json provisional de recarga no es válido") from error
+    if manifest.get("schema_version") != SCHEMA_VERSION:
+        raise PublicationError("Versión incorrecta en el manifiesto de recarga")
+
+    site_ids: set[str] = set()
+    evse_ids: set[str] = set()
+    sites = evses = 0
+    for province in manifest.get("provinces", []):
+        relative = Path(province["file"])
+        if relative.is_absolute() or ".." in relative.parts:
+            raise PublicationError("El manifiesto de recarga contiene una ruta insegura")
+        content = (staging / relative).read_bytes()
+        if hashlib.sha256(content).hexdigest() != province["sha256"]:
+            raise PublicationError(f"No coincide el hash de {relative}")
+        payload = json.loads(content)
+        if payload.get("schema_version") != SCHEMA_VERSION:
+            raise PublicationError(f"Versión incorrecta en {relative}")
+        province_sites = payload.get("sites")
+        if not isinstance(province_sites, list) or len(province_sites) != province["site_count"]:
+            raise PublicationError(f"Recuento de emplazamientos incorrecto en {relative}")
+        for site in province_sites:
+            if site["id"] in site_ids:
+                raise PublicationError(f"Emplazamiento duplicado: {site['id']}")
+            site_ids.add(site["id"])
+            for evse in site["evses"]:
+                key = evse_match_key(evse["id"])
+                if key in evse_ids:
+                    raise PublicationError(f"EVSE duplicado: {evse['id']}")
+                evse_ids.add(key)
+        sites += len(province_sites)
+        evses += sum(len(site["evses"]) for site in province_sites)
+    if sites != manifest.get("site_count") or evses != manifest.get("evse_count"):
+        raise PublicationError("Los totales del manifiesto de recarga no coinciden")
