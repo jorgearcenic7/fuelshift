@@ -45,3 +45,6 @@ Thumbs.db
 
 # Archivos temporales de Wrangler (Worker de rutas)
 .wrangler/
+
+# Estado local de sincronizaciones (REVE); nunca contiene la clave, pero sí datos de terceros
+data/state/

@@ -1,0 +1,158 @@
+{
+  "province": { "id": "28", "name": "Madrid" },
+  "schema_version": "1.0.0",
+  "sites": [
+    {
+      "address": "Calle de Ejemplo 1",
+      "evses": [
+        {
+          "accessible": true,
+          "capabilities": ["LECTOR RFID", "PAGO CON TARJETA DE CRÉDITO"],
+          "connectors": [
+            {
+              "format": "CABLE",
+              "id": "1",
+              "max_amperage_a": "200",
+              "max_power_kw": "150",
+              "max_voltage_v": 920,
+              "power_type": "DC",
+              "standard": "IEC_62196_T2_COMBO"
+            },
+            {
+              "format": "SOCKET",
+              "id": "2",
+              "max_amperage_a": "32",
+              "max_power_kw": "22",
+              "max_voltage_v": 400,
+              "power_type": "AC_3_PHASE",
+              "standard": "IEC_62196_T2"
+            }
+          ],
+          "id": "ES*FSX*E0001",
+          "registry_code": "COD20260000000001PR00000001",
+          "registry_status": null,
+          "reve": {
+            "operational": {
+              "updated_at": "2026-11-29T12:00:00Z",
+              "value": true
+            },
+            "tariff_status": "reported",
+            "tariffs": [
+              {
+                "connector": {
+                  "format": "CABLE",
+                  "max_power_kw": "150",
+                  "power_type": "DC",
+                  "standard": "IEC_62196_T2_COMBO"
+                },
+                "reve_connector_id": "sgv-con-1",
+                "ripree_connector_id": "1",
+                "tariffs": [
+                  {
+                    "alt_texts": [],
+                    "alt_url": null,
+                    "currency": "EUR",
+                    "elements": [
+                      {
+                        "price_components": [
+                          {
+                            "price_excluding_vat": "0.45",
+                            "step_size": 1,
+                            "type": "ENERGY",
+                            "vat_percent": "21"
+                          },
+                          {
+                            "price_excluding_vat": "0.5",
+                            "step_size": 1,
+                            "type": "FLAT",
+                            "vat_percent": null
+                          }
+                        ],
+                        "restrictions": null
+                      },
+                      {
+                        "price_components": [
+                          {
+                            "price_excluding_vat": "6",
+                            "step_size": 60,
+                            "type": "PARKING_TIME",
+                            "vat_percent": "21"
+                          }
+                        ],
+                        "restrictions": {
+                          "day_of_week": ["MONDAY", "FRIDAY"],
+                          "min_duration": 2700
+                        }
+                      }
+                    ],
+                    "end_at": null,
+                    "id": "tarifa-sintetica-dc",
+                    "max_price": null,
+                    "min_price": null,
+                    "start_at": "2026-11-01T00:00:00Z",
+                    "type": null,
+                    "updated_at": "2026-11-29T11:00:00Z",
+                    "validity": "current"
+                  }
+                ],
+                "updated_at": "2026-11-29T11:00:00Z"
+              },
+              {
+                "connector": {
+                  "format": "SOCKET",
+                  "max_power_kw": "22",
+                  "power_type": "AC_3_PHASE",
+                  "standard": "IEC_62196_T2"
+                },
+                "reve_connector_id": "sgv-con-2",
+                "ripree_connector_id": "2",
+                "tariffs": [
+                  {
+                    "alt_texts": [],
+                    "alt_url": null,
+                    "currency": "EUR",
+                    "elements": [
+                      {
+                        "price_components": [
+                          {
+                            "price_excluding_vat": "1.2",
+                            "step_size": 300,
+                            "type": "TIME",
+                            "vat_percent": "0"
+                          }
+                        ],
+                        "restrictions": {
+                          "end_time": "08:00",
+                          "start_time": "22:00"
+                        }
+                      }
+                    ],
+                    "end_at": null,
+                    "id": "tarifa-sintetica-ac",
+                    "max_price": null,
+                    "min_price": null,
+                    "start_at": null,
+                    "type": null,
+                    "updated_at": "2026-11-29T11:05:00Z",
+                    "validity": "current"
+                  }
+                ],
+                "updated_at": "2026-11-29T11:05:00Z"
+              }
+            ]
+          },
+          "updated_at_local": "2026-11-29T09:05:00"
+        }
+      ],
+      "facilities": [],
+      "id": "2026000001",
+      "location": { "latitude": 40.4168, "longitude": -3.7038 },
+      "municipality": "Madrid",
+      "name": "Emplazamiento sintético",
+      "opening_hours": { "kind": "24/7", "periods": [] },
+      "operator": { "code": "ES*FSX", "name": "Operador sintético de pruebas" },
+      "parking_type": "EN LA CALLE",
+      "postal_code": "28001"
+    }
+  ]
+}

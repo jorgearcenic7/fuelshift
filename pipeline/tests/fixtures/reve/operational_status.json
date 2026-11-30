@@ -1,0 +1,14 @@
+[
+  {
+    "id": "sgv-evse-1",
+    "evse_id": "ES*FSX*E0001",
+    "operational_status": true,
+    "last_operational_status_updated": "2026-11-29T12:00:00Z"
+  },
+  {
+    "id": "sgv-evse-9",
+    "evse_id": "ES*FSX*E9999",
+    "operational_status": false,
+    "last_operational_status_updated": "2026-11-29T12:00:00Z"
+  }
+]

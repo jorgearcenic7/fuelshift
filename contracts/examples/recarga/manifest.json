@@ -1,0 +1,77 @@
+{
+  "connector_count": 2,
+  "evse_count": 1,
+  "province_count": 1,
+  "provinces": [
+    {
+      "bytes": 2473,
+      "evse_count": 1,
+      "file": "provinces/28.json",
+      "id": "28",
+      "name": "Madrid",
+      "sha256": "fbdbaa0ff7a095f308597ada022ee4b7a84709624fce5bea71a37f47de2c4f0e",
+      "site_count": 1
+    }
+  ],
+  "quality": {
+    "discarded_site_count": 0,
+    "previous_site_count": null,
+    "rejected_row_count": 0,
+    "rejection_ratio": "0.000000",
+    "rejection_reasons": {},
+    "site_drop_ratio": null,
+    "source_row_count": 2
+  },
+  "retrieved_at": "2026-11-30T20:31:37Z",
+  "schema_version": "1.0.0",
+  "site_count": 1,
+  "sources": {
+    "reve": {
+      "applies_to": "evses[].reve",
+      "as_of": "2026-11-30T21:00:00Z",
+      "attribution": "Red Eléctrica de España (REE), Mapa REVE",
+      "commercial_use": false,
+      "conditions": "Uso no comercial con mención de la fuente y de la fecha de actualización, sin alterar el sentido de los datos (acceso a la API concedido el 30/11/2026).",
+      "coverage": {
+        "estados_de_evse_fuera_de_ripree": 1,
+        "evse_ambiguos": 0,
+        "evse_con_estado_operativo": 1,
+        "evse_con_tarifa": 1,
+        "evse_ripree": 1,
+        "tarifas_de_evse_fuera_de_ripree": 1
+      },
+      "data_updated_at": {
+        "connectors/tariffs": "2026-11-29T11:05:00Z",
+        "evses/operational_status": "2026-11-29T12:00:00Z"
+      },
+      "documentation": "https://www.mapareve.es/docs/api/external/v1",
+      "license": null,
+      "synced_at": {
+        "connectors/tariffs": "2026-11-30T19:00:00Z",
+        "evses/operational_status": "2026-11-30T19:00:00Z",
+        "locations": "2026-11-30T18:00:00Z"
+      }
+    },
+    "ripree": {
+      "applies_to": "Todos los campos salvo evses[].reve",
+      "attribution": "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO), Registro de Instalaciones de Puntos de Recarga de Energía Eléctrica (RIPREE)",
+      "catalog": "https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/6ee8d46f-93bd-478f-8e29-3ba4f6d8405c",
+      "file_name": "InstalacionesPublicas_20261130_213137.csv",
+      "license": {
+        "id": "CC-BY-4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/"
+      },
+      "modifications": [
+        "Filas por conector agrupadas en emplazamientos, EVSE y conectores.",
+        "Código INE de provincia derivado del nombre oficial.",
+        "Cero inicial restituido en el código postal solo si coincide con la provincia; si no, null.",
+        "Tensión o intensidad 0 o vacías publicadas como null (no informadas).",
+        "Horarios convertidos a tramos por día; los no interpretables, como desconocidos.",
+        "Filas que no superan la validación excluidas; véanse los motivos en quality."
+      ],
+      "page": "https://energia.serviciosmin.gob.es/Ripree/ExportarInstalaciones/Export",
+      "timezone_of_local_dates": null,
+      "url": "https://energia.serviciosmin.gob.es/Ripree/ExportarInstalaciones/GenerarExcel"
+    }
+  }
+}

@@ -1,0 +1,53 @@
+[
+  {
+    "id": "sgv-loc-1",
+    "country_code": "ES",
+    "party_id": "FSX",
+    "cpo_name": "Operador sintético de pruebas",
+    "version": "V221",
+    "name": "Emplazamiento sintético",
+    "address": "Calle de Ejemplo 1",
+    "city": "Madrid",
+    "postal_code": "28001",
+    "region": "28",
+    "state": "13",
+    "city_code": "079",
+    "country": "ESP",
+    "coordinates": { "latitude": "40.4168000", "longitude": "-3.7038000" },
+    "parking_type": "ON_STREET",
+    "time_zone": "Europe/Madrid",
+    "opening_times": { "twentyfourseven": true },
+    "last_updated": "2026-11-29T10:00:00Z",
+    "evses": [
+      {
+        "id": "sgv-evse-1",
+        "evse_id": "ES*FSX*E0001",
+        "accessibility": "SI",
+        "coordinates": { "latitude": "40.4168000", "longitude": "-3.7038000" },
+        "last_static_updated": "2026-11-29T10:00:00Z",
+        "connectors": [
+          {
+            "id": "sgv-con-1",
+            "standard": "IEC_62196_T2_COMBO",
+            "format": "CABLE",
+            "power_type": "DC",
+            "max_electric_power": 150000,
+            "max_voltage": 920,
+            "max_amperage": 200,
+            "last_static_updated": "2026-11-29T10:00:00Z"
+          },
+          {
+            "id": "sgv-con-2",
+            "standard": "IEC_62196_T2",
+            "format": "SOCKET",
+            "power_type": "AC_3_PHASE",
+            "max_electric_power": 22000,
+            "max_voltage": 400,
+            "max_amperage": 32,
+            "last_static_updated": "2026-11-29T10:00:00Z"
+          }
+        ]
+      }
+    ]
+  }
+]

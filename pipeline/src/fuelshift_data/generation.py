@@ -69,7 +69,7 @@ def publish_static_dataset(
         province_file_count = _write_dataset(stations, metadata, staging)
         _validate_generated_dataset(staging)
         total_bytes = sum(path.stat().st_size for path in staging.rglob("*.json"))
-        _replace_directory(staging, destination)
+        replace_directory(staging, destination)
     except Exception:
         if staging.exists():
             shutil.rmtree(staging)
@@ -106,7 +106,7 @@ def _write_dataset(
             "schema_version": SCHEMA_VERSION,
             "stations": [_station_payload(station) for station in province_stations],
         }
-        file_bytes = _write_json(staging / relative_path, payload)
+        file_bytes = write_json(staging / relative_path, payload)
         province_entries.append(
             {
                 "bytes": len(file_bytes),
@@ -153,7 +153,7 @@ def _write_dataset(
         },
         "station_count": len(stations),
     }
-    _write_json(staging / "manifest.json", manifest)
+    write_json(staging / "manifest.json", manifest)
     return len(province_entries)
 
 
@@ -178,7 +178,7 @@ def _station_payload(station: Station) -> dict[str, object]:
     }
 
 
-def _write_json(path: Path, payload: object) -> bytes:
+def write_json(path: Path, payload: object) -> bytes:
     content = (
         json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True) + "\n"
     ).encode("utf-8")
@@ -222,7 +222,7 @@ def _validate_generated_dataset(staging: Path) -> None:
         raise PublicationError("El total del manifiesto no coincide con los archivos provinciales")
 
 
-def _replace_directory(staging: Path, destination: Path) -> None:
+def replace_directory(staging: Path, destination: Path) -> None:
     if destination.exists() and not destination.is_dir():
         raise PublicationError("El destino existente no es un directorio")
 

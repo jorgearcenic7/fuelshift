@@ -20,6 +20,8 @@ SCHEMA_NAMES = [
     "history-national",
     "history-province",
     "monthly-history",
+    "charging-manifest",
+    "charging-province",
 ]
 EXAMPLES = {
     "miteco/manifest.json": "miteco-manifest",
@@ -28,6 +30,8 @@ EXAMPLES = {
     "historico/nacional.json": "history-national",
     "historico/provincias/28.json": "history-province",
     "historico-miteco/serie.json": "monthly-history",
+    "recarga/manifest.json": "charging-manifest",
+    "recarga/provinces/28.json": "charging-province",
 }
 
 

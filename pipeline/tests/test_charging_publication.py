@@ -1,0 +1,536 @@
+"""Publicación de recarga/: contrato, determinismo, transacción y cruce con REVE."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from jsonschema import Draft202012Validator, FormatChecker
+
+from fuelshift_data.charging import publication
+from fuelshift_data.charging.cli import main, reve_snapshot
+from fuelshift_data.charging.models import Price, TariffType
+from fuelshift_data.charging.publication import (
+    ReveSnapshot,
+    RipreeProvenance,
+    TariffStatus,
+    build_reve_enrichment,
+    publish_charging_dataset,
+    read_previous_site_count,
+)
+from fuelshift_data.charging.reve import ReveResource
+from fuelshift_data.charging.reve_records import parse_records
+from fuelshift_data.charging.reve_sync import ResourceState, save_resource_state
+from fuelshift_data.charging.ripree import (
+    RipreeQualityThresholds,
+    assess_quality,
+    normalize_export,
+    parse_export,
+)
+from fuelshift_data.exceptions import PublicationError
+
+CONTRACTS = Path(__file__).resolve().parents[2] / "contracts"
+RETRIEVED_AT = datetime(2026, 11, 30, 20, 31, 37, tzinfo=UTC)
+AS_OF = datetime(2026, 11, 30, 21, tzinfo=UTC)
+PROVENANCE = RipreeProvenance(
+    retrieved_at=RETRIEVED_AT,
+    source_url="https://energia.serviciosmin.gob.es/Ripree/ExportarInstalaciones/GenerarExcel",
+    file_name="InstalacionesPublicas_20261130_213137.csv",
+)
+SYNCED_AT = {
+    "connectors/tariffs": "2026-11-30T19:00:00Z",
+    "evses/operational_status": "2026-11-30T19:00:00Z",
+    "locations": "2026-11-30T18:00:00Z",
+}
+
+
+def validator(name: str) -> Draft202012Validator:
+    schema = json.loads((CONTRACTS / "schemas" / f"{name}.schema.json").read_text("utf-8"))
+    return Draft202012Validator(schema, format_checker=FormatChecker())
+
+
+def contract_errors(directory: Path) -> list[str]:
+    manifest = json.loads((directory / "manifest.json").read_text("utf-8"))
+    messages = [error.message for error in validator("charging-manifest").iter_errors(manifest)]
+    for province in manifest["provinces"]:
+        document = json.loads((directory / province["file"]).read_text("utf-8"))
+        messages += [
+            f"{province['file']}: {'/'.join(map(str, error.absolute_path))}: {error.message}"
+            for error in validator("charging-province").iter_errors(document)
+        ]
+    return messages
+
+
+def read(directory: Path, name: str) -> dict:
+    return json.loads((directory / name).read_text("utf-8"))
+
+
+@pytest.fixture
+def catalogue(ripree_csv, ripree_row):
+    rows = [
+        ripree_row(),
+        ripree_row(
+            connector="2",
+            standard="IEC_62196_T2",
+            power_type="AC_3_PHASE",
+            format="Socket",
+            power="22,00 kW",
+            voltage="400 V",
+            amperage="32,00 A",
+        ),
+        # EVSE con dos conectores idénticos: una tarifa REVE no puede asignarse a uno solo.
+        ripree_row(
+            evse="ES*FSX*E0002",
+            registry="COD20260000000001PR00000002",
+            standard="IEC_62196_T2",
+            power_type="AC_3_PHASE",
+            format="Socket",
+            power="22,00 kW",
+        ),
+        ripree_row(
+            evse="ES*FSX*E0002",
+            registry="COD20260000000001PR00000002",
+            connector="2",
+            standard="IEC_62196_T2",
+            power_type="AC_3_PHASE",
+            format="Socket",
+            power="22,00 kW",
+        ),
+        ripree_row(
+            site="2026000002",
+            evse="ES*FSX*E0100",
+            registry="COD20260000000002PR00000001",
+            province="Ávila",
+            postal_code='="5001"',
+            latitude='="40.6565000"',
+            longitude='="-4.6818000"',
+            name="Segundo emplazamiento sintético",
+            hours_kind=" Horario habitual",
+            hours="Lunes (08:00 - 20:00) Martes (08:00 - 20:00)",
+            services="SUPERMERCADO, APARCAMIENTO",
+            power="7,40 kW",
+            standard="IEC_62196_T2",
+            power_type="AC_1_PHASE",
+            format="Socket",
+            voltage="230 V",
+            amperage="32,00 A",
+        ),
+    ]
+    result = normalize_export(parse_export(ripree_csv(rows)))
+    quality = assess_quality(
+        result, previous_site_count=None, thresholds=RipreeQualityThresholds(minimum_site_count=1)
+    )
+    return result, quality
+
+
+@pytest.fixture
+def snapshot(reve_fixture) -> ReveSnapshot:
+    connectors, _ = parse_records(ReveResource.LOCATIONS, reve_fixture("locations"))
+    tariffs, _ = parse_records(ReveResource.CONNECTOR_TARIFFS, reve_fixture("connector_tariffs"))
+    statuses, _ = parse_records(ReveResource.OPERATIONAL_STATUS, reve_fixture("operational_status"))
+    return ReveSnapshot(
+        as_of=AS_OF,
+        connectors=list(connectors.values()),
+        tariffs=list(tariffs.values()),
+        statuses=list(statuses.values()),
+        synced_at=SYNCED_AT,
+    )
+
+
+def replace(snapshot: ReveSnapshot, **changes) -> ReveSnapshot:
+    values = {
+        "as_of": snapshot.as_of,
+        "connectors": snapshot.connectors,
+        "tariffs": snapshot.tariffs,
+        "statuses": snapshot.statuses,
+        "synced_at": snapshot.synced_at,
+    }
+    return ReveSnapshot(**{**values, **changes})
+
+
+def tariff_of(snapshot: ReveSnapshot, connector: str):
+    [record] = [t for t in snapshot.tariffs if t.connector_sgv_id == connector]
+    return record
+
+
+# --- Catálogo --------------------------------------------------------------------------------
+
+
+def test_published_catalogue_follows_the_contract(catalogue, tmp_path) -> None:
+    result, quality = catalogue
+    destination = tmp_path / "recarga"
+
+    summary = publish_charging_dataset(result.sites, quality, PROVENANCE, destination)
+
+    assert contract_errors(destination) == []
+    manifest = read(destination, "manifest.json")
+    assert manifest["sources"]["reve"] is None
+    assert (manifest["site_count"], manifest["evse_count"], manifest["connector_count"]) == (
+        2,
+        3,
+        5,
+    )
+    assert [p["id"] for p in manifest["provinces"]] == ["05", "28"]
+    assert summary.province_file_count == 2 and not summary.reve_included
+    site = read(destination, "provinces/05.json")["sites"][0]
+    assert site["postal_code"] == "05001"
+    assert site["facilities"] == ["APARCAMIENTO", "SUPERMERCADO"]
+    assert "reve" not in site["evses"][0]
+    assert read_previous_site_count(destination) == 2
+
+
+def test_ripree_attribution_declares_cc_by_modifications(catalogue, tmp_path) -> None:
+    result, quality = catalogue
+    local = RipreeProvenance(RETRIEVED_AT, PROVENANCE.source_url, "mi-copia-privada.csv")
+
+    publish_charging_dataset(result.sites, quality, local, tmp_path / "recarga")
+
+    ripree = read(tmp_path / "recarga", "manifest.json")["sources"]["ripree"]
+    assert ripree["license"]["id"] == "CC-BY-4.0"
+    assert any("código postal" in item for item in ripree["modifications"])
+    assert ripree["applies_to"].endswith("evses[].reve")
+    # El nombre de un archivo local no oficial no se publica.
+    assert ripree["file_name"] is None
+
+
+def test_publication_is_byte_for_byte_deterministic(catalogue, snapshot, tmp_path) -> None:
+    result, quality = catalogue
+    first, second = tmp_path / "a", tmp_path / "b"
+    publish_charging_dataset(result.sites, quality, PROVENANCE, first, reve=snapshot)
+    publish_charging_dataset(result.sites, quality, PROVENANCE, second, reve=snapshot)
+
+    for path in first.rglob("*.json"):
+        assert path.read_bytes() == (second / path.relative_to(first)).read_bytes()
+
+
+def test_failed_validation_keeps_the_previous_dataset(catalogue, tmp_path, monkeypatch) -> None:
+    result, quality = catalogue
+    destination = tmp_path / "recarga"
+    publish_charging_dataset(result.sites, quality, PROVENANCE, destination)
+    before = (destination / "manifest.json").read_bytes()
+
+    def broken(staging: Path) -> None:
+        raise PublicationError("validación simulada")
+
+    monkeypatch.setattr(publication, "_validate", broken)
+    with pytest.raises(PublicationError):
+        publish_charging_dataset(result.sites, quality, PROVENANCE, destination)
+
+    assert (destination / "manifest.json").read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["recarga"]
+
+
+@pytest.mark.parametrize("content", ["{no es json", '{"site_count": 0}', '{"otro": 1}'])
+def test_an_unreadable_previous_manifest_blocks_publication(tmp_path, content) -> None:
+    (tmp_path / "manifest.json").write_text(content, "utf-8")
+
+    with pytest.raises(PublicationError, match="anterior"):
+        read_previous_site_count(tmp_path)
+
+
+# --- Enriquecimiento REVE --------------------------------------------------------------------
+
+
+def test_reve_enrichment_follows_the_contract_and_only_joins_unambiguously(
+    catalogue, snapshot, tmp_path
+) -> None:
+    result, quality = catalogue
+    destination = tmp_path / "recarga"
+
+    publish_charging_dataset(result.sites, quality, PROVENANCE, destination, reve=snapshot)
+
+    assert contract_errors(destination) == []
+    reve = read(destination, "manifest.json")["sources"]["reve"]
+    assert reve["attribution"] == "Red Eléctrica de España (REE), Mapa REVE"
+    assert (reve["commercial_use"], reve["license"], reve["applies_to"]) == (
+        False,
+        None,
+        "evses[].reve",
+    )
+    assert reve["data_updated_at"] == {
+        "connectors/tariffs": "2026-11-29T11:05:00Z",
+        "evses/operational_status": "2026-11-29T12:00:00Z",
+    }
+    assert reve["coverage"] == {
+        "estados_de_evse_fuera_de_ripree": 1,
+        "evse_ambiguos": 0,
+        "evse_con_estado_operativo": 1,
+        "evse_con_tarifa": 1,
+        "evse_ripree": 3,
+        "tarifas_de_evse_fuera_de_ripree": 1,
+    }
+    madrid = read(destination, "provinces/28.json")
+    first, second = madrid["sites"][0]["evses"]
+    assert first["reve"]["operational"] == {"updated_at": "2026-11-29T12:00:00Z", "value": True}
+    assert first["reve"]["tariff_status"] == "reported"
+    dc, ac = first["reve"]["tariffs"]
+    # La tarifa AC no trae evse_id: se resuelve con el conector descrito en /locations.
+    assert (dc["ripree_connector_id"], ac["ripree_connector_id"]) == ("1", "2")
+    energy, flat = dc["tariffs"][0]["elements"][0]["price_components"]
+    assert energy == {
+        "price_excluding_vat": "0.45",
+        "step_size": 1,
+        "type": "ENERGY",
+        "vat_percent": "21",
+    }
+    assert flat["vat_percent"] is None
+    assert dc["tariffs"][0]["validity"] == "current"
+    assert dc["tariffs"][0]["elements"][1]["restrictions"] == {
+        "day_of_week": ["MONDAY", "FRIDAY"],
+        "min_duration": 2700,
+    }
+    assert second["reve"] == {"operational": None, "tariff_status": "unknown", "tariffs": []}
+
+
+def test_ocpi_tariff_fields_are_published(catalogue, snapshot, tmp_path) -> None:
+    result, quality = catalogue
+    record = tariff_of(snapshot, "sgv-con-1")
+    tariff = record.tariffs[0].model_copy(
+        update={
+            "tariff_type": TariffType.AD_HOC_PAYMENT,
+            "min_price": Price(excl_vat=Decimal("1.00"), incl_vat=Decimal("1.21")),
+        }
+    )
+    changed = replace(snapshot, tariffs=[record.model_copy(update={"tariffs": (tariff,)})])
+
+    publish_charging_dataset(result.sites, quality, PROVENANCE, tmp_path / "r", reve=changed)
+
+    assert contract_errors(tmp_path / "r") == []
+    published = read(tmp_path / "r", "provinces/28.json")["sites"][0]["evses"][0]["reve"]
+    payload = published["tariffs"][0]["tariffs"][0]
+    assert payload["type"] == "AD_HOC_PAYMENT"
+    assert payload["min_price"] == {"excl_vat": "1", "incl_vat": "1.21"}
+    assert payload["max_price"] is None
+
+
+def test_tariff_validity_distinguishes_future_current_and_expired(catalogue, snapshot) -> None:
+    result, _ = catalogue
+    record = tariff_of(snapshot, "sgv-con-1")
+    base = record.tariffs[0]
+    future = base.model_copy(update={"tariff_id": "futura", "start_at": AS_OF + timedelta(days=1)})
+    expired = base.model_copy(update={"tariff_id": "vieja", "end_at": AS_OF - timedelta(days=1)})
+    changed = replace(
+        snapshot,
+        tariffs=[record.model_copy(update={"tariffs": (base, future, expired)})],
+        statuses=[],
+    )
+
+    enrichment = build_reve_enrichment(result.sites, changed)
+
+    [attachment] = enrichment.tariffs["ESFSXE0001"]
+    assert [t.tariff_id for t in attachment.record.tariffs] == ["tarifa-sintetica-dc", "futura"]
+    assert enrichment.coverage["tarifas_caducadas"] == 1
+    assert publication._tariff(future, AS_OF)["validity"] == "future"
+
+
+def test_unknown_none_reported_and_expired_are_distinct(catalogue, snapshot) -> None:
+    result, _ = catalogue
+    record = tariff_of(snapshot, "sgv-con-1")
+    expired = record.tariffs[0].model_copy(update={"end_at": AS_OF - timedelta(hours=1)})
+    none_reported = tariff_of(snapshot, "sgv-con-2").model_copy(
+        update={"connector_sgv_id": "sgv-con-avila", "evse_id": "ES*FSX*E0100", "tariffs": ()}
+    )
+    changed = replace(
+        snapshot,
+        tariffs=[record.model_copy(update={"tariffs": (expired,)}), none_reported],
+        statuses=[],
+    )
+
+    enrichment = build_reve_enrichment(result.sites, changed)
+
+    assert enrichment.status_for("ESFSXE0001") is TariffStatus.EXPIRED
+    assert enrichment.status_for("ESFSXE0100") is TariffStatus.NONE_REPORTED
+    assert enrichment.status_for("ESFSXE0002") is TariffStatus.UNKNOWN
+
+
+def test_identical_connectors_do_not_receive_a_guessed_tariff(catalogue, snapshot) -> None:
+    result, _ = catalogue
+    [descriptor] = [c for c in snapshot.connectors if c.connector_sgv_id == "sgv-con-2"]
+    moved = descriptor.model_copy(update={"evse_id": "es*fsx*e0002", "evse_sgv_id": "sgv-e2"})
+    changed = replace(
+        snapshot, connectors=[moved], tariffs=[tariff_of(snapshot, "sgv-con-2")], statuses=[]
+    )
+
+    enrichment = build_reve_enrichment(result.sites, changed)
+
+    [attachment] = enrichment.tariffs["ESFSXE0002"]
+    assert attachment.ripree_connector_id is None
+    assert enrichment.coverage["conectores_sin_correspondencia_unica"] == 1
+
+
+def test_equivalent_reve_connectors_are_not_mapped_to_one_ripree_connector(
+    catalogue, snapshot
+) -> None:
+    result, _ = catalogue
+    [dc] = [c for c in snapshot.connectors if c.connector_sgv_id == "sgv-con-1"]
+    twin = dc.model_copy(update={"connector_sgv_id": "sgv-con-gemelo"})
+    changed = replace(
+        snapshot, connectors=[dc, twin], tariffs=[tariff_of(snapshot, "sgv-con-1")], statuses=[]
+    )
+
+    [attachment] = build_reve_enrichment(result.sites, changed).tariffs["ESFSXE0001"]
+
+    assert attachment.ripree_connector_id is None
+
+
+@pytest.mark.parametrize("source", ["connectors", "statuses"])
+def test_tariffs_and_status_of_ambiguous_reve_evses_are_not_published(
+    catalogue, snapshot, tmp_path, source
+) -> None:
+    result, quality = catalogue
+    if source == "connectors":
+        [dc] = [c for c in snapshot.connectors if c.connector_sgv_id == "sgv-con-1"]
+        other = dc.model_copy(update={"connector_sgv_id": "sgv-con-x", "evse_sgv_id": "sgv-otro"})
+        changed = replace(snapshot, connectors=[*snapshot.connectors, other])
+    else:
+        [status] = [s for s in snapshot.statuses if s.evse_id == "ES*FSX*E0001"]
+        twin = status.model_copy(update={"evse_sgv_id": "sgv-otro"})
+        changed = replace(snapshot, statuses=[*snapshot.statuses, twin])
+
+    publish_charging_dataset(result.sites, quality, PROVENANCE, tmp_path / "r", reve=changed)
+
+    reve = read(tmp_path / "r", "provinces/28.json")["sites"][0]["evses"][0]["reve"]
+    assert reve == {"operational": None, "tariff_status": "ambiguous", "tariffs": []}
+    coverage = read(tmp_path / "r", "manifest.json")["sources"]["reve"]["coverage"]
+    assert coverage["evse_ambiguos"] == 1
+    assert coverage["tarifas_de_evse_ambiguo"] == 2
+
+
+def test_contradictory_evse_references_are_left_out(catalogue, snapshot) -> None:
+    result, _ = catalogue
+    contradictory = tariff_of(snapshot, "sgv-con-1").model_copy(update={"evse_id": "ES*FSX*E0002"})
+    changed = replace(snapshot, tariffs=[contradictory], statuses=[])
+
+    enrichment = build_reve_enrichment(result.sites, changed)
+
+    assert enrichment.tariffs == {}
+    assert enrichment.coverage["tarifas_con_evse_contradictorio"] == 1
+
+
+def test_restriction_decimals_are_published_without_exponents(
+    catalogue, snapshot, tmp_path
+) -> None:
+    result, quality = catalogue
+    record = tariff_of(snapshot, "sgv-con-1")
+    tariff = record.tariffs[0]
+    element = tariff.elements[1].model_copy(
+        update={
+            "restrictions": tariff.elements[1].restrictions.model_copy(
+                update={"min_kwh": Decimal("1E-7"), "max_kwh": Decimal("-0")}
+            )
+        }
+    )
+    changed_tariff = tariff.model_copy(update={"elements": (tariff.elements[0], element)})
+    changed = replace(snapshot, tariffs=[record.model_copy(update={"tariffs": (changed_tariff,)})])
+
+    publish_charging_dataset(result.sites, quality, PROVENANCE, tmp_path / "r", reve=changed)
+
+    assert contract_errors(tmp_path / "r") == []
+    evse = read(tmp_path / "r", "provinces/28.json")["sites"][0]["evses"][0]
+    restrictions = evse["reve"]["tariffs"][0]["tariffs"][0]["elements"][1]["restrictions"]
+    assert (restrictions["min_kwh"], restrictions["max_kwh"]) == ("0.0000001", "0")
+
+
+# --- CLI -------------------------------------------------------------------------------------
+
+
+def test_cli_publishes_from_a_saved_export(ripree_csv, ripree_row, tmp_path, capsys) -> None:
+    source = tmp_path / "InstalacionesPublicas_20261130_213137.csv"
+    source.write_bytes(ripree_csv([ripree_row()]))
+    output = tmp_path / "recarga"
+
+    code = main(
+        ["publicar", "--source-file", str(source), "--output", str(output), "--minimum-sites", "1"]
+    )
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["site_count"] == 1
+    assert contract_errors(output) == []
+    assert read(output, "manifest.json")["sources"]["ripree"]["file_name"] == source.name
+
+
+def test_cli_refuses_reve_without_explicit_enablement(tmp_path, monkeypatch, caplog) -> None:
+    monkeypatch.delenv("FUELSHIFT_REVE_ENABLED", raising=False)
+    monkeypatch.setenv("REVE_API_KEY", "clave-sintetica-no-usar")
+
+    assert main(["sincronizar-reve", "--state", str(tmp_path / "estado")]) == 1
+    assert "desactivado" in caplog.text
+    assert "clave-sintetica-no-usar" not in caplog.text
+    assert not (tmp_path / "estado").exists()
+
+
+def test_cli_requires_enablement_to_publish_reve_data(
+    ripree_csv, ripree_row, tmp_path, monkeypatch, caplog
+) -> None:
+    monkeypatch.delenv("FUELSHIFT_REVE_ENABLED", raising=False)
+    source = tmp_path / "export.csv"
+    source.write_bytes(ripree_csv([ripree_row()]))
+    args = ["publicar", "--source-file", str(source), "--output", str(tmp_path / "recarga")]
+
+    code = main([*args, "--minimum-sites", "1", "--reve-state", str(tmp_path / "estado")])
+
+    assert code == 1
+    assert "No se publican datos de REVE" in caplog.text
+    assert not (tmp_path / "recarga").exists()
+
+
+def test_cli_does_not_publish_reve_without_a_completed_sync(
+    ripree_csv, ripree_row, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("FUELSHIFT_REVE_ENABLED", "true")
+    source = tmp_path / "export.csv"
+    source.write_bytes(ripree_csv([ripree_row()]))
+
+    code = main(
+        [
+            "publicar",
+            "--source-file",
+            str(source),
+            "--output",
+            str(tmp_path / "recarga"),
+            "--minimum-sites",
+            "1",
+            "--reve-state",
+            str(tmp_path / "estado-vacio"),
+        ]
+    )
+
+    assert code == 1
+    assert not (tmp_path / "recarga").exists()
+
+
+def completed_state(synced_at: str) -> ResourceState:
+    return ResourceState(last_full_sync_started_at=synced_at, last_sync_started_at=synced_at)
+
+
+def test_stale_reve_resources_are_left_out(tmp_path) -> None:
+    for resource in ReveResource:
+        save_resource_state(tmp_path, resource, completed_state("2026-01-01T00:00:00Z"))
+
+    with pytest.raises(PublicationError, match="recientes"):
+        reve_snapshot(tmp_path, timedelta(hours=48), {"FUELSHIFT_REVE_ENABLED": "true"})
+
+
+def test_tariffs_need_a_recent_locations_sync(tmp_path) -> None:
+    recent = datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    save_resource_state(tmp_path, ReveResource.CONNECTOR_TARIFFS, completed_state(recent))
+    save_resource_state(tmp_path, ReveResource.OPERATIONAL_STATUS, completed_state(recent))
+
+    snapshot = reve_snapshot(tmp_path, timedelta(hours=48), {"FUELSHIFT_REVE_ENABLED": "true"})
+
+    assert snapshot.synced_at["connectors/tariffs"] is None
+    assert snapshot.synced_at["evses/operational_status"] == recent
+
+
+def test_cli_unblocks_a_resource_without_the_key(tmp_path, monkeypatch, capsys) -> None:
+    monkeypatch.delenv("REVE_API_KEY", raising=False)
+    state = ResourceState.model_validate(
+        {"blocked": {"reason": "revisar", "at": "2026-11-30T08:00:00Z"}}
+    )
+    save_resource_state(tmp_path, ReveResource.LOCATIONS, state)
+
+    code = main(["desbloquear-reve", "--state", str(tmp_path), "--resource", "locations"])
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out) == {"locations": True}

@@ -7,6 +7,39 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (datos de recarga eléctrica, ADR 0009)
+
+- Ingesta del catálogo oficial RIPREE de MITECO (CC BY 4.0) en `pipeline/src/fuelshift_data/charging/`:
+  emplazamientos, EVSE y conectores con validación estricta de columnas, horarios, potencias y
+  provincias, controles de calidad y publicación transaccional en `recarga/`
+  (`python -m fuelshift_data.charging publicar`). No se publica todavía en la web.
+- Cliente y sincronización de la API externa de REVE (Red Eléctrica) para tarifas por conector
+  y estado operativo, **desactivados**: consultar o publicar datos de REVE requiere
+  `FUELSHIFT_REVE_ENABLED=true` y autorización del propietario.
+  - Cuota persistente: 4 peticiones por URL y 900 por hora, por debajo de los límites
+    publicados; 5 por ejecución hasta confirmar el rol de la clave; los 429 se recuerdan.
+  - Sincronización incremental y reanudable con cerrojo exclusivo (recupera los abandonados).
+  - Bloqueo hasta revisión, sin reintentos indefinidos, si una página falla 3 veces (contrato)
+    o 10 (red, 5xx), o si un recorrido completo llega vacío, incompleto, con muchos rechazos o
+    con una caída del 20 %; comando `desbloquear-reve` y opción `--aceptar-caida`.
+  - Códigos de salida 0, 1, 3 (revisión) y 75 (transitorio) para automatizaciones.
+  - La clave no aparece en mensajes, causas encadenadas, tracebacks, estado ni salidas, y no
+    se siguen redirecciones.
+  - Tarifas completas: decimales exactos, IVA ausente distinto de 0 %, restricciones, campos
+    OCPI `type`, `min_price`, `max_price` y textos alternativos; un campo desconocido invalida
+    la tarifa. Se distinguen tarifas vigentes, futuras y caducadas, y el estado de tarifa de
+    cada EVSE (comunicada, sin tarifa, caducada, ambigua o desconocida).
+  - Cruce inequívoco: no se publican tarifas ni estado de EVSE ambiguos en REVE.
+- Contratos `charging-manifest` y `charging-province` con ejemplos sintéticos, atribuciones
+  separadas (CC BY 4.0 con las modificaciones para RIPREE; uso no comercial para REVE),
+  pruebas sin red y la guía [`docs/movilidad-electrica.md`](docs/movilidad-electrica.md).
+
+### Cambiado (documentación)
+
+- README reorganizado: estado de cada funcionalidad (publicada, implementada pendiente de
+  integración o planificada), arquitectura, fuentes y licencias, automatización, coste y
+  roadmap. Los detalles técnicos remiten a `docs/`.
+
 ### Añadido (motor de varias paradas)
 
 - Motor determinista de repostajes de varias paradas para vehículos de combustión
@@ -64,8 +97,8 @@ Todos los cambios relevantes de FuelShift. El formato sigue
   créditos por cada 24 h; los valores de `wrangler.toml` siguen desactivados (ADR 0007).
 - Página `/privacidad/` con el tratamiento real de datos (Cloudflare, Geoapify, OpenFreeMap,
   ubicación, seudónimos y plazos), enlazada desde el mapa, el panel de repostaje, el
-  comparador, las estadísticas y la página 404. Falta completar la identidad y el contacto
-  del responsable antes de publicar.
+  comparador, las estadísticas y la página 404, con la identidad y el contacto del responsable
+  del tratamiento.
 - Atribución con el texto exacto «Powered by Geoapify | © OpenStreetMap contributors» junto a
   las sugerencias de direcciones, la dirección elegida y los resultados de rutas.
 - Workers Logs desactivado en el Worker de rutas para no registrar las direcciones buscadas.
