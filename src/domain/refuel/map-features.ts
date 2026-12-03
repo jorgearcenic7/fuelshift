@@ -103,9 +103,14 @@ export function refuelResultToGeoJSON<T extends Station>({
 }
 
 /** Recuadro [[oeste, sur], [este, norte]] de todas las geometrías, para encuadrarlas. */
-export function featureBounds(
-  collection: RefuelFeatureCollection,
-): [[number, number], [number, number]] | null {
+export function featureBounds(collection: {
+  type: "FeatureCollection";
+  features: readonly {
+    geometry:
+      | { type: "Point"; coordinates: [number, number] }
+      | { type: "LineString"; coordinates: [number, number][] };
+  }[];
+}): [[number, number], [number, number]] | null {
   const coordinates = collection.features.flatMap((feature) =>
     feature.geometry.type === "Point"
       ? [feature.geometry.coordinates]

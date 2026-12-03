@@ -2,11 +2,17 @@ import { mkdirSync } from "node:fs";
 
 import { expect, test, type Page } from "./fixtures";
 
-import { choosePlace, openPlanner, planMadridBarcelona } from "./helpers";
+import {
+  choosePlace,
+  openPlanner,
+  planTrip,
+  setVehicle,
+  SMALL_TANK,
+} from "./helpers";
 
-// Capturas reales de los estados del planificador en las resoluciones de
-// referencia. Solo se generan con CAPTURAS=1; no comparan píxeles (las teselas
-// del mapa base cambian), sirven para la revisión visual de la PR.
+// Capturas reales de Mapa y Rutas en las resoluciones de referencia. Solo se
+// generan con CAPTURAS=1; no comparan píxeles (las teselas del mapa base
+// cambian), sirven para la revisión visual de la PR.
 
 const OUTPUT = ".screenshots/rutas";
 const VIEWPORTS = [
@@ -33,14 +39,20 @@ for (const viewport of VIEWPORTS) {
       ...(mobile ? { isMobile: true, hasTouch: true } : {}),
     });
 
-    test("estados del planificador", async ({ page }, testInfo) => {
+    test.beforeEach(({}, testInfo) => {
       // Las resoluciones móviles solo en proyectos móviles y viceversa.
       test.skip(
         testInfo.project.name.includes("movil") !== mobile,
         "Resolución de otro tipo de dispositivo",
       );
-      const prefix = `${OUTPUT}/${testInfo.project.name}-${viewport.name}`;
       mkdirSync(OUTPUT, { recursive: true });
+    });
+
+    const prefixFor = (project: string) =>
+      `${OUTPUT}/${project}-${viewport.name}`;
+
+    test("planificador de varias paradas", async ({ page }, testInfo) => {
+      const prefix = prefixFor(testInfo.project.name);
       const shot = async (state: string) => {
         await settle(page);
         await page.screenshot({ path: `${prefix}-${state}.png` });
@@ -49,6 +61,7 @@ for (const viewport of VIEWPORTS) {
       await openPlanner(page, { delayMs: 600 });
       await shot("01-inicial");
 
+      await setVehicle(page, SMALL_TANK);
       await choosePlace(page, "Salida", "Madrid");
       const destination = page.getByRole("searchbox", { name: "Destino" });
       await destination.fill("Barcelona");
@@ -66,57 +79,68 @@ for (const viewport of VIEWPORTS) {
       await page.getByRole("button", { name: "Calcular" }).click();
       await page.waitForTimeout(150);
       await page.screenshot({ path: `${prefix}-03-calculando.png` });
-      await expect(page.getByText("conducción sin paradas")).toBeVisible();
+      await expect(page.locator("[data-trip-headline]")).toBeVisible();
       await shot("04-resultado");
 
+      const handle = page.getByRole("button", { name: /Panel del viaje/ });
       if (mobile) {
-        const handle = page.getByRole("button", { name: /Panel del viaje/ });
         await handle.click();
         await shot("05-panel-medio");
         await handle.click();
         await shot("06-panel-expandido");
-        await handle.click();
-        await shot("07-panel-contraido");
-      } else {
-        await page.getByRole("button", { name: "Ocultar detalle" }).click();
-        await shot("05-panel-contraido");
-        await page.getByRole("button", { name: "Ver detalle" }).click();
-        await page
-          .locator("[data-refuel-row]")
-          .nth(1)
-          .getByRole("button")
-          .first()
-          .click();
-        await shot("06-parada-elegida");
       }
+
+      await page
+        .getByRole("button", { name: "Confirmar con la ruta real" })
+        .click();
+      await expect(
+        page.locator(".trip-validation[data-status=confirmed]"),
+      ).toBeVisible();
+      await shot("07-confirmado");
+
+      await page.getByText("Más económica", { exact: true }).click();
+      await shot("08-economica");
 
       if (mobile) {
+        await handle.press("End");
+        await shot("09-panel-contraido");
         await page.getByRole("button", { name: /Editar el viaje/ }).click();
+      } else {
+        await page.getByRole("button", { name: "Detalle del viaje" }).click();
+        await shot("09-panel-contraido");
       }
       await page.getByRole("button", { name: /Vehículo/ }).click();
-      await shot("08-vehiculo");
+      await shot("10-vehiculo");
     });
 
-    test("error y sin resultados", async ({ page }, testInfo) => {
-      test.skip(
-        testInfo.project.name.includes("movil") !== mobile,
-        "Resolución de otro tipo de dispositivo",
-      );
-      const prefix = `${OUTPUT}/${testInfo.project.name}-${viewport.name}`;
-      mkdirSync(OUTPUT, { recursive: true });
+    test("error del servicio", async ({ page }, testInfo) => {
       await openPlanner(page, { scenario: "quota" });
-      await planMadridBarcelonaExpectingNotice(page);
+      await planTrip(page, "Madrid", "Barcelona", { expectPlan: false });
+      await expect(page.getByText("Cuota agotada").first()).toBeVisible();
       await settle(page);
-      await page.screenshot({ path: `${prefix}-09-error-cuota.png` });
+      await page.screenshot({
+        path: `${prefixFor(testInfo.project.name)}-11-error-cuota.png`,
+      });
+    });
+
+    test("mapa principal y encuadre de territorios", async ({
+      page,
+    }, testInfo) => {
+      const prefix = prefixFor(testInfo.project.name);
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await expect(page.getByText(/estaciones cargadas/)).toBeVisible({
+        timeout: 30_000,
+      });
+      await settle(page);
+      await page.screenshot({ path: `${prefix}-12-mapa.png` });
+      await page
+        .getByRole("button", { name: "Encuadrar España o un territorio" })
+        .click();
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${prefix}-13-territorios.png` });
+      await page.getByRole("button", { name: "Canarias" }).click();
+      await settle(page);
+      await page.screenshot({ path: `${prefix}-14-canarias.png` });
     });
   });
 }
-
-async function planMadridBarcelonaExpectingNotice(page: Page) {
-  await choosePlace(page, "Salida", "Madrid");
-  await choosePlace(page, "Destino", "Barcelona");
-  await page.getByRole("button", { name: "Calcular" }).click();
-  await expect(page.getByText("Cuota agotada").first()).toBeVisible();
-}
-
-export { planMadridBarcelona };

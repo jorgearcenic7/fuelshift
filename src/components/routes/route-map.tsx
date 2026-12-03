@@ -8,19 +8,27 @@ import {
   setWorkerUrl,
 } from "maplibre-gl";
 
+import {
+  configureCameraGestures,
+  prefersReducedMotion,
+} from "@/components/map/map-camera";
+import { MapControlButton, MapControls } from "@/components/map/map-controls";
 import { BASE_STYLE_URL, customizeBaseStyle } from "@/components/map/map-style";
 import {
-  featureBounds,
-  type RefuelFeatureCollection,
-} from "@/domain/refuel/map-features";
+  MAP_ZOOM_LIMITS,
+  SPAIN_INITIAL_BOUNDS,
+} from "@/domain/map/territories";
+import { featureBounds } from "@/domain/refuel/map-features";
 import { samePadding, type MapInsets } from "@/domain/routes/map-padding";
+import type { TripFeatureCollection } from "@/domain/routes/trip-view";
 import type { Coordinates } from "@/domain/stations";
 
 import {
   addTripLayers,
   setTripData,
   setTripFocus,
-  TRIP_STATION_LAYER,
+  TRIP_ALT_LAYER,
+  TRIP_STOP_LAYER,
 } from "./route-layers";
 
 // Mapa del planificador de rutas. Es una instancia propia, no la del mapa de
@@ -34,44 +42,18 @@ setWorkerUrl(
   ).toString(),
 );
 
-const SPAIN_BOUNDS: [[number, number], [number, number]] = [
-  [-9.6, 35.9],
-  [3.4, 43.9],
-];
-const EMPTY: RefuelFeatureCollection = {
+/** Lo que se pulsa en el mapa: una parada del itinerario o la de otra alternativa. */
+export type RouteMapSelection =
+  | { kind: "stop"; stationId: string }
+  | { kind: "alternative"; stationId: string; alternativeKey: string };
+
+const EMPTY: TripFeatureCollection = {
   type: "FeatureCollection",
   features: [],
 };
 const MAX_FIT_ZOOM = 14;
-
-function prefersReducedMotion(): boolean {
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function ControlButton({
-  label,
-  onClick,
-  disabled = false,
-  children,
-}: {
-  label: string;
-  onClick: () => void;
-  disabled?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className="route-map-control"
-      onClick={onClick}
-      disabled={disabled}
-      aria-label={label}
-      title={label}
-    >
-      {children}
-    </button>
-  );
-}
+/** Espera sin cambios del hueco libre antes de encuadrar el recorrido. */
+const FIT_SETTLE_MS = 150;
 
 export function RouteMap({
   collection,
@@ -80,16 +62,19 @@ export function RouteMap({
   focusedId,
   onSelect,
   userLocation,
+  holdInitialView = false,
   controlsClassName = "",
 }: {
-  collection: RefuelFeatureCollection | null;
+  collection: TripFeatureCollection | null;
   /** Cambia con cada resultado o recorrido nuevo: entonces se encuadra. */
   fitKey: string | null;
   /** Hueco libre de paneles, en píxeles. */
   padding: MapInsets;
   focusedId: string | null;
-  onSelect: (stationId: string) => void;
+  onSelect: (selection: RouteMapSelection) => void;
   userLocation: Coordinates | null;
+  /** Hay un cálculo o un resultado: España ya no se reencuadra sola. */
+  holdInitialView?: boolean;
   controlsClassName?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -98,6 +83,11 @@ export function RouteMap({
   const [providerError, setProviderError] = useState(false);
   /** `true` mientras la cámara sigue el recorrido; un gesto del usuario lo desactiva. */
   const followRef = useRef(true);
+  /**
+   * `true` hasta el primer gesto o recorrido: mientras tanto, España se
+   * vuelve a encuadrar en el hueco que dejan el buscador y los paneles.
+   */
+  const initialViewRef = useRef(true);
   const latest = useRef({ collection, padding, focusedId, onSelect });
 
   useEffect(() => {
@@ -111,6 +101,7 @@ export function RouteMap({
     const bounds = data ? featureBounds(data) : null;
     if (!map || !bounds) return;
     followRef.current = true;
+    initialViewRef.current = false;
     map.fitBounds(bounds, {
       padding: latest.current.padding,
       maxZoom: MAX_FIT_ZOOM,
@@ -122,14 +113,10 @@ export function RouteMap({
     if (!containerRef.current || mapRef.current) return;
     const map = new MapLibreMap({
       container: containerRef.current,
-      bounds: SPAIN_BOUNDS,
+      // España es el encuadre inicial, no un límite: sin `maxBounds`.
+      bounds: SPAIN_INITIAL_BOUNDS,
       fitBoundsOptions: { padding: 24 },
-      minZoom: 4,
-      maxZoom: 18,
-      maxBounds: [
-        [-20.5, 25.5],
-        [6, 45.5],
-      ],
+      ...MAP_ZOOM_LIMITS,
       attributionControl: { compact: true },
     });
     map.setStyle(BASE_STYLE_URL, { transformStyle: customizeBaseStyle });
@@ -144,11 +131,7 @@ export function RouteMap({
     map.on("error", () => {
       if (!styleLoaded) setProviderError(true);
     });
-    // Norte siempre arriba: arrastrar y pellizcar solo desplazan y amplían.
-    map.dragRotate.disable();
-    map.touchZoomRotate.disableRotation();
-    map.touchPitch.disable();
-    map.keyboard.disableRotation();
+    configureCameraGestures(map);
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
 
     // Un gesto del usuario (arrastrar, rueda, pellizco, teclado) deja de seguir
@@ -156,6 +139,7 @@ export function RouteMap({
     map.on("movestart", (event) => {
       if ((event as { originalEvent?: Event }).originalEvent) {
         followRef.current = false;
+        initialViewRef.current = false;
       }
     });
 
@@ -172,16 +156,38 @@ export function RouteMap({
         latest.current.collection ?? EMPTY,
         latest.current.focusedId,
       );
-      map.on("click", TRIP_STATION_LAYER, (event: MapLayerMouseEvent) => {
+      map.on("click", TRIP_STOP_LAYER, (event: MapLayerMouseEvent) => {
         const id = event.features?.[0]?.properties?.stationId;
-        if (typeof id === "string") latest.current.onSelect(id);
+        if (typeof id === "string")
+          latest.current.onSelect({ kind: "stop", stationId: id });
       });
-      map.on("mouseenter", TRIP_STATION_LAYER, () => {
-        map.getCanvas().style.cursor = "pointer";
+      map.on("click", TRIP_ALT_LAYER, (event: MapLayerMouseEvent) => {
+        // Una parada del itinerario encima tiene prioridad.
+        if (
+          map.queryRenderedFeatures(event.point, { layers: [TRIP_STOP_LAYER] })
+            .length > 0
+        )
+          return;
+        const properties = event.features?.[0]?.properties;
+        if (
+          typeof properties?.stationId === "string" &&
+          typeof properties.alternativeKey === "string"
+        ) {
+          latest.current.onSelect({
+            kind: "alternative",
+            stationId: properties.stationId,
+            alternativeKey: properties.alternativeKey,
+          });
+        }
       });
-      map.on("mouseleave", TRIP_STATION_LAYER, () => {
-        map.getCanvas().style.cursor = "";
-      });
+      for (const layer of [TRIP_STOP_LAYER, TRIP_ALT_LAYER]) {
+        map.on("mouseenter", layer, () => {
+          map.getCanvas().style.cursor = "pointer";
+        });
+        map.on("mouseleave", layer, () => {
+          map.getCanvas().style.cursor = "";
+        });
+      }
       setReady(true);
     });
 
@@ -201,11 +207,44 @@ export function RouteMap({
     setTripData(map, collection ?? EMPTY);
   }, [collection, ready]);
 
-  // Encuadre de un resultado o recorrido nuevo.
+  // Encuadre agrupado. Al llegar un resultado se abren el panel o la hoja, se
+  // recoge el buscador y cambia varias veces el hueco libre; se encuadra una
+  // sola vez, cuando lleva FIT_SETTLE_MS sin cambiar (sin doble salto).
+  const fitTimerRef = useRef<number | undefined>(undefined);
+  /** `true` si el encuadre pendiente es de un resultado nuevo. */
+  const fitIsNewRef = useRef(false);
+  const scheduleFit = useCallback(
+    (isNew: boolean) => {
+      window.clearTimeout(fitTimerRef.current);
+      fitIsNewRef.current ||= isNew;
+      fitTimerRef.current = window.setTimeout(() => {
+        fitTimerRef.current = undefined;
+        const fresh = fitIsNewRef.current;
+        fitIsNewRef.current = false;
+        // Un reajuste por cambio de hueco no se impone a un gesto reciente.
+        if (fresh || followRef.current) fitTrip(fresh ? undefined : 300);
+      }, FIT_SETTLE_MS);
+    },
+    [fitTrip],
+  );
+  useEffect(() => () => window.clearTimeout(fitTimerRef.current), []);
+
   useEffect(() => {
     if (!ready || !fitKey) return;
-    fitTrip();
-  }, [fitKey, ready, fitTrip]);
+    scheduleFit(true);
+  }, [fitKey, ready, scheduleFit]);
+
+  // Al estar listo el mapa, España se encuadra en el hueco ya medido.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || latest.current.collection) return;
+    if (initialViewRef.current) {
+      map.fitBounds(SPAIN_INITIAL_BOUNDS, {
+        padding: latest.current.padding,
+        duration: 0,
+      });
+    }
+  }, [ready]);
 
   // Si cambia el espacio libre (la hoja sube o baja) y la cámara sigue el
   // recorrido, se vuelve a encuadrar en el hueco nuevo.
@@ -213,8 +252,15 @@ export function RouteMap({
   useEffect(() => {
     if (samePadding(paddingRef.current, padding)) return;
     paddingRef.current = padding;
-    if (ready && fitKey && followRef.current) fitTrip(300);
-  }, [padding, ready, fitKey, fitTrip]);
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    if (fitKey && (followRef.current || fitTimerRef.current !== undefined)) {
+      scheduleFit(false);
+    } else if (!fitKey && !holdInitialView && initialViewRef.current) {
+      // Antes de cualquier gesto, España queda a la vista y no bajo el buscador.
+      map.fitBounds(SPAIN_INITIAL_BOUNDS, { padding, duration: 0 });
+    }
+  }, [padding, ready, fitKey, scheduleFit, holdInitialView]);
 
   // Gasolinera enfocada: se resalta y, si queda fuera del hueco libre, se centra.
   useEffect(() => {
@@ -223,7 +269,7 @@ export function RouteMap({
     setTripFocus(map, focusedId);
     const point = latest.current.collection?.features.find(
       (feature) =>
-        feature.properties.kind === "station" &&
+        feature.properties.kind === "stop" &&
         feature.properties.stationId === focusedId,
     );
     if (point?.geometry.type !== "Point") return;
@@ -244,9 +290,12 @@ export function RouteMap({
       screen.y <= height - bottom;
     if (!visible) {
       followRef.current = false;
+      // Se centra en el hueco libre con `offset`: un `padding` aquí quedaría
+      // guardado en el mapa y se sumaría al de cada encuadre posterior.
+      const free = latest.current.padding;
       map.easeTo({
         center: [longitude, latitude],
-        padding: latest.current.padding,
+        offset: [(free.left - free.right) / 2, (free.top - free.bottom) / 2],
         duration: prefersReducedMotion() ? 0 : 400,
       });
     }
@@ -277,65 +326,42 @@ export function RouteMap({
           role="region"
           aria-label={
             hasTrip
-              ? "Mapa con el recorrido y las gasolineras comparadas, numeradas por ahorro neto. El detalle está en el panel del viaje."
+              ? "Mapa con el recorrido y las paradas del itinerario, numeradas por orden. Los puntos blancos son paradas de otras estrategias. El detalle está en el panel del viaje."
               : "Mapa del planificador de rutas."
           }
         />
       </div>
-      <div
-        className={`route-map-controls absolute z-10 flex flex-col gap-2 ${controlsClassName}`}
+      <MapControls
+        getMap={() => mapRef.current}
+        getPadding={() => latest.current.padding}
+        onNavigate={() => {
+          followRef.current = false;
+          initialViewRef.current = false;
+        }}
+        className={controlsClassName}
       >
-        <div className="route-map-control-group">
-          <ControlButton
-            label="Acercar el mapa"
-            onClick={() => mapRef.current?.zoomIn()}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5">
-              <path
-                d="M12 5v14M5 12h14"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-          </ControlButton>
-          <ControlButton
-            label="Alejar el mapa"
-            onClick={() => mapRef.current?.zoomOut()}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5">
-              <path
-                d="M5 12h14"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-              />
-            </svg>
-          </ControlButton>
-        </div>
         {hasTrip ? (
-          <div className="route-map-control-group">
-            <ControlButton
-              label="Ver todo el recorrido"
-              onClick={() => fitTrip()}
+          <MapControlButton
+            label="Ver todo el recorrido"
+            onClick={() => fitTrip()}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className="size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <svg
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className="size-5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4" />
-                <circle cx="12" cy="12" r="2.5" />
-              </svg>
-            </ControlButton>
-          </div>
+              <circle cx="6" cy="18" r="2.2" />
+              <circle cx="18" cy="6" r="2.2" />
+              <path d="M8 16.5c3-1 1.5-5 4.5-6.5S16 9 16.6 7.7" />
+            </svg>
+          </MapControlButton>
         ) : null}
-      </div>
+      </MapControls>
       {providerError ? (
         <div
           className="glass absolute inset-x-3 top-24 z-10 p-4 text-sm leading-5 text-amber-950 md:right-auto md:left-[24rem] md:max-w-sm"

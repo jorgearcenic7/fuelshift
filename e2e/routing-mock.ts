@@ -7,6 +7,8 @@ import type { Page, Route } from "@playwright/test";
 // Las cifras son deterministas y coherentes entre sí: el trazado sigue la A-2
 // (Madrid → Zaragoza → Barcelona) y los tramos a cada gasolinera se calculan
 // sobre ese trazado más el doble de su separación, como haría un desvío real.
+// Admite el contrato de la ADR 0008 (`vias` con `legs` por tramo) y, con
+// `legacyWorker`, el Worker anterior, que rechaza `vias` con 400 sin coste.
 
 export const ROUTING_URL = "https://rutas.e2e.test";
 
@@ -111,6 +113,8 @@ export interface RoutingMockLog {
   route: number;
   legs: number;
   autocomplete: number;
+  /** Rutas con `vias` (confirmaciones de itinerarios de dos o más paradas). */
+  itinerary: number;
 }
 
 const ERRORS: Record<
@@ -135,11 +139,25 @@ const json = (route: Route, status: number, body: unknown) =>
     })
     .catch(() => undefined);
 
+export interface RoutingMockOptions {
+  scenario?: RoutingScenario;
+  delayMs?: number;
+  /** Fallo solo al confirmar un itinerario (rutas con `via` o `vias`). */
+  validationScenario?: Exclude<RoutingScenario, "ok">;
+  /** Worker anterior a la ADR 0008: sin `legs` y `vias` rechazado con 400. */
+  legacyWorker?: boolean;
+}
+
 export async function mockRouting(
   page: Page,
-  options: { scenario?: RoutingScenario; delayMs?: number } = {},
+  options: RoutingMockOptions = {},
 ): Promise<RoutingMockLog> {
-  const log: RoutingMockLog = { route: 0, legs: 0, autocomplete: 0 };
+  const log: RoutingMockLog = {
+    route: 0,
+    legs: 0,
+    autocomplete: 0,
+    itinerary: 0,
+  };
   const scenario = options.scenario ?? "ok";
 
   // Defensa adicional: cualquier servicio real de rutas queda bloqueado.
@@ -186,8 +204,25 @@ export async function mockRouting(
       start: Point;
       end: Point;
       via?: Point;
+      vias?: Point[];
       locations?: Point[];
     };
+    const stops = body.vias ?? (body.via ? [body.via] : []);
+    if (url.pathname === "/v1/route" && stops.length > 0) {
+      if (body.vias) log.itinerary += 1;
+      if (body.vias && options.legacyWorker) {
+        log.route += 1;
+        return json(route, 400, {
+          error: "invalid-request",
+          message: "invalid-request",
+        });
+      }
+      if (options.validationScenario) {
+        log.route += 1;
+        const { status, error } = ERRORS[options.validationScenario];
+        return json(route, status, { error, message: error });
+      }
+    }
     const computedAt = new Date().toISOString();
 
     const line = corridor(body.start, body.end);
@@ -205,30 +240,66 @@ export async function mockRouting(
 
     if (url.pathname === "/v1/route") {
       log.route += 1;
-      if (!body.via) {
+      if (stops.length === 0) {
+        const leg = {
+          distanceMeters: Math.round(total),
+          durationSeconds: seconds(total),
+        };
         return json(route, 200, {
           provider: "geoapify",
           computedAt,
-          leg: {
-            distanceMeters: Math.round(total),
-            durationSeconds: seconds(total),
-          },
+          leg,
+          ...(options.legacyWorker ? {} : { legs: [leg] }),
           geometry: line,
         });
       }
-      // Con parada: mismo trazado, desvío de ida y vuelta hasta la gasolinera.
-      // Coincide con los tramos de /v1/legs, como exige el planificador.
-      const { best, access } = attach(body.via);
-      const to = along[best] + access;
-      const from = total - along[best] + access;
+      // Con paradas: mismo trazado, con desvío de ida y vuelta a cada
+      // gasolinera. Cada tramo coincide con los de /v1/legs (acceso más
+      // recorrido por el trazado), como exige el planificador.
+      const attached = stops
+        .map((point) => ({ point, ...attach(point) }))
+        .sort((a, b) => a.best - b.best);
+      const legs = [];
+      let previous = { best: 0, access: 0 };
+      for (const stop of attached) {
+        const meters =
+          previous.access +
+          along[stop.best] -
+          along[previous.best] +
+          stop.access;
+        legs.push({
+          distanceMeters: Math.round(meters),
+          durationSeconds: seconds(meters) + 60,
+        });
+        previous = stop;
+      }
+      const last = previous.access + total - along[previous.best];
+      legs.push({
+        distanceMeters: Math.round(last),
+        durationSeconds: seconds(last) + 60,
+      });
+      const geometry: Point[] = [];
+      let from = 0;
+      for (const stop of attached) {
+        geometry.push(...line.slice(from, stop.best + 1), stop.point);
+        from = stop.best;
+      }
+      geometry.push(...line.slice(from));
       return json(route, 200, {
         provider: "geoapify",
         computedAt,
         leg: {
-          distanceMeters: Math.round(to) + Math.round(from),
-          durationSeconds: seconds(to) + seconds(from) + 120,
+          distanceMeters: legs.reduce(
+            (sum, leg) => sum + leg.distanceMeters,
+            0,
+          ),
+          durationSeconds: legs.reduce(
+            (sum, leg) => sum + leg.durationSeconds,
+            0,
+          ),
         },
-        geometry: [...line.slice(0, best + 1), body.via, ...line.slice(best)],
+        ...(options.legacyWorker ? {} : { legs }),
+        geometry,
       });
     }
 

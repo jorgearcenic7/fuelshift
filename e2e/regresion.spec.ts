@@ -1,11 +1,11 @@
 import { expect, test } from "./fixtures";
 
 import { isMobileProject } from "./helpers";
-import { mockRouting, PLACES } from "./routing-mock";
+import { mockRouting } from "./routing-mock";
 
 // Regresiones de las secciones existentes tras añadir Rutas.
 
-test("el mapa sigue cargando gasolineras y su panel de viaje", async ({
+test("el mapa conserva «Cerca de mí» y lleva los viajes a Rutas", async ({
   page,
 }, testInfo) => {
   const mobile = isMobileProject(testInfo.project.name);
@@ -17,38 +17,82 @@ test("el mapa sigue cargando gasolineras y su panel de viaje", async ({
   if (mobile) {
     await page.locator("[data-sheet-toggle]").click();
   }
-  await page.getByRole("button", { name: "En un viaje" }).click();
+  // «Durante un viaje» ya no está en el mapa: se planifica en Rutas.
+  await expect(page.getByRole("button", { name: "En un viaje" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Cerca de mí" }).click();
   await expect(
     page.getByRole("heading", { name: "¿Dónde compensa repostar?" }),
   ).toBeVisible();
+  await expect(page.getByLabel("Dirección de salida")).toHaveCount(0);
+  expect(log).toEqual({ route: 0, legs: 0, autocomplete: 0, itinerary: 0 });
 
-  // El contexto viaja al planificador por la sesión, no por la URL.
-  // El radio es visualmente oculto: se pulsa su etiqueta, como una persona.
-  await page.locator("label").filter({ hasText: "Otra dirección" }).click();
-  const origin = page.getByLabel("Dirección de salida");
-  await origin.fill("Madrid");
-  await origin.press("Enter");
-  await page.getByRole("button", { name: PLACES.madrid.label }).click();
-  const destination = page.getByLabel("Destino");
-  await destination.fill("Zaragoza");
-  await destination.press("Enter");
-  await page.getByRole("button", { name: PLACES.zaragoza.label }).click();
-  expect(log.autocomplete).toBe(2);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  if (mobile) {
+    await page.locator("[data-sheet-toggle]").click();
+  }
+  await page.getByRole("link", { name: "Planificar un viaje" }).click();
+  await expect(page).toHaveURL(/\/rutas\/$/);
+});
+
+test("el mapa principal se navega libremente y vuelve a España", async ({
+  page,
+}) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  // Con el estilo cargado: los controles y la cámara ya responden.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (
+              window as {
+                __fuelshiftMap?: { isStyleLoaded: () => boolean };
+              }
+            ).__fuelshiftMap?.isStyleLoaded() === true,
+        ),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  const camera = await page.evaluate(() => {
+    const map = (
+      window as unknown as {
+        __fuelshiftMap: {
+          getMaxBounds: () => unknown;
+          getMinZoom: () => number;
+          jumpTo: (o: unknown) => void;
+          getCenter: () => { lng: number; lat: number };
+        };
+      }
+    ).__fuelshiftMap;
+    map.jumpTo({ center: [-0.12, 51.5], zoom: 6 }); // Londres
+    return {
+      maxBounds: map.getMaxBounds(),
+      minZoom: map.getMinZoom(),
+      center: map.getCenter(),
+    };
+  });
+  expect(camera.maxBounds).toBeNull();
+  expect(camera.minZoom).toBeLessThanOrEqual(2);
+  expect(camera.center.lat).toBeCloseTo(51.5, 1);
 
   await page
-    .getByRole("link", { name: /Planificar el viaje completo en Rutas/ })
+    .getByRole("button", { name: "Encuadrar España o un territorio" })
     .click();
-  await expect(page).toHaveURL(/\/rutas\/$/);
-  const places = page.locator(".route-places .place-row");
-  await expect(places.first()).toContainText("Madrid");
-  await expect(places.last()).toContainText("Zaragoza");
-  // Se lee una sola vez: no queda en la sesión ni en la dirección.
-  expect(
-    await page.evaluate(() =>
-      window.sessionStorage.getItem("fuelshift:rutas:contexto"),
-    ),
-  ).toBeNull();
-  expect(new URL(page.url()).search).toBe("");
+  await page.getByRole("button", { name: "Melilla" }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const centre = (
+          window as unknown as {
+            __fuelshiftMap: { getCenter: () => { lng: number; lat: number } };
+          }
+        ).__fuelshiftMap.getCenter();
+        return Math.round(centre.lat * 10) / 10;
+      }),
+    )
+    .toBeCloseTo(35.3, 0);
 });
 
 for (const [path, heading] of [

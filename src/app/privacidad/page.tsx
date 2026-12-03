@@ -16,7 +16,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/privacidad/",
 });
 
-const UPDATED_AT = "29 de noviembre de 2026";
+const UPDATED_AT = "3 de diciembre de 2026";
 
 /**
  * Identidad y contacto del responsable del tratamiento (art. 13.1.a RGPD).
@@ -87,12 +87,7 @@ const RETENTION: readonly (readonly [string, string, string])[] = [
     "Hasta cerrar o recargar la página. No se guardan en el dispositivo",
   ],
   [
-    "Direcciones elegidas al pasar del mapa a Rutas",
-    "Tu navegador (almacenamiento de la sesión)",
-    "Se borran al abrir Rutas; como máximo, hasta cerrar la pestaña. Caducan a los 10 minutos",
-  ],
-  [
-    "Vehículo de Rutas (combustible, cantidad y consumo)",
+    "Vehículo de Rutas (combustible, depósito, consumo, reserva, nivel al salir y aviso de repostajes pequeños)",
     "Tu navegador (almacenamiento local)",
     "Hasta que lo cambies o borres los datos del sitio. No se envía a ningún servicio",
   ],
@@ -159,21 +154,20 @@ export default function PrivacidadPage() {
             <External href="https://wiki.osmfoundation.org/wiki/Privacy_Policy">
               OpenStreetMap
             </External>{" "}
-            con tu punto de salida en el enlace.
+            con tu punto de salida en el enlace, o un enlace de navegación de un
+            itinerario de Rutas (siguiente apartado).
           </p>
         </Section>
 
-        <Section
-          id="repostaje"
-          title="Repostar cerca de mí, durante un viaje y planificar rutas"
-        >
+        <Section id="repostaje" title="Repostar cerca de mí y planificar rutas">
           <p>
-            Solo cuando pulsas «Calcular ahorro», «Calcular» en Rutas, un botón
-            para ver el recorrido o buscas una dirección, tu navegador envía al
-            servicio de rutas de FuelShift (un Worker de Cloudflare) el punto de
-            salida redondeado a unos 11 m, el destino si lo hay y las
-            coordenadas de hasta 15 gasolineras, o el texto de la dirección. El
-            servicio los reenvía a{" "}
+            Solo cuando pulsas «Calcular ahorro», «Calcular» en Rutas,
+            «Confirmar con la ruta real» o buscas una dirección, tu navegador
+            envía al servicio de rutas de FuelShift (un Worker de Cloudflare) el
+            punto de salida redondeado a unos 11 m, el destino si lo hay y las
+            coordenadas de hasta 15 gasolineras (al confirmar un itinerario, las
+            de sus paradas, hasta 4), o el texto de la dirección. El servicio
+            los reenvía a{" "}
             <External href="https://www.geoapify.com/privacy-policy/">
               Geoapify
             </External>{" "}
@@ -190,12 +184,18 @@ export default function PrivacidadPage() {
             IP.
           </p>
           <p>
-            Los datos de tu vehículo en Rutas (combustible, cantidad y consumo)
-            se guardan solo en tu navegador (almacenamiento local) para no tener
-            que repetirlos; puedes borrarlos con los datos del sitio. Al pasar
-            del mapa a Rutas, las direcciones elegidas viajan en el
-            almacenamiento de la sesión del navegador, no en la dirección de la
-            página: se borran al abrir Rutas y caducan a los 10 minutos.
+            Los datos de tu vehículo en Rutas (combustible, depósito, consumo,
+            reserva y nivel al salir) se guardan solo en tu navegador
+            (almacenamiento local) para no tener que repetirlos; puedes
+            borrarlos con los datos del sitio. Cambiarlos se recalcula en tu
+            navegador, sin enviar nada.
+          </p>
+          <p>
+            Los enlaces de navegación de un itinerario abren otra aplicación con
+            coordenadas en el enlace: Google Maps, las de salida, paradas y
+            destino; Waze, solo las de la primera parada o el destino. Solo se
+            envían si los pulsas, y a partir de ahí se aplica la política de
+            privacidad de ese servicio.
           </p>
         </Section>
 

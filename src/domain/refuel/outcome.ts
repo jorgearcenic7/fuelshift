@@ -9,6 +9,7 @@ import {
   ROUTING_DISABLED_MESSAGE,
   ROUTING_LIMIT_MESSAGE,
   ROUTING_RATE_LIMIT_MESSAGE,
+  type RoutingError,
 } from "./road-routing";
 
 /**
@@ -83,9 +84,13 @@ export function describeRefuelOutcome(
         role: "status",
       };
     case "error":
-      break;
+      return describeRoutingError(result.error);
   }
-  switch (result.error.kind) {
+}
+
+/** Aviso de un fallo del servicio de rutas; null si fue una cancelación. */
+export function describeRoutingError(error: RoutingError): RefuelNotice | null {
+  switch (error.kind) {
     case "aborted":
       return null;
     case "disabled":

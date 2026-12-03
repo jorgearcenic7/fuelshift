@@ -7,6 +7,70 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (integración visual del planificador de varias paradas)
+
+- Rutas integra el motor de varias paradas (`src/domain/trip-plan/`):
+  - estrategias más rápida, equilibrada (por defecto) y más económica sobre la misma ruta;
+  - itinerario cronológico con paradas numeradas: litros, precio, coste, desvío, tiempo
+    parado y combustible al llegar y al salir;
+  - totales de conducción, desvíos, paradas y ahorro frente a una referencia comparable;
+  - gráfico SVG propio del nivel del depósito y la reserva a lo largo del viaje;
+  - deslizador del tiempo extra aceptado y cambios del vehículo recalculados en local, sin
+    consultas;
+  - aviso configurable de repostajes de menos de 10 L, con la alternativa más barata sin
+    ellos y lo que cuesta de más;
+  - confirmación bajo demanda con la ruta real por todas las paradas (`vias` y `legs`, ADR
+    0008), con estados «Estimado», «Confirmado», «Pendiente de confirmar» e «Inviable»;
+  - marcadores, itinerario y alternativas sincronizados;
+  - enlaces para abrir el itinerario en Google Maps y Waze.
+- Vehículo de Rutas con depósito, consumo, reserva mínima y nivel al salir. Los textos de
+  energía salen de un vocabulario común, para reutilizar los componentes en el futuro
+  planificador eléctrico sin mezclar algoritmos.
+- Control para encuadrar la península y Baleares, Baleares, Canarias, Ceuta o Melilla, igual
+  en Mapa y Rutas.
+- [`DESIGN.md`](DESIGN.md): sistema de diseño compartido y auditoría con Hallmark (herramienta
+  de desarrollo, no dependencia).
+
+### Cambiado (navegación y paneles)
+
+- Los mapas de Mapa y Rutas se navegan libremente, también fuera de España: sin `maxBounds`,
+  zoom mínimo 2 e inercia más larga. España sigue siendo el encuadre inicial. La cobertura de
+  datos y del servicio de rutas no cambia.
+- Rutas en escritorio: buscador y panel del viaje en una sola columna a la izquierda; el
+  buscador se recoge tras calcular, con acceso directo al vehículo. En móvil, el encuadre
+  inicial deja España a la vista bajo el buscador.
+- Los controles de zoom del mapa principal pasan al mismo componente que Rutas y se muestran
+  también en móvil.
+- El mapa principal conserva «Cerca de mí»; «Durante un viaje» se sustituye por un acceso a
+  Rutas, que centraliza la planificación. Desaparece el traspaso de direcciones por el
+  almacenamiento de la sesión.
+- Política de privacidad: paradas enviadas al confirmar, enlaces de navegación externos,
+  datos del vehículo y retirada del traspaso por la sesión.
+
+### Corregido (revisión independiente)
+
+- El ahorro se muestra como «Ahorro estimado» siempre que el itinerario o la referencia usen
+  tramos aproximados, también con el itinerario confirmado.
+- El aviso de repostajes pequeños ya no promete eliminarlos todos: la alternativa propuesta
+  tiene menos (o ninguno, y entonces lo dice). Es un aviso con umbral fijo de 10 L,
+  desactivable, que no cambia el cálculo.
+- Créditos de la cartografía visibles y enlazados en las tres posiciones de la hoja móvil:
+  con la hoja abierta van en su cabecera; el control de MapLibre quedaba tapado por los
+  controles o el buscador recogido.
+- Asa de la hoja de 44 px y textos del gráfico de 11 px como mínimo (DESIGN.md).
+- Un resultado nuevo encuadra el mapa una sola vez, cuando el panel ya ocupa su sitio; durante
+  el cálculo España no se reencuadra.
+- Aviso de cobertura incompleta si alguna provincia no se descarga: el plan solo compara las
+  gasolineras cargadas.
+
+### Pruebas
+
+- `e2e/routing-mock.ts` admite `vias` con un leg por tramo, el Worker anterior a la ADR 0008
+  (`legacyWorker`) y fallos solo al confirmar (`validationScenario`).
+- E2E nuevas para una y varias paradas, estrategias, recálculo local, confirmación, Worker
+  anterior, sincronización mapa–itinerario, columna de escritorio, encuadre inicial móvil,
+  navegación libre y encuadre de territorios en ambos mapas.
+
 ### Añadido (datos de recarga eléctrica, ADR 0009)
 
 - Ingesta del catálogo oficial RIPREE de MITECO (CC BY 4.0) en `pipeline/src/fuelshift_data/charging/`:

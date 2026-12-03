@@ -1,0 +1,226 @@
+import { useId, useLayoutEffect, useRef, useState } from "react";
+
+import { formatQuantity } from "@/domain/routes/energy";
+import type { FuelProfilePoint } from "@/domain/trip-plan/itinerary";
+import { formatKilometres } from "@/lib/format";
+
+// Nivel del depósito a lo largo del viaje: una sola serie (sin leyenda), la
+// reserva mínima como referencia discontinua y un salto vertical en cada
+// parada, con su número. Gráfico SVG propio, sin librería. El nombre es
+// genérico («energía») para servir también a una batería en el futuro.
+
+const HEIGHT = 128;
+// Texto de 11 px como mínimo (DESIGN.md): margen izquierdo para «60 L».
+const PAD = { top: 14, right: 10, bottom: 22, left: 38 };
+
+export function EnergyLevelChart({
+  profile,
+  capacity,
+  reserve,
+  unit,
+  storageName,
+  smallStops = [],
+}: {
+  profile: readonly FuelProfilePoint[];
+  capacity: number;
+  reserve: number;
+  unit: string;
+  /** «depósito». */
+  storageName: string;
+  smallStops?: readonly number[];
+}) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(320);
+  const [hover, setHover] = useState<number | null>(null);
+  const titleId = useId();
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const measure = () => setWidth(Math.max(220, frame.clientWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
+  const total = profile.at(-1)?.distanceMeters ?? 0;
+  if (profile.length < 2 || total <= 0 || capacity <= 0) return null;
+
+  const plotWidth = width - PAD.left - PAD.right;
+  const plotHeight = HEIGHT - PAD.top - PAD.bottom;
+  const x = (meters: number) => PAD.left + (meters / total) * plotWidth;
+  const y = (level: number) =>
+    PAD.top +
+    (1 - Math.min(Math.max(level, 0), capacity) / capacity) * plotHeight;
+
+  const line = profile
+    .map(
+      (point, index) =>
+        `${index === 0 ? "M" : "L"}${x(point.distanceMeters).toFixed(1)},${y(point.fuel).toFixed(1)}`,
+    )
+    .join(" ");
+  const area = `${line} L${x(total).toFixed(1)},${y(0).toFixed(1)} L${x(0).toFixed(1)},${y(0).toFixed(1)} Z`;
+  const minimum = Math.min(...profile.map((point) => point.fuel));
+  const departures = profile.filter((point) => point.event === "departure");
+
+  /** Nivel interpolado a una distancia (se toma el tramo, no el salto de la parada). */
+  const levelAt = (meters: number) => {
+    for (let index = 1; index < profile.length; index += 1) {
+      const a = profile[index - 1];
+      const b = profile[index];
+      if (meters <= b.distanceMeters && b.distanceMeters > a.distanceMeters) {
+        const t =
+          (meters - a.distanceMeters) / (b.distanceMeters - a.distanceMeters);
+        return a.fuel + (b.fuel - a.fuel) * Math.max(0, Math.min(1, t));
+      }
+    }
+    return profile.at(-1)!.fuel;
+  };
+  const hoverLevel = hover === null ? null : levelAt(hover);
+
+  const summary = `Nivel del ${storageName}: sales con ${formatQuantity(profile[0].fuel, unit)}, el mínimo es ${formatQuantity(minimum, unit)} (reserva ${formatQuantity(reserve, unit)}) y llegas con ${formatQuantity(profile.at(-1)!.fuel, unit)}.`;
+
+  return (
+    <figure className="flex flex-col gap-1.5">
+      <figcaption
+        id={titleId}
+        className="text-ink-2 flex items-baseline justify-between gap-3 text-[0.8125rem] font-bold"
+      >
+        <span>Nivel del {storageName}</span>
+        <span className="text-muted num text-[0.75rem] font-semibold">
+          {hover !== null && hoverLevel !== null
+            ? `${formatKilometres(hover)} · ${formatQuantity(hoverLevel, unit)}`
+            : `mínimo ${formatQuantity(minimum, unit)}`}
+        </span>
+      </figcaption>
+      <div ref={frameRef} className="relative w-full">
+        <svg
+          width={width}
+          height={HEIGHT}
+          viewBox={`0 0 ${width} ${HEIGHT}`}
+          role="img"
+          aria-labelledby={titleId}
+          aria-describedby={`${titleId}-summary`}
+          className="block touch-pan-y"
+          onPointerMove={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            const meters =
+              ((event.clientX - box.left - PAD.left) / plotWidth) * total;
+            setHover(Math.max(0, Math.min(total, meters)));
+          }}
+          onPointerLeave={() => setHover(null)}
+        >
+          {/* Rejilla mínima: depósito lleno y vacío. */}
+          {[capacity, 0].map((level) => (
+            <g key={level}>
+              <line
+                x1={PAD.left}
+                x2={width - PAD.right}
+                y1={y(level)}
+                y2={y(level)}
+                stroke="var(--line)"
+              />
+              <text
+                x={PAD.left - 6}
+                y={y(level) + 4}
+                textAnchor="end"
+                className="fill-[var(--muted)] text-[11px] font-semibold"
+              >
+                {Math.round(level)} {unit}
+              </text>
+            </g>
+          ))}
+          <path d={area} fill="var(--accent)" fillOpacity={0.12} />
+          {/* Reserva mínima. */}
+          <line
+            x1={PAD.left}
+            x2={width - PAD.right}
+            y1={y(reserve)}
+            y2={y(reserve)}
+            stroke="var(--dear)"
+            strokeWidth={1.5}
+            strokeDasharray="4 4"
+          />
+          <text
+            x={width - PAD.right}
+            y={y(reserve) - 5}
+            textAnchor="end"
+            className="fill-[var(--muted)] text-[11px] font-semibold"
+          >
+            reserva
+          </text>
+          <path
+            d={line}
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth={2}
+            strokeLinejoin="round"
+          />
+          {departures.map((point) => (
+            <g key={point.stop}>
+              <circle
+                cx={x(point.distanceMeters)}
+                cy={y(point.fuel)}
+                r={9}
+                fill={
+                  smallStops.includes(point.stop ?? -1)
+                    ? "#a8740c"
+                    : "var(--accent)"
+                }
+                stroke="var(--surface)"
+                strokeWidth={2}
+              />
+              <text
+                x={x(point.distanceMeters)}
+                y={y(point.fuel) + 4}
+                textAnchor="middle"
+                className="fill-white text-[11px] font-extrabold"
+              >
+                {point.stop}
+              </text>
+            </g>
+          ))}
+          {hover !== null && hoverLevel !== null ? (
+            <g pointerEvents="none">
+              <line
+                x1={x(hover)}
+                x2={x(hover)}
+                y1={PAD.top}
+                y2={y(0)}
+                stroke="var(--ink-2)"
+                strokeOpacity={0.35}
+              />
+              <circle
+                cx={x(hover)}
+                cy={y(hoverLevel)}
+                r={4}
+                fill="var(--accent)"
+                stroke="var(--surface)"
+                strokeWidth={2}
+              />
+            </g>
+          ) : null}
+          <text
+            x={PAD.left}
+            y={HEIGHT - 6}
+            className="fill-[var(--muted)] text-[11px] font-semibold"
+          >
+            Salida
+          </text>
+          <text
+            x={width - PAD.right}
+            y={HEIGHT - 6}
+            textAnchor="end"
+            className="fill-[var(--muted)] text-[11px] font-semibold"
+          >
+            {formatKilometres(total)}
+          </text>
+        </svg>
+      </div>
+      <p id={`${titleId}-summary`} className="sr-only">
+        {summary}
+      </p>
+    </figure>
+  );
+}

@@ -1,0 +1,95 @@
+# Sistema de diseño de FuelShift
+
+Referencia compartida de la interfaz. Describe lo que ya está en
+[`src/app/globals.css`](src/app/globals.css) y en los componentes; si cambia el código, se
+actualiza aquí. No es una guía de marketing: FuelShift es una aplicación de mapa y el mapa
+manda.
+
+## Principios
+
+1. **El mapa es el protagonista.** Los paneles flotan sobre él, ocupan una sola columna en
+   escritorio o una hoja inferior en móvil y nunca lo tapan entero. Al calcular, el buscador
+   se recoge a una línea.
+2. **Datos antes que decoración.** Sin degradados, sin ilustraciones, sin tarjetas dentro de
+   tarjetas. La jerarquía se consigue con peso tipográfico, tamaño y espacio.
+3. **Honestidad visual.** Lo estimado nunca parece confirmado: los estados «Estimado»,
+   «Confirmado», «Pendiente de confirmar» e «Inviable» tienen texto, no solo color.
+   Cada cifra indica su origen (MITECO, servicio de rutas o cálculo de FuelShift).
+4. **Nativo en el móvil.** Hoja de tres posiciones (`peek`, `half`, `full`) también operable
+   con teclado, objetivos táctiles de 44 px, sin zoom del navegador al enfocar campos y
+   respeto de las áreas seguras.
+5. **Movimiento útil y breve.** 160–320 ms con `--ease-out`, solo en `transform`, `opacity`
+   y colores. Con `prefers-reduced-motion`, sin transiciones ni vuelos de cámara.
+
+## Tokens
+
+| Token                                                  | Valor                                      | Uso                                    |
+| ------------------------------------------------------ | ------------------------------------------ | -------------------------------------- |
+| `--accent` / `--accent-strong` / `--accent-soft`       | `#1f62b0` / `#174d8c` / `#e8f0fa`          | Acción principal, selección, recorrido |
+| `--navy`                                               | `#14406f`                                  | Marca, grupos de estaciones grandes    |
+| `--ink` / `--ink-2` / `--muted`                        | `#0f1d2e` / `#2e4157` / `#55687d`          | Texto principal, secundario y auxiliar |
+| `--canvas` / `--surface` / `--mist` / `--line`         | `#fbfcfd` / `#fff` / `#eef2f6` / `#e4e9ef` | Fondos, superficies, rellenos y bordes |
+| `--positive` / `--positive-strong` / `--positive-soft` | `#0c7a54` / `#0a6145` / `#e3f3ea`          | Ahorro, «Confirmado»                   |
+| `--dear` / `--amber`                                   | `#b8322a` / `#e3a21a`                      | Precio alto, avisos                    |
+| `--ease-out`                                           | `cubic-bezier(0.23, 1, 0.32, 1)`           | Todas las transiciones                 |
+
+- **Tipografía:** Overpass (variable) con cifras tabulares (`.num`) en precios, tiempos y
+  distancias. Títulos de 800, cuerpo de 400–600; nunca por debajo de 11 px.
+- **Radios:** 12 px en controles, 14–18 px en tarjetas y paneles, 9999 px en chips.
+- **Sombras:** contorno de 1 px a 7 % más una sombra difusa desplazada; nunca brillos de color.
+- **Modos de accesibilidad:** con `prefers-contrast: more` los paneles pasan a blanco con
+  contorno de tinta; con `prefers-reduced-transparency`, sin desenfoque.
+
+## Componentes del mapa
+
+- **Controles del mapa** (`MapControls`, `src/components/map/map-controls.tsx`), iguales en
+  Mapa y Rutas: una pastilla con acercar y alejar, y otra con el encuadre de territorios
+  (Península y Baleares, Baleares, Canarias, Ceuta, Melilla) y, en Rutas, «Ver todo el
+  recorrido». Se mantienen en móvil como alternativa de un dedo al pellizco (WCAG 2.5.1).
+- **Cámara** (`src/components/map/map-camera.ts`): sin `maxBounds`, zoom de 2 a 18, norte
+  siempre arriba, inercia algo más larga que la de MapLibre. España es el encuadre inicial,
+  no un límite. Ningún filtro ni carga de datos mueve la cámara; solo un resultado nuevo, la
+  selección de una estación o un botón del usuario.
+- **Marcadores del itinerario:** paradas numeradas en azul por orden cronológico; ámbar si la
+  parada compra poco; puntos blancos para las paradas de otras estrategias.
+- **Atribución:** el control de MapLibre en escritorio y en Rutas sin hoja; con la hoja móvil
+  abierta, `MapCredits` en su cabecera, visible en las tres posiciones y enfocable.
+- **Encuadre del recorrido:** uno solo por resultado, 150 ms después del último cambio del hueco
+  libre; un gesto del usuario detiene los reajustes automáticos.
+
+## Planificador (Rutas)
+
+- **Escritorio (≥ 1024 px):** buscador y panel del viaje en una columna de 376 px a la
+  izquierda; el resto es mapa. **Tableta:** el panel ocupa la franja inferior.
+  **Móvil:** hoja inferior de tres posiciones bajo el buscador recogido.
+- **Cabecera del viaje:** duración, distancia, estado, repostajes, gasto y ahorro («Ahorro
+  estimado» si el itinerario o la referencia usan tramos aproximados). Siempre visible, también
+  con el detalle plegado. En móvil, el asa mide 44 px de alto.
+- **Gráfico del depósito:** SVG propio, textos de 11 px como mínimo, marcadores numerados.
+- **Detalle:** estrategias (más rápida, equilibrada, más económica) → tiempo extra aceptado →
+  aviso de repostajes pequeños → confirmación con la ruta real → itinerario → nivel del
+  depósito → totales → enlaces de navegación → origen de los datos.
+- **Itinerario:** una tarjeta por parada con nombre y coste, lugar, cantidad y precio, y los
+  datos de la parada separados por espacio (no por «·»).
+- **Energía:** los textos salen de `energyVocabulary` (`src/domain/routes/energy.ts`), para que
+  el planificador eléctrico reutilice los componentes con «recarga», «kWh» y «batería» sin
+  mezclar su algoritmo con el de combustión.
+
+## Auditoría con Hallmark
+
+[Hallmark](https://github.com/Nutlope/hallmark) 2.0.0 (MIT, commit `04977e1`) se usó como
+herramienta de auditoría de desarrollo, sin instalarlo ni activar sus hooks: solo su
+comprobador estático `sloplint.mjs`, leído antes de ejecutarlo (sin dependencias, sin red y
+sin escritura salvo con `--before`), con `--scope app`. No forma parte del proyecto ni de
+producción. Decisiones sobre sus hallazgos:
+
+| Hallazgo                                                | Decisión                                                                          |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Transición de `bottom` en los controles de Rutas (10a)  | **Corregido:** `transform`                                                        |
+| Cadenas de «·» en la ficha de cada parada (63)          | **Corregido:** jerarquía por líneas y separación por espacio                      |
+| SVG sin `aria-hidden` en la cabecera (33)               | Falso positivo: lo aportan `ICON_PROPS`                                           |
+| `#fff` y colores literales fuera de tokens (7a, 7b, 48) | Se mantienen: superficies blancas de la marca aprobada; sin valor para el usuario |
+| `overflow: hidden` en `html`/`body` de Rutas (34)       | Deliberado: la página no se desplaza, solo sus paneles                            |
+| Guion en rangos («1,2–1,5») (19)                        | Deliberado: tipografía correcta en español                                        |
+| Desenfoque de la barra inferior (29)                    | Se mantiene, con alternativa sin transparencia                                    |
+| Sello CSS de Hallmark (20), temas y patrones de landing | No aplica: FuelShift no es una landing                                            |

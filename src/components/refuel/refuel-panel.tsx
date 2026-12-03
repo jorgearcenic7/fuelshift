@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { AlertIcon, CloseIcon, LocateIcon } from "@/components/map/icons";
-import { Segmented } from "@/components/segmented";
-import type { AddressSuggestion } from "@/data/road-routing/worker-client";
 import { priceUnit } from "@/domain/fuel-units";
 import {
   findInvalidRefuelInputs,
@@ -23,11 +21,6 @@ import {
 } from "@/domain/refuel/outcome";
 import { ROUTING_API_LIMITS } from "@/domain/refuel/routing-api";
 import {
-  serializeHandoff,
-  TRIP_HANDOFF_KEY,
-} from "@/domain/routes/trip-handoff";
-import { DEFAULT_ROUTE_VEHICLE } from "@/domain/routes/vehicle";
-import {
   FUEL_LABELS,
   type Coordinates,
   type FuelCode,
@@ -40,30 +33,14 @@ import {
   formatSignedEuros,
 } from "@/lib/format";
 
-import { AddressField } from "./address-field";
 import { GeoapifyAttribution } from "./geoapify-attribution";
 import { RefuelResults } from "./refuel-results";
-import {
-  useAddressSearch,
-  useRefuelSearch,
-  useSelectedRefuelRoute,
-} from "./use-refuel-search";
+import { useRefuelSearch, useSelectedRefuelRoute } from "./use-refuel-search";
 
-// Panel «Repostar cerca de mí» y «Repostar durante un viaje». Reúne los
-// supuestos del usuario, lanza una búsqueda explícita y presenta el ahorro
-// neto. Los precios oficiales siguen visibles aunque el servicio de rutas
-// esté desactivado, agotado o caído.
-
-export type RefuelMode = "nearby" | "trip";
-const MODES: readonly [RefuelMode, string][] = [
-  ["nearby", "Cerca de mí"],
-  ["trip", "Durante un viaje"],
-];
-type OriginMode = "location" | "address";
-const ORIGIN_MODES: readonly [OriginMode, string][] = [
-  ["location", "Mi ubicación"],
-  ["address", "Otra dirección"],
-];
+// Panel «Repostar cerca de mí». Reúne los supuestos del usuario, lanza una
+// búsqueda explícita y presenta el ahorro neto. Los precios oficiales siguen
+// visibles aunque el servicio de rutas esté desactivado, agotado o caído.
+// Repostar durante un viaje se planifica en Rutas, con varias paradas.
 
 const fieldLabel = "mb-1.5 block text-[0.75rem] font-bold text-muted";
 const NOTICE_TONES: Record<RefuelNotice["kind"], string> = {
@@ -99,8 +76,6 @@ function Notice({ notice }: { notice: RefuelNotice }) {
 }
 
 export function RefuelPanel({
-  mode,
-  onModeChange,
   stations,
   fuel,
   pricesRetrievedAt,
@@ -113,8 +88,6 @@ export function RefuelPanel({
   onMapChange,
   onClose,
 }: {
-  mode: RefuelMode;
-  onModeChange: (mode: RefuelMode) => void;
   stations: readonly Station[];
   fuel: FuelCode;
   /** Descarga del conjunto publicado; `null` mientras no hay manifiesto. */
@@ -133,16 +106,8 @@ export function RefuelPanel({
     stations,
     pricesRetrievedAt,
   );
-  const searchAddress = useAddressSearch();
   const [quantity, setQuantity] = useState("40");
   const [consumption, setConsumption] = useState("6,5");
-  const [originMode, setOriginMode] = useState<OriginMode>("location");
-  const [originAddress, setOriginAddress] = useState<AddressSuggestion | null>(
-    null,
-  );
-  const [destination, setDestination] = useState<AddressSuggestion | null>(
-    null,
-  );
   const [referenceId, setReferenceId] = useState<string | null>(null);
 
   const refuelFuel = isRefuelFuel(fuel) ? fuel : null;
@@ -155,20 +120,9 @@ export function RefuelPanel({
       }
     : null;
   const invalidFields = assumptions ? findInvalidRefuelInputs(assumptions) : [];
-  const origin =
-    mode === "trip" && originMode === "address"
-      ? (originAddress?.location ?? null)
-      : userLocation;
-  const tripDestination =
-    mode === "trip" ? (destination?.location ?? null) : null;
+  const origin = userLocation;
   const loading = state.phase === "loading";
-  const missing = !origin
-    ? mode === "nearby" || originMode === "location"
-      ? "Activa tu ubicación para calcular."
-      : "Elige la dirección de salida."
-    : mode === "trip" && !tripDestination
-      ? "Elige el destino del viaje."
-      : null;
+  const missing = !origin ? "Activa tu ubicación para calcular." : null;
   const canSubmit =
     enabled &&
     dataReady &&
@@ -243,21 +197,14 @@ export function RefuelPanel({
       ?.scrollIntoView({ block: "nearest" });
   }, [focusedId]);
 
-  function changeMode(next: RefuelMode) {
-    reset();
-    setReferenceId(null);
-    onFocusStation(null);
-    onModeChange(next);
-  }
-
   function submit() {
     if (!canSubmit || !origin || !assumptions) return;
     setReferenceId(null);
     onFocusStation(null);
     void run({
-      movement: mode === "trip" ? "detour" : "dedicated-trip",
+      movement: "dedicated-trip",
       origin,
-      destination: tripDestination,
+      destination: null,
       assumptions,
     });
   }
@@ -324,14 +271,6 @@ export function RefuelPanel({
         </p>
       </div>
 
-      <Segmented
-        name="refuel-mode"
-        legend="Modalidad"
-        options={MODES}
-        value={mode}
-        onChange={changeMode}
-      />
-
       {notice?.kind === "disabled" ? <Notice notice={notice} /> : null}
 
       <form
@@ -342,131 +281,26 @@ export function RefuelPanel({
           submit();
         }}
       >
-        {mode === "trip" ? (
-          <>
-            <Segmented
-              name="refuel-origin"
-              legend="Salida"
-              legendClassName={fieldLabel}
-              options={ORIGIN_MODES}
-              value={originMode}
-              onChange={setOriginMode}
-              className="seg-sm"
-            />
-            {originMode === "address" ? (
-              <AddressField
-                label="Dirección de salida"
-                value={originAddress}
-                onChange={setOriginAddress}
-                search={searchAddress}
-                disabled={!enabled}
-              />
-            ) : null}
-          </>
-        ) : null}
-
-        {mode === "nearby" || originMode === "location" ? (
-          <div>
-            <button
-              type="button"
-              onClick={onRequestLocation}
-              aria-pressed={userLocation !== null}
-              className={`btn w-full ${userLocation ? "bg-positive-soft text-positive-strong" : "btn-soft"}`}
-            >
-              <LocateIcon className="size-4" />
-              <span className="optical">
-                {userLocation ? "Ubicación activada" : "Usar mi ubicación"}
-              </span>
-            </button>
-            <p
-              className="text-muted mt-1.5 min-h-4 text-[0.75rem] leading-4"
-              role="status"
-              aria-live="polite"
-            >
-              {locationStatus ??
-                "Solo se solicitará permiso al pulsar el botón."}
-            </p>
-          </div>
-        ) : null}
-
-        {mode === "trip" ? (
-          <AddressField
-            label="Destino"
-            value={destination}
-            onChange={setDestination}
-            search={searchAddress}
-            disabled={!enabled}
-          />
-        ) : null}
-
-        {mode === "trip" ? (
-          <a
-            href="/rutas/"
-            className="link-action press -mt-2 self-start"
-            onClick={(event) => {
-              // El planificador recibe vehículo y direcciones por la sesión
-              // del navegador, no por la URL. Sin datos válidos, abre vacío.
-              // Con modificadores se abre otra pestaña: no se deja nada en
-              // la sesión de esta.
-              if (
-                event.button !== 0 ||
-                event.ctrlKey ||
-                event.metaKey ||
-                event.shiftKey ||
-                event.altKey
-              ) {
-                return;
-              }
-              try {
-                const vehicle =
-                  assumptions && invalidFields.length === 0
-                    ? assumptions
-                    : {
-                        ...DEFAULT_ROUTE_VEHICLE,
-                        fuel: refuelFuel ?? DEFAULT_ROUTE_VEHICLE.fuel,
-                      };
-                const address = (value: AddressSuggestion | null) =>
-                  value
-                    ? {
-                        kind: "address" as const,
-                        label: value.label,
-                        location: value.location,
-                      }
-                    : null;
-                window.sessionStorage.setItem(
-                  TRIP_HANDOFF_KEY,
-                  serializeHandoff(
-                    {
-                      vehicle,
-                      origin:
-                        originMode === "address"
-                          ? address(originAddress)
-                          : null,
-                      destination: address(destination),
-                    },
-                    Date.now(),
-                  ),
-                );
-              } catch {
-                // Sin almacenamiento de sesión, el planificador abre vacío.
-              }
-            }}
+        <div>
+          <button
+            type="button"
+            onClick={onRequestLocation}
+            aria-pressed={userLocation !== null}
+            className={`btn w-full ${userLocation ? "bg-positive-soft text-positive-strong" : "btn-soft"}`}
           >
-            Planificar el viaje completo en Rutas
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 24 24"
-              className="size-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="m9 6 6 6-6 6" />
-            </svg>
-          </a>
-        ) : null}
+            <LocateIcon className="size-4" />
+            <span className="optical">
+              {userLocation ? "Ubicación activada" : "Usar mi ubicación"}
+            </span>
+          </button>
+          <p
+            className="text-muted mt-1.5 min-h-4 text-[0.75rem] leading-4"
+            role="status"
+            aria-live="polite"
+          >
+            {locationStatus ?? "Solo se solicitará permiso al pulsar el botón."}
+          </p>
+        </div>
 
         <fieldset className="grid grid-cols-2 gap-x-3 gap-y-1">
           <legend className={fieldLabel}>
@@ -526,8 +360,7 @@ export function RefuelPanel({
           id="refuel-privacy"
           className="text-muted text-[0.75rem] leading-[1.05rem]"
         >
-          Al calcular, tu punto de salida (redondeado a unos 11 m)
-          {mode === "trip" ? ", el destino" : ""} y hasta{" "}
+          Al calcular, tu punto de salida (redondeado a unos 11 m) y hasta{" "}
           {ROUTING_API_LIMITS.maxLocations} gasolineras se envían al servicio de
           rutas de FuelShift y a Geoapify. Al buscar una dirección se envía el
           texto a ambos servicios. FuelShift no guarda trayectos legibles; para
@@ -692,9 +525,8 @@ export function RefuelPanel({
 
         {state.phase === "idle" && enabled ? (
           <p className="text-muted text-[0.875rem] leading-5">
-            {mode === "trip"
-              ? "Elige salida y destino y pulsa «Calcular ahorro» para ver las gasolineras de tu ruta."
-              : "Activa tu ubicación y pulsa «Calcular ahorro» para comparar las gasolineras cercanas."}
+            Activa tu ubicación y pulsa «Calcular ahorro» para comparar las
+            gasolineras cercanas.
           </p>
         ) : null}
       </section>
