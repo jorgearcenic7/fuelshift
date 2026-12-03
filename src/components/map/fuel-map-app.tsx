@@ -15,7 +15,7 @@ import {
 
 import { PriceUnitLabel } from "@/components/price-unit";
 import { RefuelMapLegend } from "@/components/refuel/refuel-results";
-import { RefuelPanel, type RefuelMode } from "@/components/refuel/refuel-panel";
+import { RefuelPanel } from "@/components/refuel/refuel-panel";
 import { Segmented } from "@/components/segmented";
 import {
   loadMitecoManifest,
@@ -236,7 +236,6 @@ export function FuelMapApp() {
   // Cálculo de repostaje: panel propio, resultado en el mapa y gasolinera
   // resaltada. El panel conserva su estado al cerrarlo.
   const [refuelOpen, setRefuelOpen] = useState(false);
-  const [refuelMode, setRefuelMode] = useState<RefuelMode>("nearby");
   const [refuelMap, setRefuelMap] = useState<RefuelFeatureCollection | null>(
     null,
   );
@@ -428,8 +427,7 @@ export function FuelMapApp() {
     setSelectedId(null);
   }
 
-  function openRefuel(mode: RefuelMode) {
-    setRefuelMode(mode);
+  function openRefuel() {
     setRefuelOpen(true);
     setSheetExpanded(true);
     focusRequest.current = { to: "refuel" };
@@ -814,7 +812,8 @@ export function FuelMapApp() {
                     ¿Compensa desplazarse?
                   </h2>
                   <p className="text-muted mt-0.5 text-[0.8125rem] leading-[1.15rem]">
-                    Ahorro neto tras restar lo que cuesta llegar por carretera.
+                    Ahorro neto cerca de ti, o dónde y cuánto repostar en un
+                    viaje.
                   </p>
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -822,19 +821,17 @@ export function FuelMapApp() {
                     id="refuel-entry"
                     type="button"
                     className="btn btn-soft"
-                    onClick={() => openRefuel("nearby")}
+                    onClick={openRefuel}
                   >
                     <LocateIcon className="size-4" />
                     <span className="optical">Cerca de mí</span>
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-soft"
-                    onClick={() => openRefuel("trip")}
-                  >
+                  {/* Repostar durante un viaje se planifica en Rutas, con
+                      varias paradas; aquí solo queda el acceso. */}
+                  <a href="/rutas/" className="btn btn-soft">
                     <RouteIcon className="size-4" />
-                    <span className="optical">En un viaje</span>
-                  </button>
+                    <span className="optical">Planificar un viaje</span>
+                  </a>
                 </div>
               </section>
 
@@ -1058,8 +1055,6 @@ export function FuelMapApp() {
           >
             <div className="panel-scroll">
               <RefuelPanel
-                mode={refuelMode}
-                onModeChange={setRefuelMode}
                 stations={stations}
                 fuel={fuel}
                 pricesRetrievedAt={manifest?.retrieved_at ?? null}

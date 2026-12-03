@@ -41,9 +41,5 @@ export function useRouteVehicle() {
     }
   }
 
-  // Aplica un vehículo solo a esta visita, sin sustituir el guardado: lo que
-  // llega desde el mapa no debe borrar el vehículo que la persona configuró.
-  const applyForVisit = setVehicle;
-
-  return [vehicle, save, applyForVisit] as const;
+  return [vehicle, save] as const;
 }

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { rankRefuelOptions } from "@/domain/refuel/economics";
 import { computeMapPadding, samePadding } from "./map-padding";
 import {
   isTripPlace,
@@ -18,17 +17,13 @@ import {
   type SnapHeights,
 } from "./sheet-snap";
 import {
-  parseHandoff,
-  serializeHandoff,
-  TRIP_HANDOFF_MAX_AGE_MS,
-  type TripHandoff,
-} from "./trip-handoff";
-import { summarizeTrip } from "./trip-summary";
-import {
   DEFAULT_ROUTE_VEHICLE,
+  findInvalidVehicleFields,
   parseVehicle,
   ROUTE_FUELS,
   serializeVehicle,
+  toTripConditions,
+  toTripVehicle,
 } from "./vehicle";
 
 const madrid: TripPlace = {
@@ -96,91 +91,72 @@ describe("vehículo guardado", () => {
   it("conserva un vehículo válido", () => {
     const vehicle = {
       fuel: "diesel_a" as const,
-      quantity: 55,
+      tankCapacity: 60,
       consumptionPer100Km: 5.4,
+      reserve: 6,
+      initialPercent: 30,
+      avoidSmallStops: false,
     };
     expect(parseVehicle(serializeVehicle(vehicle))).toEqual(vehicle);
   });
 
-  it("descarta registros ilegibles, ajenos o fuera de rango", () => {
+  it("migra la versión 1 conservando combustible y consumo", () => {
+    const legacy = JSON.stringify({
+      version: 1,
+      fuel: "diesel_a",
+      quantity: 40,
+      consumptionPer100Km: 5.2,
+    });
+    expect(parseVehicle(legacy)).toEqual({
+      ...DEFAULT_ROUTE_VEHICLE,
+      fuel: "diesel_a",
+      consumptionPer100Km: 5.2,
+    });
+  });
+
+  it("descarta registros ilegibles, ajenos, fuera de rango o incoherentes", () => {
     const valid = JSON.parse(serializeVehicle(DEFAULT_ROUTE_VEHICLE));
     for (const raw of [
       null,
       "",
       "{",
       "[]",
-      JSON.stringify({ ...valid, version: 2 }),
+      JSON.stringify({ ...valid, version: 3 }),
       JSON.stringify({ ...valid, fuel: "adblue" }),
       JSON.stringify({ ...valid, fuel: "toString" }),
-      JSON.stringify({ ...valid, quantity: 0 }),
-      JSON.stringify({ ...valid, quantity: "40" }),
+      JSON.stringify({ ...valid, tankCapacity: 0 }),
+      JSON.stringify({ ...valid, tankCapacity: "50" }),
       JSON.stringify({ ...valid, consumptionPer100Km: 99 }),
+      JSON.stringify({ ...valid, reserve: 50 }),
+      JSON.stringify({ ...valid, initialPercent: 120 }),
+      JSON.stringify({ ...valid, avoidSmallStops: "sí" }),
     ]) {
       expect(parseVehicle(raw)).toBeNull();
     }
   });
 
+  it("señala la reserva igual o mayor que el depósito", () => {
+    expect(
+      findInvalidVehicleFields({ ...DEFAULT_ROUTE_VEHICLE, reserve: 50 }),
+    ).toEqual(["reserve"]);
+    expect(findInvalidVehicleFields(DEFAULT_ROUTE_VEHICLE)).toEqual([]);
+  });
+
+  it("traduce el vehículo al modelo del optimizador", () => {
+    const vehicle = { ...DEFAULT_ROUTE_VEHICLE, initialPercent: 25 };
+    expect(toTripVehicle(vehicle)).toMatchObject({
+      tankCapacity: 50,
+      reserve: 5,
+      arrivalReserve: 5,
+      refuelSeconds: 300,
+      maxStops: null,
+    });
+    expect(toTripConditions(vehicle)).toEqual({ initialFuel: 12.5 });
+  });
+
   it("ofrece solo combustibles de automoción", () => {
     expect(ROUTE_FUELS).toContain("diesel_a");
     expect(ROUTE_FUELS).not.toContain("adblue");
-  });
-});
-
-describe("contexto desde el mapa", () => {
-  const handoff: TripHandoff = {
-    vehicle: DEFAULT_ROUTE_VEHICLE,
-    origin: madrid as Extract<TripPlace, { kind: "address" }>,
-    destination: barcelona as Extract<TripPlace, { kind: "address" }>,
-  };
-
-  it("se lee igual que se escribió", () => {
-    const raw = serializeHandoff(handoff, 1000);
-    expect(parseHandoff(raw, 1000 + 5000)).toEqual(handoff);
-  });
-
-  it("admite salida o destino sin elegir", () => {
-    const raw = serializeHandoff(
-      { ...handoff, origin: null, destination: null },
-      0,
-    );
-    expect(parseHandoff(raw, 1)).toMatchObject({
-      origin: null,
-      destination: null,
-    });
-  });
-
-  it("caduca y rechaza fechas futuras", () => {
-    const raw = serializeHandoff(handoff, 1000);
-    expect(parseHandoff(raw, 1000 + TRIP_HANDOFF_MAX_AGE_MS + 1)).toBeNull();
-    expect(parseHandoff(raw, 999)).toBeNull();
-  });
-
-  it("no acepta la ubicación actual ni campos manipulados", () => {
-    const base = JSON.parse(serializeHandoff(handoff, 0));
-    for (const changed of [
-      {
-        ...base,
-        origin: { kind: "current-location", location: madrid.location },
-      },
-      {
-        ...base,
-        destination: { kind: "address", label: "", location: madrid.location },
-      },
-      { ...base, vehicle: { ...base.vehicle, fuel: "adblue" } },
-      { ...base, version: 2 },
-      { ...base, createdAt: "0" },
-    ]) {
-      expect(parseHandoff(JSON.stringify(changed), 1)).toBeNull();
-    }
-    expect(parseHandoff("no-json", 1)).toBeNull();
-    expect(parseHandoff(null, 1)).toBeNull();
-  });
-
-  it("no conserva propiedades ajenas al contrato", () => {
-    const base = JSON.parse(serializeHandoff(handoff, 0));
-    base.origin.extra = "<script>";
-    const parsed = parseHandoff(JSON.stringify(base), 1);
-    expect(parsed?.origin).toEqual(madrid);
   });
 });
 
@@ -252,51 +228,5 @@ describe("hoja inferior de tres posiciones", () => {
   it("calcula el desplazamiento de la hoja", () => {
     expect(translateFor(700, 120)).toBe(580);
     expect(translateFor(100, 120)).toBe(0);
-  });
-});
-
-describe("resumen del viaje", () => {
-  const station = (id: string) => ({ id });
-  const ranking = rankRefuelOptions(
-    [
-      {
-        station: station("cara"),
-        price: 1.6,
-        attributable: { distanceMeters: 0, durationSeconds: 0 },
-      },
-      {
-        station: station("barata"),
-        price: 1.4,
-        attributable: { distanceMeters: 3000, durationSeconds: 240 },
-      },
-    ],
-    { fuel: "diesel_a", quantity: 40, consumptionPer100Km: 6 },
-  )!;
-  const direct = { distanceMeters: 620_000, durationSeconds: 19_980 };
-
-  it("parte de la ruta directa y suma solo el desvío de la parada", () => {
-    const summary = summarizeTrip(direct, ranking, null);
-    expect(summary.stop.station.id).toBe("barata");
-    expect(summary.rank).toBe(1);
-    expect(summary.stopIsBest).toBe(true);
-    expect(summary.withStop).toEqual({
-      distanceMeters: 623_000,
-      durationSeconds: 20_220,
-    });
-    expect(summary.compared).toBe(2);
-  });
-
-  it("muestra la gasolinera elegida aunque no sea la mejor", () => {
-    const summary = summarizeTrip(direct, ranking, "cara");
-    expect(summary.stop.station.id).toBe("cara");
-    expect(summary.rank).toBe(2);
-    expect(summary.stopIsBest).toBe(false);
-    expect(summary.withStop).toEqual(direct);
-  });
-
-  it("ignora una selección que ya no está en el resultado", () => {
-    expect(summarizeTrip(direct, ranking, "otra").stop.station.id).toBe(
-      "barata",
-    );
   });
 });

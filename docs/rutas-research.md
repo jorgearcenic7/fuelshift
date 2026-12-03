@@ -80,13 +80,11 @@ de créditos.
 6. Vehículos eléctricos: fuente prevista REVE, sin integrar hasta tener clave y condiciones de
    reutilización. El optimizador eléctrico necesitará otro algoritmo (curva de carga no lineal).
 
-## Privacidad del traspaso desde el mapa
+## Privacidad del traspaso desde el mapa (retirado en el PR 3)
 
-«Planificar el viaje completo en Rutas» (panel «Durante un viaje» del mapa) entrega vehículo y
-direcciones elegidas por `sessionStorage`, no por la URL: nada queda en el historial, en
-marcadores ni en la cabecera Referer. El planificador lo lee una vez, lo borra y lo descarta si
-tiene más de 10 minutos. La ubicación actual no se copia. Los datos del vehículo se guardan solo
-en `localStorage` del navegador. La página de privacidad lo explica.
+El panel «Durante un viaje» del mapa entregaba vehículo y direcciones a Rutas por
+`sessionStorage`. El PR 3 lo retira: la planificación se centraliza en Rutas y el mapa solo
+enlaza a `/rutas/`, sin pasar datos. Los datos del vehículo siguen solo en `localStorage`.
 
 ## Pruebas en navegador y sus límites
 
@@ -213,3 +211,50 @@ Queda como decisión del PR 3, con datos reales de uso.
   pruebas y el bloqueo global de `workers.dev` y `geoapify.com` lo mitigan.
 - La instancia de MapLibre se expone solo con `navigator.webdriver` para las pruebas; valorar
   condicionarla a una constante del build E2E.
+
+## PR 3: integración visual del planificador
+
+Decisiones tomadas en la integración (rama propuesta `feat/integracion-visual-planificador`):
+
+- **Estados visibles:** «Estimado» (tramos aproximados), «Confirmado» (legs de su propia ruta
+  real), «Pendiente de confirmar» (la confirmación falló o el Worker la rechazó),
+  «Inviable» (la ruta real incumple la reserva o el depósito). Una confirmación superada por
+  otra vuelve a «Estimado» con su explicación. El estado aparece siempre en la cabecera.
+- **Aviso de repostajes pequeños activado por defecto**, con umbral fijo de 10 L y
+  desactivable en el vehículo. Señala las paradas pequeñas y, si existe, propone una
+  alternativa de la frontera con **menos** paradas pequeñas (no necesariamente ninguna), con
+  su sobrecoste y su diferencia de tiempo. Nunca oculta el óptimo ni cambia el algoritmo; un
+  umbral configurable queda para cuando haya datos de uso.
+- **Ahorro estimado:** el ahorro es «estimado» si el itinerario **o la referencia** usan tramos
+  aproximados. La referencia no se confirma por separado, así que un itinerario confirmado
+  puede seguir mostrando un ahorro estimado.
+- **Cobertura provincial:** si falla la descarga de alguna provincia, el buscador y el panel lo
+  avisan y el plan solo compara las gasolineras cargadas.
+- **Equilibrada por defecto** con 15 min de margen; el deslizador (0–60 min) y los cambios del
+  vehículo se recalculan con `replanLocally`, sin red. Cambiar de combustible pide recalcular.
+- **Confirmación solo bajo demanda**, una a la vez y dentro del presupuesto del plan
+  (2 confirmaciones). Una parada usa `via` (contrato previo); dos o más, `vias`. Con el Worker
+  anterior, `vias` recibe 400 sin coste y el itinerario queda «Pendiente de confirmar».
+- **Paneles:** columna izquierda de 376 px en escritorio (≥ 1024 px), franja inferior en
+  tableta y hoja de tres posiciones en móvil. El buscador se recoge tras calcular, con acceso
+  directo al vehículo.
+- **Navegación libre del mapa:** sin `maxBounds` y zoom mínimo 2 en Mapa y Rutas; España es
+  el encuadre inicial. Control común para encuadrar la península y Baleares, Baleares,
+  Canarias, Ceuta o Melilla. La cartografía de OpenFreeMap es mundial y sin cuota; las
+  consultas de rutas siguen validándose por territorio en el navegador y en el Worker.
+- **Navegación externa:** Google Maps con todas las paradas como `waypoints` (en el móvil,
+  Google puede admitir solo 3 intermedias, y se avisa) y Waze hasta la primera parada o el
+  destino, porque Waze no admite paradas intermedias por URL. Solo se abren al pulsarlos.
+- **Futuro eléctrico:** los componentes del panel toman los textos de `energyVocabulary`
+  (`src/domain/routes/energy.ts`); el optimizador de recarga tendrá su propio módulo y no
+  compartirá el de combustión.
+- **Mapa energético (Codex, en investigación):** este PR no añade capas de cargadores ni
+  activa REVE. `MapControls` y `map-camera.ts` se comparten para que el mapa único no duplique
+  controles ni cámara.
+
+Pendientes conocidos del PR 3:
+
+- `use-refuel-search.ts` conserva la rama `findTripRefuel`, ya sin uso en la interfaz;
+  retirarla en una limpieza aparte junto con sus pruebas de dominio.
+- Prueba en un iPhone físico (Safari): barras dinámicas, teclado y gestos sobre la hoja.
+- Las E2E siguen fuera de CI (ver arriba).

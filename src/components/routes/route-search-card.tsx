@@ -20,10 +20,10 @@ import { PlaceField } from "./place-field";
 
 const decimal = (value: number) => String(value).replace(".", ",");
 
-/** Cantidad y consumo del vehículo, en la unidad de su combustible. */
+/** Depósito, consumo y nivel al salir, en la unidad de su combustible. */
 export function vehicleFigures(vehicle: RouteVehicle): string {
   const unit = quantityUnit(vehicle.fuel);
-  return `${decimal(vehicle.quantity)} ${unit} a repostar · ${decimal(vehicle.consumptionPer100Km)} ${unit}/100 km`;
+  return `${decimal(vehicle.tankCapacity)} ${unit} · ${decimal(vehicle.consumptionPer100Km)} ${unit}/100 km · sales al ${decimal(vehicle.initialPercent)} %`;
 }
 
 function SwapIcon() {
@@ -124,7 +124,7 @@ export function RouteSearchCard({
     return (
       <form
         ref={cardRef}
-        className="route-search glass"
+        className="route-search route-search-compact glass"
         onSubmit={(event) => event.preventDefault()}
       >
         <button
@@ -146,6 +146,21 @@ export function RouteSearchCard({
           </span>
           <span className="text-accent shrink-0 text-[0.8125rem] font-extrabold">
             Editar
+          </span>
+        </button>
+        {/* El vehículo sigue a mano con el buscador recogido: cambiarlo se
+            recalcula en local, sin nuevas consultas. */}
+        <button
+          ref={vehicleButtonRef}
+          type="button"
+          className="route-collapsed-vehicle press"
+          onClick={onEditVehicle}
+          aria-haspopup="dialog"
+          title="Vehículo"
+        >
+          <CarIcon />
+          <span className="sr-only">
+            Vehículo: {FUEL_LABELS[vehicle.fuel]}, {vehicleFigures(vehicle)}
           </span>
         </button>
       </form>
@@ -277,7 +292,8 @@ export function RouteSearchCard({
       >
         Al calcular, la salida (redondeada a unos 11 m), el destino y hasta{" "}
         {ROUTING_API_LIMITS.maxLocations} gasolineras se envían a FuelShift y a
-        Geoapify; al buscar, el texto de la dirección.{" "}
+        Geoapify; al confirmar un itinerario, sus paradas; al buscar, el texto
+        de la dirección.{" "}
         <a
           className="text-ink-2 font-semibold underline underline-offset-[3px]"
           href="/privacidad/"

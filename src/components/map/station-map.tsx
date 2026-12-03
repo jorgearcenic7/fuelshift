@@ -7,13 +7,16 @@ import {
   Map as MapLibreMap,
   type MapLayerMouseEvent,
   Marker,
-  NavigationControl,
   Popup,
   ScaleControl,
   setWorkerUrl,
 } from "maplibre-gl";
 
 import { priceUnit } from "@/domain/fuel-units";
+import {
+  MAP_ZOOM_LIMITS,
+  SPAIN_INITIAL_BOUNDS,
+} from "@/domain/map/territories";
 import {
   featureBounds,
   type RefuelFeatureCollection,
@@ -32,6 +35,8 @@ import {
 } from "@/domain/stations";
 import { formatCount, formatPrice } from "@/lib/format";
 
+import { configureCameraGestures } from "./map-camera";
+import { MapControls } from "./map-controls";
 import { BASE_STYLE_URL, customizeBaseStyle } from "./map-style";
 import {
   EMPTY_IMAGE,
@@ -61,10 +66,8 @@ const FLY_DURATION_MS = 450;
 // península. Por debajo de este ancho se encuadra entera al cargar; por
 // encima se conserva la vista inicial de siempre.
 const NARROW_MAP_WIDTH = 640;
-const PENINSULA_BOUNDS: [[number, number], [number, number]] = [
-  [-9.6, 35.9],
-  [3.4, 43.9],
-];
+/** Margen al encuadrar un territorio: deja libres los controles flotantes. */
+const TERRITORY_PADDING = { top: 72, bottom: 48, left: 48, right: 72 };
 const NAVY = "#14406f";
 const BRAND = "#1f62b0";
 setWorkerUrl(
@@ -320,35 +323,31 @@ export function StationMap({
 
     const initialView =
       containerRef.current.clientWidth < NARROW_MAP_WIDTH
-        ? { bounds: PENINSULA_BOUNDS, fitBoundsOptions: { padding: 12 } }
+        ? { bounds: SPAIN_INITIAL_BOUNDS, fitBoundsOptions: { padding: 12 } }
         : { center: [-3.7, 40.2] as [number, number], zoom: 5.1 };
     const map = new MapLibreMap({
       container: containerRef.current,
       ...initialView,
-      minZoom: 4,
-      maxZoom: 18,
-      maxBounds: [
-        [-20.5, 25.5],
-        [6, 45.5],
-      ],
+      // España es el encuadre inicial, no un límite: sin `maxBounds`, para
+      // poder seguir un viaje hacia Francia o Portugal y llegar a Canarias.
+      ...MAP_ZOOM_LIMITS,
       attributionControl: {},
     });
     // El estilo se personaliza antes de pintarse (colores y nombres en español).
     map.setStyle(BASE_STYLE_URL, { transformStyle: customizeBaseStyle });
     mapRef.current = map;
+    // Solo en navegadores automatizados (pruebas E2E): permite comprobar la
+    // cámara. En una visita normal no existe.
+    if (navigator.webdriver) {
+      (window as { __fuelshiftMap?: MapLibreMap }).__fuelshiftMap = map;
+    }
     let styleLoaded = false;
     // Un fallo aislado de una tesela no inutiliza el mapa; solo se avisa si el
     // estilo del proveedor no llega a cargarse.
     map.on("error", () => {
       if (!styleLoaded) setProviderError(true);
     });
-    // Sin giro ni inclinación: en móvil, arrastrar y pellizcar solo desplazan
-    // y amplían, y el norte queda siempre arriba.
-    map.dragRotate.disable();
-    map.touchZoomRotate.disableRotation();
-    map.touchPitch.disable();
-    map.keyboard.disableRotation();
-    map.addControl(new NavigationControl({ showCompass: false }), "top-right");
+    configureCameraGestures(map);
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
 
     function emitBounds() {
@@ -680,6 +679,7 @@ export function StationMap({
       window.clearTimeout(timeout);
       resizeObserver.disconnect();
       tooltip.remove();
+      delete (window as { __fuelshiftMap?: MapLibreMap }).__fuelshiftMap;
       map.remove();
       mapRef.current = null;
     };
@@ -751,6 +751,11 @@ export function StationMap({
           }
         />
       </div>
+      <MapControls
+        getMap={() => mapRef.current}
+        getPadding={() => TERRITORY_PADDING}
+        className="station-controls-position"
+      />
       {providerError ? (
         <div
           className="glass absolute inset-x-3 top-16 z-10 p-4 text-sm leading-5 text-amber-950 md:right-auto md:left-4 md:max-w-sm"

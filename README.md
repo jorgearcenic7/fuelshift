@@ -26,11 +26,11 @@ eléctrico). La parte eléctrica está en su primera fase y todavía no se muest
 
 ## Estado de las funcionalidades
 
-| Estado                                     | Funcionalidad                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Publicado** en producción                | Mapa de gasolineras con filtros, ranking, mapa de calor y fichas · Repostar cerca de mí y durante un viaje (ahorro neto por carretera) · Sección **Rutas** con una parada recomendada · Comparador de gasto energético · Estadísticas, histórico diario desde octubre de 2026 y mensual oficial desde 2007 · Página de privacidad |
-| **Implementado**, pendiente de integración | Motor de repostajes de **varias paradas** (código y Worker en `main`; falta su interfaz en Rutas) · Ingesta oficial de **puntos de recarga** RIPREE y cliente REVE (en el pipeline; no publicados, REVE desactivado)                                                                                                              |
-| **Planificado**                            | Mapa único con gasolineras y cargadores · Planificador eléctrico · Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                        |
+| Estado                                                  | Funcionalidad                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Publicado** en producción                             | Mapa de gasolineras con filtros, ranking, mapa de calor y fichas · Repostar cerca de mí y durante un viaje (ahorro neto por carretera) · Sección **Rutas** con una parada recomendada · Comparador de gasto energético · Estadísticas, histórico diario desde octubre de 2026 y mensual oficial desde 2007 · Página de privacidad |
+| **Implementado**, pendiente de despliegue o integración | **Planificador de varias paradas en Rutas**: estrategias, itinerario, confirmación con la ruta real y navegación libre del mapa (se publica con el siguiente despliegue) · Ingesta oficial de **puntos de recarga** RIPREE y cliente REVE (en el pipeline; no publicados, REVE desactivado)                                       |
+| **Planificado**                                         | Mapa único con gasolineras y cargadores · Planificador eléctrico · Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                        |
 
 Los cambios aún no etiquetados están en «Sin publicar» del [CHANGELOG](CHANGELOG.md). La última
 versión etiquetada es la **1.1.0** (16 de noviembre de 2026).
@@ -83,17 +83,29 @@ Cloudflare** que guarda la clave como secreto. Ese Worker aplica un presupuesto 
 2400 créditos cada 24 h y límites por visitante; si no está disponible, el resto de la web
 sigue funcionando ([ADR 0007](docs/decisions/0007-intermediario-de-rutas.md)).
 
-El **motor de varias paradas** ya está en `main` (`src/domain/trip-plan/`,
-[ADR 0008](docs/decisions/0008-motor-de-varias-paradas.md)), pero aún no se muestra en Rutas:
+El **motor de varias paradas** (`src/domain/trip-plan/`,
+[ADR 0008](docs/decisions/0008-motor-de-varias-paradas.md)) y su **interfaz en Rutas** están
+implementados; la interfaz se publica con el siguiente despliegue:
 
-- programación dinámica exacta con frontera de Pareto entre coste, tiempo y número de paradas;
-- estrategias **más rápida, equilibrada y más económica**, con cantidad a repostar en cada parada;
-- validación bajo demanda con los tramos reales de la ruta y recálculo local sin nuevas consultas;
-- comprobado frente a dos oráculos independientes.
+- programación dinámica exacta con frontera de Pareto entre coste, tiempo y número de paradas,
+  comprobada frente a dos oráculos independientes;
+- estrategias **más rápida, equilibrada (por defecto) y más económica**, con itinerario
+  numerado, litros, precio y coste de cada parada, desvíos, tiempo parado y ahorro frente a una
+  referencia comparable;
+- gráfico del nivel del depósito, deslizador de tiempo extra y cambios del vehículo
+  recalculados en local, sin nuevas consultas;
+- confirmación bajo demanda con la ruta real por todas las paradas; lo estimado nunca se
+  presenta como confirmado;
+- enlaces para abrir el itinerario en Google Maps o Waze.
 
-El planificador avanza en tres entregas aprobadas por separado: sección Rutas (publicada), motor
-de varias paradas (fusionado) e integración visual (pendiente). Referencias y licencias en
-[`docs/rutas-research.md`](docs/rutas-research.md).
+Los mapas de Mapa y Rutas se navegan libremente, también fuera de España, con un control para
+volver a encuadrar la península, Baleares, Canarias, Ceuta o Melilla. Los datos y el servicio
+de rutas siguen limitados a esos territorios.
+
+El planificador se entrega en tres PR que el propietario aprueba por separado: sección Rutas y
+motor de varias paradas (fusionadas) e integración visual (esta, pendiente de revisión). Referencias y licencias en
+[`docs/rutas-research.md`](docs/rutas-research.md); sistema de diseño en
+[`DESIGN.md`](DESIGN.md).
 
 ## Movilidad eléctrica: primera fase (no publicada)
 
@@ -262,14 +274,12 @@ docs/                  Decisiones (ADR), contratos, operación, seguridad y capt
 
 ## Roadmap
 
-1. **Integración visual del motor de varias paradas** en Rutas, con las estrategias rápida,
-   equilibrada y económica.
-2. **Mapa energético único**: gasolineras y cargadores en el mismo mapa, con filtros por tipo
+1. **Mapa energético único**: gasolineras y cargadores en el mismo mapa, con filtros por tipo
    de instalación, combustible, conector, potencia, operador y precio, y atribución de REE.
-3. **Activación de REVE** tras la autorización y la confirmación de republicación.
-4. **Planificador eléctrico** en Rutas: batería, consumo, conectores compatibles, curva de carga
+2. **Activación de REVE** tras la autorización y la confirmación de republicación.
+3. **Planificador eléctrico** en Rutas: batería, consumo, conectores compatibles, curva de carga
    y tarifas reales, con un algoritmo propio separado del de repostaje.
-5. **Comparador y estadísticas** con precios de recarga reales.
+4. **Comparador y estadísticas** con precios de recarga reales.
 
 ## Desarrollo
 

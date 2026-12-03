@@ -5,14 +5,22 @@ import {
   isMobileProject,
   openPlanner,
   planMadridBarcelona,
+  planTrip,
+  setVehicle,
+  SMALL_TANK,
+  stableBox,
 } from "./helpers";
 import type { RoutingScenario } from "./routing-mock";
 
-// Planificador de rutas con el servicio simulado. Cada prueba parte de una
-// página nueva: sin vehículo guardado ni contexto del mapa.
+// Planificador de varias paradas con el servicio simulado. Cada prueba parte
+// de una página nueva: sin vehículo guardado ni contexto del mapa.
 
 const panel = (page: Page) =>
   page.getByRole("region", { name: "Viaje", exact: true });
+const headline = (page: Page) => page.locator("[data-trip-headline]");
+const stops = (page: Page) => page.locator("[data-trip-stop]");
+const confirmButton = (page: Page) =>
+  page.getByRole("button", { name: "Confirmar con la ruta real" });
 
 /** En móvil, lleva la hoja a pantalla completa con el teclado. */
 async function expandPanel(page: Page, mobile: boolean) {
@@ -21,6 +29,41 @@ async function expandPanel(page: Page, mobile: boolean) {
   await handle.focus();
   await handle.press("Home");
   await expect(panel(page)).toHaveAttribute("data-snap", "full");
+}
+
+/** Pulsa en el mapa la parada indicada, centrándola antes en el lienzo. */
+async function clickStopOnMap(page: Page, stationId: string) {
+  await expect(page.locator("[data-map-ready=true]")).toBeAttached();
+  const point = await page.evaluate((id) => {
+    type Feature = {
+      properties: { stationId?: string; kind: string };
+      geometry: { coordinates: [number, number] };
+    };
+    const map = (
+      window as unknown as {
+        __fuelshiftRouteMap: {
+          project: (c: [number, number]) => { x: number; y: number };
+          getContainer: () => HTMLElement;
+          jumpTo: (o: unknown) => void;
+          querySourceFeatures: (source: string) => Feature[];
+        };
+      }
+    ).__fuelshiftRouteMap;
+    const feature = map
+      .querySourceFeatures("trip")
+      .find(
+        (item) =>
+          item.properties.kind === "stop" && item.properties.stationId === id,
+      );
+    if (!feature) return null;
+    map.jumpTo({ center: feature.geometry.coordinates, zoom: 12 });
+    const rect = map.getContainer().getBoundingClientRect();
+    const projected = map.project(feature.geometry.coordinates);
+    return { x: rect.left + projected.x, y: rect.top + projected.y };
+  }, stationId);
+  expect(point).not.toBeNull();
+  await page.waitForTimeout(300);
+  await page.mouse.click(point!.x, point!.y);
 }
 
 test.describe("planificador de rutas", () => {
@@ -42,7 +85,7 @@ test.describe("planificador de rutas", () => {
     ).toBeAttached();
   });
 
-  test("empieza sin resultados ni controles sin función", async ({ page }) => {
+  test("empieza sin resultados ni consultas", async ({ page }) => {
     const log = await openPlanner(page);
     await expect(page.getByRole("button", { name: "Calcular" })).toBeDisabled();
     await expect(panel(page)).toHaveCount(0);
@@ -52,7 +95,7 @@ test.describe("planificador de rutas", () => {
     await expect(
       page.getByRole("button", { name: "Intercambiar salida y destino" }),
     ).toBeDisabled();
-    expect(log).toEqual({ route: 0, legs: 0, autocomplete: 0 });
+    expect(log).toEqual({ route: 0, legs: 0, autocomplete: 0, itinerary: 0 });
   });
 
   test("solo consulta direcciones al pedirlo", async ({ page }) => {
@@ -67,7 +110,6 @@ test.describe("planificador de rutas", () => {
     ).toBeVisible();
     expect(log.autocomplete).toBe(1);
     await expect(page.getByText("Powered by", { exact: false })).toBeVisible();
-    // Escape cierra las sugerencias sin elegir.
     await input.press("Escape");
     await expect(
       page.getByRole("list", { name: "Sugerencias para salida" }),
@@ -98,137 +140,155 @@ test.describe("planificador de rutas", () => {
     await expect(places.last()).toContainText("Madrid");
   });
 
-  test("calcula el viaje y sincroniza mapa, resumen y lista", async ({
+  test("una parada: estimado, confirmación con `via` y enlaces de navegación", async ({
     page,
   }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
     const log = await openPlanner(page);
     await planMadridBarcelona(page);
-    expect(log).toMatchObject({ route: 1, legs: 1 });
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
 
-    // Resumen: ruta directa del proveedor, sin presentarla como total con parada.
-    await expect(panel(page)).toContainText("conducción sin paradas");
-    await expect(panel(page)).toContainText("Mejor parada");
+    await expect(headline(page)).toContainText("Estimado");
+    await expect(headline(page)).toContainText("1 repostaje");
     await expect(
       page.getByRole("button", { name: "Ver todo el recorrido" }),
     ).toBeVisible();
 
     await expandPanel(page, mobile);
-    const rows = page.locator("[data-refuel-row]");
-    expect(await rows.count()).toBeGreaterThan(2);
-    await expect(panel(page)).toContainText(
-      "la que menos te desvía de la ruta",
-    );
+    await expect(stops(page)).toHaveCount(1);
+    await expect(panel(page)).toContainText("Itinerario");
     await expect(panel(page)).toContainText("Powered by");
-
-    // Lista → resumen: elegir la segunda la convierte en la parada mostrada.
-    await rows.nth(1).getByRole("button").first().click();
-    await expect(rows.nth(1).getByRole("button").first()).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    await expect(panel(page)).toContainText("Parada elegida");
-
-    // Mapa → lista: pulsar el marcador n.º 3 enfoca su fila. Primero se
-    // recoge el panel (la cámara vuelve a encuadrar) y después se centra el
-    // marcador en el hueco libre.
-    if (mobile) {
-      const handle = page.getByRole("button", { name: /Panel del viaje/ });
-      await handle.press("End");
-      await expect(panel(page)).toHaveAttribute("data-snap", "peek");
-    } else {
-      await page.getByRole("button", { name: "Ocultar detalle" }).click();
-    }
-    await page.waitForTimeout(900);
-    await expect(page.locator("[data-map-ready=true]")).toBeAttached();
-    const third = await rows.nth(2).getAttribute("data-refuel-row");
-    const point = await page.evaluate((stationId) => {
-      type Feature = {
-        properties: { stationId: string };
-        geometry: { coordinates: [number, number] };
-      };
-      const map = (
-        window as unknown as {
-          __fuelshiftRouteMap: {
-            project: (c: [number, number]) => { x: number; y: number };
-            getContainer: () => HTMLElement;
-            jumpTo: (o: unknown) => void;
-            querySourceFeatures: (source: string) => Feature[];
-          };
-        }
-      ).__fuelshiftRouteMap;
-      const feature = map
-        .querySourceFeatures("trip")
-        .find((item) => item.properties.stationId === stationId);
-      if (!feature) return null;
-      // Centro del lienzo un poco por encima: lejos de buscador y panel.
-      map.jumpTo({ center: feature.geometry.coordinates, zoom: 12 });
-      const rect = map.getContainer().getBoundingClientRect();
-      const projected = map.project(feature.geometry.coordinates);
-      return { x: rect.left + projected.x, y: rect.top + projected.y };
-    }, third);
-    expect(point).not.toBeNull();
-    await page.waitForTimeout(300);
-    await page.mouse.click(point!.x, point!.y);
-    await expect(panel(page)).toContainText("Parada elegida");
-    // La fila correspondiente queda marcada en la lista (en escritorio, con
-    // el detalle desplegado de nuevo).
-    if (!mobile)
-      await page.getByRole("button", { name: "Ver detalle" }).click();
     await expect(
-      page.locator(`[data-refuel-row="${third}"]`).getByRole("button").first(),
-    ).toHaveAttribute("aria-pressed", "true");
+      panel(page).getByRole("img", { name: /Nivel del depósito/ }),
+    ).toBeVisible();
 
-    // Recorrido real por la parada: una sola consulta más, bajo demanda.
-    await expandPanel(page, mobile);
-    await page
-      .getByRole("button", { name: /Ver recorrido por la gasolinera/ })
-      .click();
-    await expect(
-      page.getByRole("button", { name: "Recorrido por la parada en el mapa" }),
-    ).toBeDisabled();
-    expect(log).toMatchObject({ route: 2, legs: 1 });
+    // Confirmar una parada usa el contrato previo (`via`), no `vias`.
+    await confirmButton(page).click();
+    await expect(headline(page)).toContainText("Confirmado");
+    expect(log).toMatchObject({ route: 2, legs: 1, itinerary: 0 });
+    // Ya confirmado: no se ofrece repetir la consulta.
+    await expect(confirmButton(page)).toHaveCount(0);
+
+    const google = panel(page).getByRole("link", { name: /Google Maps/ });
+    await expect(google).toHaveAttribute("href", /google\.com\/maps\/dir/);
+    await expect(google).toHaveAttribute("href", /waypoints=/);
+    await expect(google).toHaveAttribute("rel", /noopener/);
   });
 
-  test("recalcula cantidad y consumo sin nuevas consultas", async ({
+  test("varias paradas: estrategias, recálculo local y confirmación con `vias`", async ({
     page,
   }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
     const log = await openPlanner(page);
+    await setVehicle(page, SMALL_TANK);
     await planMadridBarcelona(page);
-    await expandPanel(page, mobile);
-    const metrics = panel(page).locator("dl").first();
-    const before = await metrics.innerText();
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
 
-    if (mobile) {
-      await page.getByRole("button", { name: /Editar el viaje/ }).click();
-    }
-    const vehicle = page.getByRole("button", { name: /Vehículo/ });
-    await vehicle.click();
-    const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
-    await dialog.getByLabel(/A repostar/).fill("20");
-    await dialog.getByRole("button", { name: "Guardar vehículo" }).click();
-    await expect(dialog).toBeHidden();
     await expandPanel(page, mobile);
-    await expect(metrics).not.toHaveText(before);
-    expect(log).toMatchObject({ route: 1, legs: 1 });
+    // Equilibrada por defecto, entre las tres estrategias.
+    const strategies = panel(page).getByRole("radio");
+    await expect(strategies).toHaveCount(3);
+    await expect(
+      panel(page).getByRole("radio", { name: /Equilibrada/ }),
+    ).toBeChecked();
+    expect(await stops(page).count()).toBeGreaterThan(1);
+    // Paradas numeradas en orden cronológico.
+    await expect(stops(page).locator(".trip-stop-badge")).toHaveText(
+      Array.from({ length: await stops(page).count() }, (_, index) =>
+        String(index + 1),
+      ),
+    );
+
+    // El deslizador y la estrategia se recalculan sin consultas.
+    const slider = panel(page).getByRole("slider", {
+      name: /Tiempo extra que aceptas/,
+    });
+    await slider.focus();
+    await slider.press("End");
+    await expect(slider).toHaveAttribute("aria-valuetext", "60 minutos");
+    await panel(page).getByText("Más económica", { exact: true }).click();
+    await expect(
+      panel(page).getByRole("radio", { name: /Más económica/ }),
+    ).toBeChecked();
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
+
+    // Confirmar: una sola ruta con todas las paradas y sus legs reales.
+    await confirmButton(page).click();
+    await expect(headline(page)).toContainText("Confirmado");
+    expect(log).toMatchObject({ route: 2, legs: 1, itinerary: 1 });
+    await expect(confirmButton(page)).toHaveCount(0);
   });
 
-  test("pide recalcular si cambia el combustible", async ({
+  test("el Worker anterior rechaza `vias`: sigue estimado y sin coste", async ({
     page,
   }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
+    const log = await openPlanner(page, { legacyWorker: true });
+    await setVehicle(page, SMALL_TANK);
+    await planMadridBarcelona(page);
+    await expandPanel(page, mobile);
+    await confirmButton(page).click();
+    await expect(headline(page)).toContainText("Pendiente de confirmar");
+    await expect(panel(page)).toContainText(
+      "No se puede confirmar este itinerario",
+    );
+    expect(log.itinerary).toBe(1);
+  });
+
+  test("un fallo al confirmar no presenta la estimación como confirmada", async ({
+    page,
+  }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
+    await openPlanner(page, { validationScenario: "unavailable" });
+    await setVehicle(page, SMALL_TANK);
+    await planMadridBarcelona(page);
+    await expandPanel(page, mobile);
+    await confirmButton(page).click();
+    await expect(headline(page)).toContainText("Pendiente de confirmar");
+    await expect(panel(page)).toContainText("Servicio de rutas no disponible");
+    await expect(headline(page)).not.toContainText("Confirmado");
+  });
+
+  test("mapa e itinerario se sincronizan", async ({ page }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
+    await openPlanner(page);
+    await setVehicle(page, SMALL_TANK);
+    await planMadridBarcelona(page);
+    const second = await stops(page).nth(1).getAttribute("data-trip-stop");
+    if (mobile) {
+      const handle = page.getByRole("button", { name: /Panel del viaje/ });
+      await handle.focus();
+      await handle.press("End");
+      await expect(panel(page)).toHaveAttribute("data-snap", "peek");
+    } else {
+      await page.getByRole("button", { name: "Detalle del viaje" }).click();
+    }
+    await page.waitForTimeout(600);
+    await clickStopOnMap(page, second!);
+    if (!mobile)
+      await page.getByRole("button", { name: "Detalle del viaje" }).click();
+    await expect(
+      page.locator(`[data-trip-stop="${second}"] .trip-stop-card`),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("cambiar consumo y combustible al salir se recalcula sin consultas", async ({
+    page,
+  }) => {
+    const log = await openPlanner(page);
+    await planMadridBarcelona(page);
+    const before = await headline(page).innerText();
+    await setVehicle(page, { consumption: "9", percent: "20" });
+    await expect(headline(page)).not.toHaveText(before);
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
+  });
+
+  test("pide recalcular si cambia el combustible", async ({ page }) => {
     await openPlanner(page);
     await planMadridBarcelona(page);
-    if (mobile) {
-      await page.getByRole("button", { name: /Editar el viaje/ }).click();
-    }
-    await page.getByRole("button", { name: /Vehículo/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
-    await dialog.getByLabel("Combustible").selectOption("diesel_a");
-    await dialog.getByRole("button", { name: "Guardar vehículo" }).click();
+    await setVehicle(page, { fuel: "diesel_a" });
     await expect(panel(page)).toContainText("Vuelve a calcular");
-    await expect(page.locator("[data-refuel-row]")).toHaveCount(0);
+    await expect(stops(page)).toHaveCount(0);
   });
 
   test("valida, guarda y recuerda el vehículo", async ({ page }) => {
@@ -253,7 +313,6 @@ test.describe("planificador de rutas", () => {
     await expect(vehicle).toContainText("Gasóleo A");
     await expect(vehicle).toContainText("5,2 L/100 km");
 
-    // Escape cierra sin guardar y devuelve el foco.
     await vehicle.click();
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -275,15 +334,12 @@ test.describe("planificador de rutas", () => {
   for (const [scenario, title] of failures) {
     test(`informa del fallo del servicio: ${scenario}`, async ({ page }) => {
       await openPlanner(page, { scenario });
-      await choosePlace(page, "Salida", "Madrid");
-      await choosePlace(page, "Destino", "Barcelona");
-      await page.getByRole("button", { name: "Calcular" }).click();
-      // El aviso completo, sin lista ni controles de detalle vacíos.
+      await planTrip(page, "Madrid", "Barcelona", { expectPlan: false });
       await expect(panel(page)).toContainText(title);
-      await expect(page.locator("[data-refuel-row]")).toHaveCount(0);
+      await expect(stops(page)).toHaveCount(0);
       await expect(
         page.getByRole("button", {
-          name: /Ver detalle|Ocultar detalle|Panel del viaje/,
+          name: /Detalle del viaje|Panel del viaje/,
         }),
       ).toHaveCount(0);
     });
@@ -291,19 +347,12 @@ test.describe("planificador de rutas", () => {
 
   test("avisa si no hay gasolineras con ese combustible", async ({ page }) => {
     await openPlanner(page);
-    await page.getByRole("button", { name: /Vehículo/ }).click();
-    const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
-    await dialog.getByLabel("Combustible").selectOption("ammonia");
-    await dialog.getByRole("button", { name: "Guardar vehículo" }).click();
-    await choosePlace(page, "Salida", "Madrid");
-    await choosePlace(page, "Destino", "Barcelona");
-    await page.getByRole("button", { name: "Calcular" }).click();
+    await setVehicle(page, { fuel: "ammonia" });
+    await planTrip(page, "Madrid", "Barcelona", { expectPlan: false });
     await expect(panel(page)).toContainText("Sin gasolineras candidatas");
   });
 
-  test("cancela un cálculo en curso sin pedir las matrices", async ({
-    page,
-  }) => {
+  test("cancela un cálculo en curso sin pedir los tramos", async ({ page }) => {
     const log = await openPlanner(page, { delayMs: 4000 });
     await choosePlace(page, "Salida", "Madrid");
     await choosePlace(page, "Destino", "Barcelona");
@@ -312,7 +361,6 @@ test.describe("planificador de rutas", () => {
     await page.getByRole("button", { name: "Cancelar" }).click();
     await expect(panel(page)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Calcular" })).toBeEnabled();
-    // Ni se repite el cálculo ni se piden las matrices tras cancelar.
     await page.waitForTimeout(5000);
     await expect(panel(page)).toHaveCount(0);
     expect(log).toMatchObject({ route: 1, legs: 0 });
@@ -323,7 +371,7 @@ test.describe("planificador de rutas", () => {
     await choosePlace(page, "Salida", "Madrid");
     await choosePlace(page, "Destino", "Barcelona");
     await page.locator("#route-submit").dblclick();
-    await expect(panel(page)).toContainText("conducción sin paradas");
+    await expect(headline(page)).toBeVisible();
     expect(log).toMatchObject({ route: 1, legs: 1 });
   });
 
@@ -342,21 +390,190 @@ test.describe("planificador de rutas", () => {
     expect(log).toMatchObject({ route: 1, legs: 0 });
   });
 
-  test("cambiar el destino retira el resultado anterior", async ({
-    page,
-  }, testInfo) => {
-    const mobile = isMobileProject(testInfo.project.name);
+  test("cambiar el destino retira el resultado anterior", async ({ page }) => {
     await openPlanner(page);
     await planMadridBarcelona(page);
-    if (mobile) {
-      await page.getByRole("button", { name: /Editar el viaje/ }).click();
-    }
+    await page.getByRole("button", { name: /Editar el viaje/ }).click();
     await page
       .getByRole("button", { name: "Cambiar destino", exact: true })
       .click();
     await expect(panel(page)).toHaveCount(0);
     await choosePlace(page, "Destino", "Zaragoza");
     await expect(page.getByRole("button", { name: "Calcular" })).toBeEnabled();
+  });
+});
+
+test.describe("hallazgos de la revisión", () => {
+  test("el ahorro sigue siendo estimado si la referencia lo es", async ({
+    page,
+  }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
+    await openPlanner(page);
+    await setVehicle(page, SMALL_TANK);
+    await planMadridBarcelona(page);
+    await expect(headline(page)).toContainText("Ahorro estimado");
+    await expandPanel(page, mobile);
+    await confirmButton(page).click();
+    // El itinerario está confirmado, pero la referencia (la más rápida, sin
+    // confirmar) usa tramos aproximados: el ahorro no deja de ser estimado.
+    await expect(headline(page)).toContainText("Confirmado");
+    await expect(headline(page)).toContainText("Ahorro estimado");
+    await expect(headline(page)).not.toContainText("Ahorras");
+  });
+
+  test("el aviso de repostajes pequeños no promete eliminarlos todos", async ({
+    page,
+  }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
+    await openPlanner(page);
+    await setVehicle(page, SMALL_TANK);
+    await planMadridBarcelona(page);
+    await expandPanel(page, mobile);
+    const advice = panel(page).locator("[data-small-stop-advice]");
+    await expect(advice).toBeVisible();
+    await expect(advice).not.toContainText("Evitarlo");
+    await expect(advice).toContainText(
+      /Una alternativa (sin|con menos) repostajes pequeños|No hay otra alternativa con menos/,
+    );
+  });
+
+  test("avisa si falta alguna provincia", async ({ page }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
+    // Soria no se descarga: el plan solo compara las provincias cargadas.
+    await page.route("**/data/miteco/provinces/42.json", (route) =>
+      route.fulfill({ status: 503, body: "" }),
+    );
+    const log = await openPlanner(page);
+    await choosePlace(page, "Salida", "Madrid");
+    await choosePlace(page, "Destino", "Barcelona");
+    await expect(page.getByText(/sin datos de 1 provincia/)).toBeVisible();
+    await page.getByRole("button", { name: "Calcular" }).click();
+    await expect(headline(page)).toBeVisible();
+    await expandPanel(page, mobile);
+    const notice = panel(page).locator("[data-coverage-notice]");
+    await expect(notice).toContainText("Cobertura incompleta");
+    await expect(notice).toContainText("1 provincia (SORIA)");
+    // El aviso no añade consultas.
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
+  });
+
+  test("un resultado nuevo encuadra el mapa una sola vez", async ({ page }) => {
+    await openPlanner(page, { delayMs: 1200 });
+    await expect(page.locator("[data-map-ready=true]")).toBeAttached();
+    await choosePlace(page, "Salida", "Madrid");
+    await choosePlace(page, "Destino", "Barcelona");
+    // Cuenta los movimientos que cambian centro o zoom: el `resize` de
+    // MapLibre al cerrarse el teclado también emite movestart, sin mover nada.
+    await page.evaluate(() => {
+      type Camera = {
+        on: (type: string, fn: () => void) => void;
+        getCenter: () => { lng: number; lat: number };
+        getZoom: () => number;
+      };
+      const target = window as unknown as {
+        __fuelshiftRouteMap: Camera;
+        __moves: number;
+      };
+      const map = target.__fuelshiftRouteMap;
+      let start = { lng: 0, lat: 0, zoom: 0 };
+      target.__moves = 0;
+      map.on("movestart", () => {
+        start = { ...map.getCenter(), zoom: map.getZoom() };
+      });
+      map.on("moveend", () => {
+        const centre = map.getCenter();
+        const moved =
+          Math.abs(centre.lng - start.lng) > 1e-6 ||
+          Math.abs(centre.lat - start.lat) > 1e-6 ||
+          Math.abs(map.getZoom() - start.zoom) > 1e-6;
+        if (moved) target.__moves += 1;
+      });
+    });
+    await page.getByRole("button", { name: "Calcular" }).click();
+    // Se cuenta desde que el cálculo está en curso: antes, en reposo, cerrar el
+    // teclado puede reencuadrar España bajo el buscador (comportamiento previsto).
+    await expect(panel(page)).toContainText("Calculando el viaje");
+    await page.evaluate(() => {
+      (window as unknown as { __moves: number }).__moves = 0;
+    });
+    await expect(headline(page)).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __moves: number }).__moves,
+      ),
+    ).toBe(1);
+  });
+});
+
+test.describe("navegación libre del mapa de rutas", () => {
+  test("España es el encuadre inicial, no un límite", async ({ page }) => {
+    await openPlanner(page);
+    await expect(page.locator("[data-map-ready=true]")).toBeAttached();
+    const camera = await page.evaluate(() => {
+      const map = (
+        window as unknown as {
+          __fuelshiftRouteMap: {
+            getMaxBounds: () => unknown;
+            getMinZoom: () => number;
+            jumpTo: (o: unknown) => void;
+            getCenter: () => { lng: number; lat: number };
+          };
+        }
+      ).__fuelshiftRouteMap;
+      // París: fuera de los antiguos límites de navegación.
+      map.jumpTo({ center: [2.35, 48.86], zoom: 6 });
+      return {
+        maxBounds: map.getMaxBounds(),
+        minZoom: map.getMinZoom(),
+        center: map.getCenter(),
+      };
+    });
+    expect(camera.maxBounds).toBeNull();
+    expect(camera.minZoom).toBeLessThanOrEqual(2);
+    expect(camera.center.lat).toBeCloseTo(48.86, 1);
+  });
+
+  test("el control de encuadre lleva a Canarias y vuelve a la península", async ({
+    page,
+  }) => {
+    await openPlanner(page);
+    await expect(page.locator("[data-map-ready=true]")).toBeAttached();
+    const picker = page.getByRole("button", {
+      name: "Encuadrar España o un territorio",
+    });
+    await picker.click();
+    await expect(picker).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("button", { name: "Canarias" }).click();
+    await expect(picker).toHaveAttribute("aria-expanded", "false");
+    await expect(picker).toBeFocused();
+    // El encuadre deja el territorio en el hueco libre (en móvil, bajo el
+    // buscador): se comprueba que el punto queda a la vista.
+    const visible = (longitude: number, latitude: number) =>
+      page.evaluate(
+        ([lng, lat]) =>
+          (
+            window as unknown as {
+              __fuelshiftRouteMap: {
+                getBounds: () => { contains: (p: [number, number]) => boolean };
+              };
+            }
+          ).__fuelshiftRouteMap
+            .getBounds()
+            .contains([lng, lat]),
+        [longitude, latitude] as [number, number],
+      );
+    await expect
+      .poll(() => visible(-15.43, 28.1), { timeout: 5000 })
+      .toBe(true); // Las Palmas
+    await expect.poll(() => visible(-3.7, 40.42)).toBe(false); // Madrid
+    // Escape cierra la lista sin mover el mapa.
+    await picker.click();
+    await page.keyboard.press("Escape");
+    await expect(picker).toHaveAttribute("aria-expanded", "false");
+    await picker.click();
+    await page.getByRole("button", { name: "Península y Baleares" }).click();
+    await expect.poll(() => visible(-3.7, 40.42), { timeout: 5000 }).toBe(true);
   });
 });
 
@@ -368,14 +585,102 @@ test.describe("escritorio", () => {
   }) => {
     await openPlanner(page);
     await planMadridBarcelona(page);
-    const toggle = page.getByRole("button", { name: "Ocultar detalle" });
+    const toggle = page.getByRole("button", { name: "Detalle del viaje" });
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await toggle.click();
-    await expect(
-      page.getByRole("button", { name: "Ver detalle" }),
-    ).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(page.locator("#route-dock-details")).toBeHidden();
-    await expect(panel(page)).toContainText("conducción sin paradas");
+    await expect(headline(page)).toBeVisible();
+  });
+
+  test("enfocar una parada no acumula margen en los encuadres siguientes", async ({
+    page,
+  }) => {
+    await openPlanner(page);
+    await setVehicle(page, SMALL_TANK);
+    await planMadridBarcelona(page);
+    await expect(page.locator("[data-map-ready=true]")).toBeAttached();
+    type CameraMap = {
+      jumpTo: (o: unknown) => void;
+      getPadding: () => Record<string, number>;
+      getBounds: () => { contains: (p: [number, number]) => boolean };
+    };
+    const map = "__fuelshiftRouteMap";
+    // Lejos del recorrido: enfocar una parada obliga a mover la cámara.
+    await page.evaluate(
+      (key) =>
+        (window as unknown as Record<string, CameraMap>)[key].jumpTo({
+          center: [2.35, 48.86],
+          zoom: 9,
+        }),
+      map,
+    );
+    await stops(page).first().locator(".trip-stop-card").click();
+    await page.waitForTimeout(700);
+    const padding = await page.evaluate(
+      (key) =>
+        (window as unknown as Record<string, CameraMap>)[key].getPadding(),
+      map,
+    );
+    expect(Object.values(padding).every((value) => value === 0)).toBe(true);
+    await page.getByRole("button", { name: "Ver todo el recorrido" }).click();
+    const sees = (point: [number, number]) =>
+      page.evaluate(
+        ([key, p]) =>
+          (window as unknown as Record<string, CameraMap>)[key as string]
+            .getBounds()
+            .contains(p as [number, number]),
+        [map, point] as const,
+      );
+    await expect.poll(() => sees([-3.7, 40.42]), { timeout: 5000 }).toBe(true);
+    await expect.poll(() => sees([2.17, 41.39])).toBe(true);
+  });
+
+  test("cambiar estrategia o tiempo extra no recentra un mapa movido", async ({
+    page,
+  }) => {
+    await openPlanner(page);
+    await setVehicle(page, SMALL_TANK);
+    await planMadridBarcelona(page);
+    await page.waitForTimeout(1200);
+    // Arrastre del usuario sobre la zona libre del mapa.
+    await page.mouse.move(1100, 520);
+    await page.mouse.down();
+    await page.mouse.move(950, 420, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(1500);
+    const centre = () =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            __fuelshiftRouteMap: {
+              getCenter: () => { lng: number; lat: number };
+            };
+          }
+        ).__fuelshiftRouteMap.getCenter(),
+      );
+    const before = await centre();
+    await panel(page).getByText("Más económica", { exact: true }).click();
+    const slider = panel(page).getByRole("slider", {
+      name: /Tiempo extra que aceptas/,
+    });
+    await slider.focus();
+    await slider.press("End");
+    await page.waitForTimeout(900);
+    const after = await centre();
+    expect(after.lng).toBeCloseTo(before.lng, 4);
+    expect(after.lat).toBeCloseTo(before.lat, 4);
+  });
+
+  test("el panel va en la columna del buscador y deja el mapa libre", async ({
+    page,
+  }) => {
+    await openPlanner(page);
+    await planMadridBarcelona(page);
+    const card = (await page.locator(".route-search").boundingBox())!;
+    const dock = (await panel(page).boundingBox())!;
+    expect(Math.abs(dock.x - card.x)).toBeLessThan(2);
+    expect(dock.y).toBeGreaterThan(card.y + card.height);
   });
 });
 
@@ -401,12 +706,9 @@ test.describe("móvil", () => {
     const tabbar = page.locator(
       'nav[aria-label="Navegación principal"]:visible',
     );
-    const summary = sheet.getByText("conducción sin paradas");
-    const summaryBox = await summary.boundingBox();
-    const tabbarBox = await tabbar.boundingBox();
-    expect(summaryBox!.y + summaryBox!.height).toBeLessThanOrEqual(
-      tabbarBox!.y,
-    );
+    const summaryBox = (await headline(page).boundingBox())!;
+    const tabbarBox = (await tabbar.boundingBox())!;
+    expect(summaryBox.y + summaryBox.height).toBeLessThanOrEqual(tabbarBox.y);
   });
 
   test("el buscador se recoge al calcular y se puede editar", async ({
@@ -422,6 +724,91 @@ test.describe("móvil", () => {
     await expect(panel(page)).toHaveAttribute("data-snap", "peek");
   });
 
+  test("el encuadre inicial deja España a la vista bajo el buscador", async ({
+    page,
+  }) => {
+    await openPlanner(page);
+    await expect(page.locator("[data-map-ready=true]")).toBeAttached();
+    const card = (await page.locator(".route-search").boundingBox())!;
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const map = (
+            window as unknown as {
+              __fuelshiftRouteMap: {
+                project: (c: [number, number]) => { y: number };
+                getContainer: () => HTMLElement;
+              };
+            }
+          ).__fuelshiftRouteMap;
+          const top = map.getContainer().getBoundingClientRect().top;
+          // Cantábrico (Santander): el borde norte de la península.
+          return top + map.project([-3.8, 43.46]).y;
+        }),
+      )
+      .toBeGreaterThan(card.y + card.height);
+  });
+
+  test("asa y gráfico cumplen los tamaños mínimos de DESIGN.md", async ({
+    page,
+  }) => {
+    await openPlanner(page);
+    await planMadridBarcelona(page);
+    const handle = page.getByRole("button", { name: /Panel del viaje/ });
+    expect((await stableBox(handle)).height).toBeGreaterThanOrEqual(44);
+    await expandPanel(page, true);
+    const chart = panel(page).getByRole("img", { name: /Nivel del depósito/ });
+    await expect(chart).toBeVisible();
+    const sizes = await chart.evaluate((svg) =>
+      Array.from(svg.querySelectorAll("text")).map((text) =>
+        parseFloat(getComputedStyle(text).fontSize),
+      ),
+    );
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
+  });
+
+  test.describe("375 × 667", () => {
+    test.use({ viewport: { width: 375, height: 667 } });
+
+    test("los créditos del mapa son visibles y accesibles en las tres posiciones", async ({
+      page,
+    }) => {
+      await openPlanner(page);
+      // Sin hoja: el control de MapLibre está a la vista.
+      await expect(page.locator(".maplibregl-ctrl-attrib")).toBeVisible();
+      await planMadridBarcelona(page);
+      const sheet = panel(page);
+      const handle = page.getByRole("button", { name: /Panel del viaje/ });
+      const tabbar = page.locator(
+        'nav[aria-label="Navegación principal"]:visible',
+      );
+      for (const key of ["End", "ArrowUp", "Home"] as const) {
+        await handle.focus();
+        await handle.press(key);
+        await expect(sheet).toHaveAttribute(
+          "data-snap",
+          key === "End" ? "peek" : key === "ArrowUp" ? "half" : "full",
+        );
+        const credits = sheet.locator("[data-map-credits]");
+        const box = await stableBox(credits);
+        const bar = (await tabbar.boundingBox())!;
+        // Dentro de la pantalla y por encima de la barra de navegación.
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+        await expect(
+          credits.getByRole("link", { name: "© OpenStreetMap" }),
+        ).toHaveAttribute("href", "https://www.openstreetmap.org/copyright");
+        // El control de MapLibre, que la hoja taparía, no se muestra a la vez.
+        await expect(page.locator(".maplibregl-ctrl-attrib")).toBeHidden();
+      }
+      // Los enlaces de los créditos se alcanzan con el teclado.
+      const link = sheet.getByRole("link", { name: "OpenFreeMap" });
+      await link.focus();
+      await expect(link).toBeFocused();
+    });
+  });
+
   test("arrastrar el asa cambia la posición de la hoja", async ({
     page,
     browserName,
@@ -434,7 +821,11 @@ test.describe("móvil", () => {
     await planMadridBarcelona(page);
     const sheet = panel(page);
     const handle = page.getByRole("button", { name: /Panel del viaje/ });
-    const box = (await handle.boundingBox())!;
+    // El buscador ya recogido y la hoja quieta: el toque cae sobre el asa.
+    await expect(
+      page.getByRole("button", { name: /Editar el viaje/ }),
+    ).toBeVisible();
+    const box = await stableBox(handle);
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     const cdp = await page.context().newCDPSession(page);
@@ -454,14 +845,16 @@ test.describe("móvil", () => {
     await page.waitForTimeout(200);
     await touch("touchEnd", []);
     await expect(sheet).not.toHaveAttribute("data-snap", "peek");
+    const raised = await sheet.getAttribute("data-snap");
 
-    // Hacia abajo, rápido: baja un nivel.
-    const top = (await handle.boundingBox())!;
+    // Hacia abajo, rápido: baja un nivel. Antes, la hoja termina de subir.
+    const top = await stableBox(handle);
     await touch("touchStart", [{ x, y: top.y + 10 }]);
     for (let step = 1; step <= 4; step += 1) {
       await touch("touchMove", [{ x, y: top.y + 10 + step * 40 }]);
     }
     await touch("touchEnd", []);
-    await expect(sheet).not.toHaveAttribute("data-snap", "full");
+    // Baja respecto a donde estaba (uno o más niveles según la velocidad).
+    await expect(sheet).not.toHaveAttribute("data-snap", raised!);
   });
 });

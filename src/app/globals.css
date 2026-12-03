@@ -533,15 +533,6 @@
     overscroll-behavior: none;
   }
 
-  /* En el móvil se amplía con el gesto de pellizcar; los botones de zoom
-     solo restarían mapa útil. */
-  .maplibregl-ctrl-top-right .maplibregl-ctrl-zoom-in,
-  .maplibregl-ctrl-top-right .maplibregl-ctrl-zoom-out,
-  .maplibregl-ctrl-top-right
-    .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) {
-    display: none;
-  }
-
   .maplibregl-ctrl-bottom-left,
   .maplibregl-ctrl-bottom-right {
     bottom: 1.375rem;
@@ -817,9 +808,28 @@ body:has(.route-workspace) {
   border-top: 1px solid var(--line);
 }
 
+/* Buscador recogido tras calcular: una línea con el viaje y el vehículo. */
+.route-search-compact {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem;
+}
+
+.route-collapsed-vehicle {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.75rem;
+  color: var(--ink-2);
+}
+
 .route-search-collapsed {
   display: flex;
-  width: 100%;
+  min-width: 0;
+  flex: 1;
   min-height: 2.75rem;
   align-items: center;
   gap: 0.625rem;
@@ -827,10 +837,16 @@ body:has(.route-workspace) {
   font-size: 0.9375rem;
 }
 
-/* Controles del mapa: zoom y encuadre del recorrido. */
+/* Controles de los mapas (Mapa y Rutas): zoom, encuadre de territorios y, en
+   Rutas, del recorrido. Un único lenguaje para ambos. */
 .route-controls-position {
   top: 1rem;
   right: 1rem;
+}
+
+.station-controls-position {
+  top: 0.75rem;
+  right: 0.75rem;
 }
 
 @media (max-width: 47.999rem) {
@@ -838,9 +854,14 @@ body:has(.route-workspace) {
     top: calc(var(--route-card-bottom, 4rem) + 0.625rem);
     right: 0.625rem;
   }
+
+  .station-controls-position {
+    top: 0.625rem;
+    right: 0.625rem;
+  }
 }
 
-.route-map-control-group {
+.map-control-group {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -851,32 +872,106 @@ body:has(.route-workspace) {
     0 8px 22px -12px rgb(15 29 46 / 40%);
 }
 
-.route-map-control {
+.map-control {
   display: grid;
   width: 2.75rem;
   height: 2.75rem;
   place-items: center;
   color: var(--ink-2);
-  transition: background-color 160ms var(--ease-out);
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
 }
 
-.route-map-control + .route-map-control {
+.map-control + .map-control {
   border-top: 1px solid var(--line);
 }
 
-.route-map-control:active {
+.map-control:active,
+.map-control[aria-expanded="true"] {
+  background: var(--mist);
+  color: var(--ink);
+}
+
+/* Lista de territorios: se abre a la izquierda del botón, sin tapar los
+   demás controles. */
+.map-territories {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 0.5rem);
+  display: flex;
+  min-width: 12.5rem;
+  flex-direction: column;
+  padding: 0.375rem;
+  border-radius: 0.875rem;
+  background: rgb(255 255 255 / 98%);
+  box-shadow:
+    0 0 0 1px rgb(15 29 46 / 7%),
+    0 16px 36px -16px rgb(15 29 46 / 45%);
+  transform-origin: top right;
+  animation: map-territories-in 160ms var(--ease-out);
+}
+
+.map-territories[hidden] {
+  display: none;
+}
+
+/* Abierta, la lista queda por encima de leyendas y pastillas del mapa. */
+.map-controls:has(.map-territories:not([hidden])) {
+  z-index: 25;
+}
+
+.map-territory {
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.map-territory:active {
   background: var(--mist);
 }
 
-/* Escala y atribución de MapLibre, siempre por encima del panel del viaje. */
+@keyframes map-territories-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+/* Escala y atribución de MapLibre, siempre por encima del panel del viaje.
+   Se desplazan con transform, que no obliga a recalcular el diseño. */
 .route-workspace .maplibregl-ctrl-bottom-left,
 .route-workspace .maplibregl-ctrl-bottom-right {
-  bottom: var(--route-panel-clearance, 0px);
-  transition: bottom 320ms cubic-bezier(0.32, 0.72, 0, 1);
+  transform: translateY(calc(-1 * var(--route-panel-clearance, 0px)));
+  transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .route-workspace[data-mobile="true"] .maplibregl-ctrl-scale {
   display: none;
+}
+
+/* Con la hoja móvil abierta, los créditos van en su cabecera (MapCredits),
+   visibles en las tres posiciones; el control de MapLibre quedaría tapado. */
+.route-workspace[data-sheet-open="true"] .maplibregl-ctrl-attrib {
+  display: none;
+}
+
+.map-credits {
+  color: var(--muted);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+}
+
+.map-credits a {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-decoration-color: rgb(15 29 46 / 30%);
+  text-underline-offset: 2px;
 }
 
 .route-data-error {
@@ -884,26 +979,29 @@ body:has(.route-workspace) {
   left: 1rem;
 }
 
-/* Panel del viaje en escritorio: flotante, plegable y sin ocupar todo el ancho. */
+/* Panel del viaje en escritorio: tarjeta flotante bajo el buscador, en la
+   misma columna, como en las aplicaciones de mapas. El resto es mapa. Deja
+   libre la franja inferior para la escala. */
 .route-dock {
   position: absolute;
   z-index: 20;
-  bottom: 1rem;
-  left: max(calc(50% - 18.5rem), 25.5rem);
+  top: calc(var(--route-card-bottom, 4rem) + 0.625rem);
+  left: 1rem;
   display: flex;
-  width: min(37rem, calc(100% - 26.5rem));
-  max-height: min(54%, calc(100% - 2rem));
+  width: 23.5rem;
+  max-height: calc(100% - var(--route-card-bottom, 4rem) - 3.25rem);
   flex-direction: column;
-  padding: 0.875rem 1rem 0.875rem 1.125rem;
-  border-radius: 1.25rem;
+  padding: 0.875rem 0.875rem 0.875rem 1rem;
+  border-radius: 1.125rem;
 }
 
-/* En tableta el buscador y el panel comparten columna: el panel ocupa el
-   ancho y no sube más allá del buscador. */
-@media (max-width: 73.749rem) {
+/* En tableta no hay ancho para dos columnas: el panel ocupa la franja
+   inferior y no sube más allá del buscador. */
+@media (max-width: 63.999rem) {
   .route-dock {
+    top: auto;
     right: 1rem;
-    left: 1rem;
+    bottom: 1rem;
     width: auto;
     max-height: min(54%, calc(100% - var(--route-card-bottom, 0px) - 2rem));
   }
@@ -916,17 +1014,15 @@ body:has(.route-workspace) {
 }
 
 .route-dock-toggle {
-  display: inline-flex;
-  min-height: 2.75rem;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
   flex-shrink: 0;
-  align-items: center;
-  gap: 0.375rem;
-  padding: 0 0.875rem;
+  align-self: flex-start;
+  place-items: center;
   border-radius: 0.75rem;
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font-size: 0.875rem;
-  font-weight: 800;
 }
 
 .route-dock-chevron {
@@ -975,14 +1071,16 @@ body:has(.route-workspace) {
 
 .route-sheet-header {
   flex-shrink: 0;
-  padding: 0 1rem 0.75rem;
+  padding: 0 1rem 0.625rem;
   touch-action: none;
 }
 
+/* Asa de 44 px de alto: objetivo táctil mínimo (DESIGN.md); la barra visible
+   sigue siendo fina. */
 .route-sheet-handle {
   display: flex;
   width: 100%;
-  height: 1.75rem;
+  height: 2.75rem;
   align-items: center;
   justify-content: center;
 }
@@ -1034,10 +1132,196 @@ body:has(.route-workspace) {
   background: #a8740c;
 }
 
+.trip-stop-badge[data-small="true"] {
+  background: #a8740c;
+}
+
+/* Estado del itinerario: estimado, confirmado, inviable o pendiente. Siempre
+   con texto; el color solo refuerza. */
+.trip-status {
+  display: inline-flex;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.125rem 0.5rem 0;
+  border-radius: 999px;
+  background: var(--mist);
+  color: var(--ink-2);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.trip-status[data-status="confirmed"] {
+  background: var(--positive-soft);
+  color: var(--positive-strong);
+}
+
+.trip-status[data-status="estimated"],
+.trip-status[data-status="superseded"],
+.trip-status[data-status="validating"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.trip-status[data-status="pending"] {
+  background: #fdf3dc;
+  color: #6f4b05;
+}
+
+.trip-status[data-status="infeasible"] {
+  background: #fbe9e7;
+  color: #8d231c;
+}
+
+/* Estrategias: tres tarjetas comparables de un vistazo. */
+.trip-strategies {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.trip-strategy {
+  min-width: 0;
+  padding: 0.5rem 0.625rem 0.4375rem;
+  border-radius: 0.875rem;
+  background: var(--mist);
+  box-shadow: inset 0 0 0 1px transparent;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+
+.trip-strategy[data-checked="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.trip-strategy[data-same="true"] {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.trip-strategy:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.trip-range {
+  width: 100%;
+  height: 2.75rem;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* Itinerario cronológico: una línea vertical une salida, paradas y llegada. */
+.trip-timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.trip-timeline::before {
+  position: absolute;
+  top: 0.75rem;
+  bottom: 0.75rem;
+  left: calc(0.75rem - 1px);
+  border-left: 2px dotted rgb(15 29 46 / 24%);
+  content: "";
+}
+
+.trip-timeline-item {
+  position: relative;
+  display: grid;
+  align-items: start;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: 0.625rem;
+}
+
+.trip-timeline-dot {
+  z-index: 1;
+  justify-self: center;
+  margin-top: 0.25rem;
+}
+
+.trip-timeline-item[data-kind="stop"] .trip-timeline-dot {
+  margin-top: 0.5rem;
+  background: var(--accent);
+}
+
+.trip-timeline-item[data-kind="stop"] .trip-timeline-dot[data-small="true"] {
+  background: #a8740c;
+}
+
+.trip-stop-card {
+  display: block;
+  min-width: 0;
+  padding: 0.5rem 0.75rem 0.5rem;
+  border-radius: 0.875rem;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  text-align: left;
+  transition: box-shadow 160ms var(--ease-out);
+}
+
+.trip-stop-card[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* Datos de la parada separados por espacio, no por puntos medios. */
+.trip-stop-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.trip-stop-meta [data-tone="warning"] {
+  color: #7a5408;
+  font-weight: 700;
+}
+
+.trip-validation {
+  padding: 0.75rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--mist);
+}
+
+.trip-level-chip {
+  min-width: 3.25rem;
+  min-height: 2.75rem;
+  padding: 0.125rem 0.75rem 0;
+  border-radius: 0.75rem;
+  background: var(--mist);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.trip-level-chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--accent-strong);
+}
+
+.trip-checkbox {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
 /* Configuración del vehículo. */
 .vehicle-dialog {
   width: min(28rem, calc(100% - 2rem));
   max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin: auto;
   padding: 0;
   border: 0;
@@ -1053,7 +1337,8 @@ body:has(.route-workspace) {
 
 @media (hover: hover) and (pointer: fine) {
   .place-icon-button:not(:disabled):hover,
-  .route-map-control:hover {
+  .map-control:hover,
+  .map-territory:hover {
     background: var(--mist);
     color: var(--ink);
   }
@@ -1062,7 +1347,8 @@ body:has(.route-workspace) {
     background: var(--mist);
   }
 
-  .route-vehicle:hover {
+  .route-vehicle:hover,
+  .route-collapsed-vehicle:hover {
     background: #e4eaf0;
   }
 
@@ -1077,6 +1363,10 @@ body:has(.route-workspace) {
   .route-workspace .maplibregl-ctrl-bottom-left,
   .route-workspace .maplibregl-ctrl-bottom-right {
     transition: none;
+  }
+
+  .map-territories {
+    animation: none;
   }
 }
 
@@ -2298,6 +2588,8 @@ body:has(.route-workspace) {
 @media (prefers-reduced-transparency: reduce) {
   .glass,
   .maplibregl-ctrl-group:not(:empty),
+  .map-control-group,
+  .map-territories,
   .tabbar {
     background: #fff;
     backdrop-filter: none;
@@ -2315,7 +2607,9 @@ body:has(.route-workspace) {
   }
 
   .glass,
-  .maplibregl-ctrl-group:not(:empty) {
+  .maplibregl-ctrl-group:not(:empty),
+  .map-control-group,
+  .map-territories {
     background: #fff;
     box-shadow: 0 0 0 1px var(--ink);
   }
