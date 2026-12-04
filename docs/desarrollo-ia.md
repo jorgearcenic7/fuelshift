@@ -15,8 +15,9 @@ esta guía concreta cómo organizar el trabajo. ECC es opcional y no se desplieg
 6. **Entregar:** el propietario revisa, ejecuta las comprobaciones finales y realiza
    las operaciones Git y de publicación.
 
-La Fase 0 prepara este proceso. No decide proveedor de rutas, Workers ni fórmulas
-económicas definitivas. Las ADR vigentes siguen siendo la arquitectura aplicable.
+Para localizar código y pruebas, usar [la guía compartida](../CODEX-NAVIGATION-GUIDE.md).
+Las decisiones de arquitectura y su estado se consultan en [las ADR](decisions/README.md),
+sin duplicarlos en los perfiles ni en esta metodología.
 
 Usar esta ficha en la conversación o descripción de la tarea, sin crear un archivo
 por defecto:
@@ -46,7 +47,7 @@ Perfil `fuelshift-routing-backend`: evalúa APIs, geolocalización, geometría,
 selección de estaciones y contratos del ahorro neto. Declara unidades, precisión,
 supuestos, cuotas, privacidad y fallos del proveedor. Carga `fuelshift-routing`
 cuando la tarea trate ese dominio. Separa cálculo puro y acceso a servicios;
-no da por aprobado un backend ni una cuota gratuita. En Fase 0 no implementa.
+no da por aprobado un backend ni una cuota gratuita. Solo implementa dentro del alcance autorizado.
 
 ### Frontend
 
