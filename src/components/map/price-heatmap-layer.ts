@@ -33,6 +33,12 @@ export const STATION_LAYER_IDS = [
   "station-cluster-count",
   "station-points-halo",
   "station-points",
+  // Cargadores del mapa energético (energy-layers.ts), en la misma fuente.
+  "cluster-charging-badge",
+  "cluster-charging-badge-count",
+  "charging-points-halo",
+  "charging-points",
+  "charging-points-warning",
 ] as const;
 export const HEAT_LAYER_IDS = HEATMAP_REGIONS.map(
   (region) => `price-heat-${region.id}`,

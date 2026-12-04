@@ -4,16 +4,17 @@ Fuente única del formato de los JSON que cruzan una frontera: los que genera el
 y lee la web, y los del histórico, que se guardan en la rama `data/historico` y lee
 «Estadísticas». Los esquemas usan JSON Schema 2020-12.
 
-| Esquema                                 | Archivo publicado                                                     | Productor                          | Consumidor                    |
-| --------------------------------------- | --------------------------------------------------------------------- | ---------------------------------- | ----------------------------- |
-| `schemas/miteco-manifest.schema.json`   | `data/miteco/manifest.json`                                           | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`          |
-| `schemas/miteco-province.schema.json`   | `data/miteco/provinces/NN.json`                                       | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`          |
-| `schemas/history-record.schema.json`    | `diario/AAAA-MM-DD.json` (rama datos)                                 | `scripts/price-history.mjs`        | `scripts/price-history.mjs`   |
-| `schemas/history-national.schema.json`  | `data/historico/nacional.json`                                        | `scripts/price-history.mjs`        | `src/data/price-history.ts`   |
-| `schemas/history-province.schema.json`  | `data/historico/provincias/NN.json`                                   | `scripts/price-history.mjs`        | `src/data/price-history.ts`   |
-| `schemas/monthly-history.schema.json`   | `data/historico-miteco/sets/<generación>/<ámbito>/<combustible>.json` | `pipeline/` (`monthly_history.py`) | `src/data/monthly-history.ts` |
-| `schemas/charging-manifest.schema.json` | `recarga/manifest.json` (aún no publicado)                            | `pipeline/` (`charging/`)          | Pendiente (fase de interfaz)  |
-| `schemas/charging-province.schema.json` | `recarga/provinces/NN.json` (aún no publicado)                        | `pipeline/` (`charging/`)          | Pendiente (fase de interfaz)  |
+| Esquema                                 | Archivo publicado                                                     | Productor                          | Consumidor                          |
+| --------------------------------------- | --------------------------------------------------------------------- | ---------------------------------- | ----------------------------------- |
+| `schemas/miteco-manifest.schema.json`   | `data/miteco/manifest.json`                                           | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`                |
+| `schemas/miteco-province.schema.json`   | `data/miteco/provinces/NN.json`                                       | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`                |
+| `schemas/history-record.schema.json`    | `diario/AAAA-MM-DD.json` (rama datos)                                 | `scripts/price-history.mjs`        | `scripts/price-history.mjs`         |
+| `schemas/history-national.schema.json`  | `data/historico/nacional.json`                                        | `scripts/price-history.mjs`        | `src/data/price-history.ts`         |
+| `schemas/history-province.schema.json`  | `data/historico/provincias/NN.json`                                   | `scripts/price-history.mjs`        | `src/data/price-history.ts`         |
+| `schemas/monthly-history.schema.json`   | `data/historico-miteco/sets/<generación>/<ámbito>/<combustible>.json` | `pipeline/` (`monthly_history.py`) | `src/data/monthly-history.ts`       |
+| `schemas/charging-manifest.schema.json` | `data/recarga/manifest.json` (preparación local; sin publicar)        | `pipeline/` (`charging/`)          | `scripts/prepare-charging-data.mjs` |
+| `schemas/charging-index.schema.json`    | `data/recarga/index.json` (preparación local; sin publicar)           | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
+| `schemas/charging-province.schema.json` | `data/recarga/provinces/NN.json` (preparación local; sin publicar)    | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
 
 `examples/` contiene un documento válido por esquema. Sus datos son ficticios y lo declaran en
 `source.attribution`; no proceden de MITECO. El ejemplo mensual `historico-miteco/serie.json`
@@ -21,7 +22,10 @@ es una fixture de prueba con un hueco intencionado, no una serie publicable. La 
 que sirve la web está exclusivamente en `public/data/historico-miteco/` e incluye su procedencia.
 Los ejemplos de `recarga/` usan un operador sintético (`ES*FSX`) y tarifas inventadas para
 probar la forma; las atribuciones reales de MITECO y REE se mantienen porque forman parte del
-contrato. Su `sha256` y `bytes` corresponden a la salida compacta del productor, antes del
+contrato. Manifiesto, índice y provincias de recarga comparten la misma `generation` (contrato
+1.1.0, [ADR 0010](../docs/decisions/0010-mapa-energetico-unificado.md)). Cada conector lleva
+`power_inconsistent` y cada grupo del índice, un quinto elemento con la misma señal.
+`scripts/charging-dataset.mjs` valida los tres esquemas antes de preparar o publicar. Su `sha256` y `bytes` corresponden a la salida compacta del productor, antes del
 formato de Prettier, y las pruebas solo validan la forma. Véase
 [docs/movilidad-electrica.md](../docs/movilidad-electrica.md).
 

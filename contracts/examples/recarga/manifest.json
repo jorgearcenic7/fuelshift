@@ -1,15 +1,21 @@
 {
   "connector_count": 2,
   "evse_count": 1,
+  "generation": "ef542e1e28db35c94753",
+  "index": {
+    "bytes": 488,
+    "file": "index.json",
+    "sha256": "f1da06a08d75f6ab65477d591283377ff8b0121baa8259a681660ffc724da9b9"
+  },
   "province_count": 1,
   "provinces": [
     {
-      "bytes": 2473,
+      "bytes": 2563,
       "evse_count": 1,
       "file": "provinces/28.json",
       "id": "28",
       "name": "Madrid",
-      "sha256": "fbdbaa0ff7a095f308597ada022ee4b7a84709624fce5bea71a37f47de2c4f0e",
+      "sha256": "1c4cd3ff4ed86f3c3982e89678e8357de50e5adf035893419f32749caedd52fc",
       "site_count": 1
     }
   ],
@@ -23,7 +29,7 @@
     "source_row_count": 2
   },
   "retrieved_at": "2026-11-30T20:31:37Z",
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "site_count": 1,
   "sources": {
     "reve": {

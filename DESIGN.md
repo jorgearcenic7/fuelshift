@@ -23,15 +23,16 @@ manda.
 
 ## Tokens
 
-| Token                                                  | Valor                                      | Uso                                    |
-| ------------------------------------------------------ | ------------------------------------------ | -------------------------------------- |
-| `--accent` / `--accent-strong` / `--accent-soft`       | `#1f62b0` / `#174d8c` / `#e8f0fa`          | Acción principal, selección, recorrido |
-| `--navy`                                               | `#14406f`                                  | Marca, grupos de estaciones grandes    |
-| `--ink` / `--ink-2` / `--muted`                        | `#0f1d2e` / `#2e4157` / `#55687d`          | Texto principal, secundario y auxiliar |
-| `--canvas` / `--surface` / `--mist` / `--line`         | `#fbfcfd` / `#fff` / `#eef2f6` / `#e4e9ef` | Fondos, superficies, rellenos y bordes |
-| `--positive` / `--positive-strong` / `--positive-soft` | `#0c7a54` / `#0a6145` / `#e3f3ea`          | Ahorro, «Confirmado»                   |
-| `--dear` / `--amber`                                   | `#b8322a` / `#e3a21a`                      | Precio alto, avisos                    |
-| `--ease-out`                                           | `cubic-bezier(0.23, 1, 0.32, 1)`           | Todas las transiciones                 |
+| Token                                                   | Valor                                      | Uso                                    |
+| ------------------------------------------------------- | ------------------------------------------ | -------------------------------------- |
+| `--accent` / `--accent-strong` / `--accent-soft`        | `#1f62b0` / `#174d8c` / `#e8f0fa`          | Acción principal, selección, recorrido |
+| `--navy`                                                | `#14406f`                                  | Marca, grupos de estaciones grandes    |
+| `--ink` / `--ink-2` / `--muted`                         | `#0f1d2e` / `#2e4157` / `#55687d`          | Texto principal, secundario y auxiliar |
+| `--canvas` / `--surface` / `--mist` / `--line`          | `#fbfcfd` / `#fff` / `#eef2f6` / `#e4e9ef` | Fondos, superficies, rellenos y bordes |
+| `--positive` / `--positive-strong` / `--positive-soft`  | `#0c7a54` / `#0a6145` / `#e3f3ea`          | Ahorro, «Confirmado»                   |
+| `--dear` / `--amber`                                    | `#b8322a` / `#e3a21a`                      | Precio alto, avisos                    |
+| Violetas de recarga (`energy-layers.ts`, `globals.css`) | `#7b5cc4` / `#5a37a6` / `#3b1d7d`          | Cargadores por potencia; solo recarga  |
+| `--ease-out`                                            | `cubic-bezier(0.23, 1, 0.32, 1)`           | Todas las transiciones                 |
 
 - **Tipografía:** Overpass (variable) con cifras tabulares (`.num`) en precios, tiempos y
   distancias. Títulos de 800, cuerpo de 400–600; nunca por debajo de 11 px.
@@ -56,6 +57,39 @@ manda.
   abierta, `MapCredits` en su cabecera, visible en las tres posiciones y enfocable.
 - **Encuadre del recorrido:** uno solo por resultado, 150 ms después del último cambio del hueco
   libre; un gesto del usuario detiene los reajustes automáticos.
+
+## Mapa energético
+
+Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/decisions/0010-mapa-energetico-unificado.md)).
+
+- **Codificación doble:** las gasolineras son círculos coloreados por precio (verde-ámbar-rojo,
+  reservado al precio de los carburantes); los cargadores, cuadrados redondeados con un rayo
+  blanco en tres violetas según la potencia máxima: `#7b5cc4` hasta 49 kW, `#5a37a6` de 50 a
+  149 kW y `#3b1d7d` desde 150 kW. Forma e icono distinguen el tipo sin depender del color.
+- **Grupos:** un solo clúster cuenta ambos tipos. Si mezcla, muestra el total en azul marino
+  y una insignia violeta (`#4a2b94`) con los cargadores; si solo hay cargadores, es violeta.
+  Al pasar el ratón, el grupo indica cuántas gasolineras y cuántos cargadores contiene.
+- **Tipos de instalación:** dos botones conmutables (`aria-pressed`) con su recuento filtrado,
+  también cuando el tipo está oculto. Los filtros de un tipo nunca ocultan el otro.
+- **Lista:** con los dos tipos visibles, un control segmentado «Gasolineras / Cargadores». Las
+  filas de recarga muestran nombre, municipio, conectores agrupados y potencia máxima.
+- **Mismo punto:** si varias instalaciones comparten coordenadas, `OverlapChooser` las lista
+  para elegir; nunca se fusionan.
+- **Ficha de recarga:** tarjeta clara con acento violeta; potencia máxima, conectores, «Precio:
+  no informado» y «Disponibilidad: no informada» con su motivo, horario, cada punto de recarga
+  y la fuente con fecha.
+- **Potencia declarada incoherente** (DC por encima de tensión × intensidad): siempre con
+  texto y con el ámbar de aviso (`--amber`), nunca solo con color.
+  - Lista: «declarada» con un triángulo bajo la cifra.
+  - Marcador: punto ámbar con borde blanco en la esquina del icono.
+  - Tooltip: «declarados, incoherentes con su tensión e intensidad».
+  - Ficha: «máximo declarado», una caja ámbar con la explicación y una línea en cada
+    conector afectado.
+
+  El valor oficial no se corrige ni se sustituye por uno calculado.
+
+- **Estados por fuente:** carga, «datos aún no publicados» o error de recarga en su propia
+  píldora; un fallo de carburantes con cargadores disponibles es un aviso que no tapa el mapa.
 
 ## Planificador (Rutas)
 

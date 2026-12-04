@@ -10,6 +10,7 @@
   },
   "scripts": {
     "data:prepare": "node scripts/prepare-map-data.mjs",
+    "data:prepare-charging": "node scripts/prepare-charging-data.mjs",
     "data:seed-published": "node scripts/fetch-published-manifest.mjs",
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",

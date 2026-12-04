@@ -1,5 +1,6 @@
 """Publicación de recarga/: contrato, determinismo, transacción y cruce con REVE."""
 
+import hashlib
 import json
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -10,7 +11,13 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from fuelshift_data.charging import publication
 from fuelshift_data.charging.cli import main, reve_snapshot
-from fuelshift_data.charging.models import Price, TariffType
+from fuelshift_data.charging.models import (
+    Connector,
+    ConnectorFormat,
+    PowerType,
+    Price,
+    TariffType,
+)
 from fuelshift_data.charging.publication import (
     ReveSnapshot,
     RipreeProvenance,
@@ -53,6 +60,11 @@ def validator(name: str) -> Draft202012Validator:
 def contract_errors(directory: Path) -> list[str]:
     manifest = json.loads((directory / "manifest.json").read_text("utf-8"))
     messages = [error.message for error in validator("charging-manifest").iter_errors(manifest)]
+    index = json.loads((directory / "index.json").read_text("utf-8"))
+    messages += [
+        f"index.json: {'/'.join(map(str, error.absolute_path))}: {error.message}"
+        for error in validator("charging-index").iter_errors(index)
+    ]
     for province in manifest["provinces"]:
         document = json.loads((directory / province["file"]).read_text("utf-8"))
         messages += [
@@ -178,6 +190,156 @@ def test_published_catalogue_follows_the_contract(catalogue, tmp_path) -> None:
     assert site["facilities"] == ["APARCAMIENTO", "SUPERMERCADO"]
     assert "reve" not in site["evses"][0]
     assert read_previous_site_count(destination) == 2
+
+
+def test_index_describes_every_site_with_the_same_generation(catalogue, tmp_path) -> None:
+    result, quality = catalogue
+    destination = tmp_path / "recarga"
+    publish_charging_dataset(result.sites, quality, PROVENANCE, destination)
+
+    manifest = read(destination, "manifest.json")
+    index = read(destination, "index.json")
+    provinces = [read(destination, p["file"]) for p in manifest["provinces"]]
+    generations = {manifest["generation"], index["generation"]} | {
+        p["generation"] for p in provinces
+    }
+    assert len(generations) == 1
+    assert (
+        manifest["index"]["sha256"]
+        == hashlib.sha256((destination / "index.json").read_bytes()).hexdigest()
+    )
+    assert [row[0] for row in index["sites"]] == ["2026000002", "2026000001"]
+    assert [p["id"] for p in index["provinces"]] == ["05", "28"]
+
+    [avila] = [row for row in index["sites"] if row[1] == "05"]
+    assert avila[2:4] == [40.6565, -4.6818]
+    assert index["operators"][avila[5]]
+    assert index["municipalities"][avila[6]]
+    assert avila[8] == 1
+    # Un grupo por estándar, corriente y potencia; la potencia, en número.
+    [group] = avila[9]
+    assert index["standards"][group[0]] == "IEC_62196_T2"
+    assert index["power_types"][group[1]] == "AC_1_PHASE"
+    assert group[2:] == [7.4, 1, 0]
+
+    [madrid] = [row for row in index["sites"] if row[1] == "28"]
+    groups = {(index["standards"][g[0]], index["power_types"][g[1]], g[2]): g[3] for g in madrid[9]}
+    # Los tres conectores Tipo 2 de 22 kW de dos EVSE se agrupan en uno, con su recuento.
+    assert groups[("IEC_62196_T2", "AC_3_PHASE", 22)] == 3
+    assert sum(groups.values()) == 4
+
+
+@pytest.mark.parametrize(
+    ("power_type", "power", "voltage", "amperage", "expected"),
+    [
+        # 1000 kW declarados con 1000 V y 200 A (200 kW): caso real de RIPREE.
+        ("DC", "1000", 1000, "200", True),
+        # 150 kW con 920 V y 200 A (184 kW): coherente.
+        ("DC", "150", 920, "200", False),
+        # Dentro del margen del 10 %: 200 kW con 920 V y 200 A.
+        ("DC", "200", 920, "200", False),
+        # Sin intensidad no se puede comprobar.
+        ("DC", "1000", 1000, None, False),
+        # En AC no se comprueba: fase y línea se mezclan en la fuente.
+        ("AC_3_PHASE", "22", 230, "32", False),
+    ],
+)
+def test_power_inconsistency_rule(power_type, power, voltage, amperage, expected) -> None:
+    connector = Connector(
+        connector_id="1",
+        standard="IEC_62196_T2_COMBO",
+        format=ConnectorFormat.CABLE,
+        power_type=PowerType(power_type),
+        max_power_kw=Decimal(power),
+        max_voltage_v=voltage,
+        max_amperage_a=None if amperage is None else Decimal(amperage),
+    )
+    assert connector.power_inconsistent is expected
+
+
+def test_inconsistent_power_is_flagged_in_index_and_detail(
+    ripree_csv, ripree_row, tmp_path
+) -> None:
+    rows = [
+        ripree_row(),
+        ripree_row(connector="2", power="1000,00 kW", voltage="1000 V", amperage="200,00 A"),
+    ]
+    result = normalize_export(parse_export(ripree_csv(rows)))
+    quality = assess_quality(
+        result, previous_site_count=None, thresholds=RipreeQualityThresholds(minimum_site_count=1)
+    )
+    destination = tmp_path / "recarga"
+    publish_charging_dataset(result.sites, quality, PROVENANCE, destination)
+
+    assert contract_errors(destination) == []
+    [connectors] = [
+        evse["connectors"] for evse in read(destination, "provinces/28.json")["sites"][0]["evses"]
+    ]
+    flags = {c["max_power_kw"]: c["power_inconsistent"] for c in connectors}
+    # El valor oficial se publica sin corregir; solo se marca.
+    assert flags == {"150": False, "1000": True}
+    [row] = read(destination, "index.json")["sites"]
+    assert sorted((group[2], group[4]) for group in row[9]) == [(150, 0), (1000, 1)]
+
+
+def test_generation_changes_with_the_content(catalogue, tmp_path) -> None:
+    result, quality = catalogue
+    publish_charging_dataset(result.sites, quality, PROVENANCE, tmp_path / "a")
+    renamed = [result.sites[0].model_copy(update={"name": "Otro nombre"}), *result.sites[1:]]
+    publish_charging_dataset(renamed, quality, PROVENANCE, tmp_path / "b")
+
+    assert (
+        read(tmp_path / "a", "index.json")["generation"]
+        != read(tmp_path / "b", "index.json")["generation"]
+    )
+
+
+@pytest.mark.parametrize("target", ["index.json", "provinces/05.json"])
+def test_mixed_generations_are_rejected(catalogue, tmp_path, monkeypatch, target) -> None:
+    result, quality = catalogue
+    destination = tmp_path / "recarga"
+    original = publication.write_json
+
+    def tampered(path: Path, payload: object) -> bytes:
+        if path.as_posix().endswith(target) and isinstance(payload, dict):
+            payload = {**payload, "generation": "0" * 20}
+        return original(path, payload)
+
+    monkeypatch.setattr(publication, "write_json", tampered)
+    with pytest.raises(PublicationError, match="generación"):
+        publish_charging_dataset(result.sites, quality, PROVENANCE, destination)
+    assert not destination.exists()
+
+
+def _swap_first_province(payload: dict) -> dict:
+    first, *rest = payload["sites"]
+    return {**payload, "sites": [[first[0], "99", *first[2:]], *rest]}
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        _swap_first_province,
+        lambda payload: {**payload, "provinces": payload["provinces"][:1]},
+    ],
+    ids=["fila-en-otra-provincia", "provincias-distintas-del-manifiesto"],
+)
+def test_index_must_place_sites_in_their_province_file(
+    catalogue, tmp_path, monkeypatch, tamper
+) -> None:
+    result, quality = catalogue
+    destination = tmp_path / "recarga"
+    original = publication.write_json
+
+    def tampered(path: Path, payload: object) -> bytes:
+        if path.name == "index.json" and isinstance(payload, dict):
+            payload = tamper(payload)
+        return original(path, payload)
+
+    monkeypatch.setattr(publication, "write_json", tampered)
+    with pytest.raises(PublicationError, match=r"no coinciden|mismas provincias"):
+        publish_charging_dataset(result.sites, quality, PROVENANCE, destination)
+    assert not destination.exists()
 
 
 def test_ripree_attribution_declares_cc_by_modifications(catalogue, tmp_path) -> None:

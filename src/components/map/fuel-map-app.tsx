@@ -1,8 +1,9 @@
 "use client";
 
-// Pantalla principal del mapa. Carga el manifiesto y las provincias de MITECO,
-// y coordina buscador, filtros, lista de resultados, ranking, mapa de calor y
-// ficha de la estación seleccionada.
+// Pantalla principal: mapa energético con gasolineras (MITECO) y puntos de
+// recarga (RIPREE) en una sola instancia de MapLibre. Coordina buscador común,
+// filtros por tipo, listas, ranking y mapa de calor de carburantes, y las
+// fichas. Cada fuente carga, falla y caduca por separado.
 
 import {
   useDeferredValue,
@@ -16,13 +17,26 @@ import {
 import { PriceUnitLabel } from "@/components/price-unit";
 import { RefuelMapLegend } from "@/components/refuel/refuel-results";
 import { RefuelPanel } from "@/components/refuel/refuel-panel";
+import { GeoapifyAttribution } from "@/components/refuel/geoapify-attribution";
+import { useAddressSearch } from "@/components/refuel/use-refuel-search";
 import { Segmented } from "@/components/segmented";
+import type { AddressSuggestion } from "@/data/road-routing/worker-client";
 import {
   loadMitecoManifest,
   loadMitecoStations,
   type MitecoManifest,
 } from "@/data/miteco";
 import { getBrandIdentity } from "@/domain/brands";
+import {
+  activeChargingFilterCount,
+  DEFAULT_CHARGING_FILTERS,
+  filterChargingSites,
+  formatKw,
+  isChargingKey,
+  type ChargingFilters,
+  type ChargingResult,
+  type ChargingSiteSummary,
+} from "@/domain/charging";
 import { isStale } from "@/domain/freshness";
 import { summarizePrices } from "@/domain/fuel-statistics";
 import { PRICE_UNIT_NAMES, priceUnit } from "@/domain/fuel-units";
@@ -44,15 +58,23 @@ import {
   type MapBounds,
   type PriceRanking,
   type Station,
+  type StationResult,
   type StationSort,
 } from "@/domain/stations";
 import { formatPrice, formatRetrievedAt } from "@/lib/format";
 
 import { BrandMark } from "./brand-mark";
+import { ChargingDetail } from "./charging-detail";
+import {
+  ChargingFilterFields,
+  ChargingResultsList,
+  InstallationToggles,
+} from "./charging-controls";
 import {
   AlertIcon,
   LocateIcon,
   RouteIcon,
+  PinIcon,
   SearchIcon,
   SlidersIcon,
 } from "./icons";
@@ -62,7 +84,9 @@ import type { MapView } from "./price-heatmap-layer";
 import { PriceHeatmapLegend } from "./price-heatmap-legend";
 import { StationColorLegend } from "./station-color-legend";
 import { StationDetail } from "./station-detail";
+import { OverlapChooser, type OverlapItem } from "./overlap-chooser";
 import { StationMap } from "./station-map";
+import { useChargingData } from "./use-charging-data";
 import { useSheetDrag } from "./use-sheet-drag";
 
 /** Estaciones de la lista por tanda; «Mostrar más estaciones» añade otra. */
@@ -78,8 +102,9 @@ const RANKING_SCOPE_CONTEXT: Record<RankingScope, string> = {
   visible: "en la zona visible",
   all: "en los resultados filtrados",
 };
+type ResultsTab = "fuel" | "charging";
 const MAP_VIEWS: readonly [MapView, string][] = [
-  ["stations", "Estaciones"],
+  ["stations", "Instalaciones"],
   ["heat", "Mapa de calor"],
 ];
 const FUEL_OPTIONS: readonly [FuelCode, string][] = PRIMARY_FUELS.map(
@@ -87,6 +112,8 @@ const FUEL_OPTIONS: readonly [FuelCode, string][] = PRIMARY_FUELS.map(
 );
 
 const fieldLabel = "mb-1.5 block text-[0.75rem] font-bold text-muted";
+const NO_STATIONS: readonly StationResult[] = [];
+const NO_CHARGERS: readonly ChargingResult[] = [];
 const noticeClass =
   "flex gap-2.5 rounded-xl bg-amber-50 px-3.5 pt-3 pb-2.5 text-[0.875rem] leading-5 text-amber-950";
 const STATUS_STYLES = {
@@ -166,6 +193,33 @@ function describeRanking({
   return `Las ${ranking.entries.length} más baratas de ${ranking.total.toLocaleString("es-ES")} estaciones ${RANKING_SCOPE_CONTEXT[rankingScope]}${filtersActive ? ", con los filtros activos" : ""}.`;
 }
 
+/** Estado de los datos de recarga, independiente del de carburantes. */
+function describeChargingStatus(
+  state: ReturnType<typeof useChargingData>["state"],
+  siteCount: number,
+): { text: string; tone: string; dot: string } {
+  switch (state.status) {
+    case "loading":
+      return { text: "Cargando puntos de recarga…", ...STATUS_STYLES.loading };
+    case "ready":
+      return {
+        text: `${siteCount.toLocaleString("es-ES")} puntos de recarga`,
+        ...STATUS_STYLES.ready,
+      };
+    case "unavailable":
+      return {
+        text: "Puntos de recarga: datos aún no publicados",
+        tone: "bg-mist text-ink-2",
+        dot: "bg-[var(--muted)]",
+      };
+    case "error":
+      return {
+        text: "Puntos de recarga no disponibles",
+        ...STATUS_STYLES.error,
+      };
+  }
+}
+
 function RankBadge({
   position,
   context,
@@ -228,6 +282,7 @@ export function FuelMapApp() {
   // Adónde llevar el foco tras el próximo cambio de vista del panel.
   const focusRequest = useRef<
     | { to: "detail" }
+    | { to: "overlap" }
     | { to: "refuel" }
     | { to: "entry" }
     | { to: "row"; stationId: string }
@@ -253,6 +308,38 @@ export function FuelMapApp() {
   // Tamaño de la lista. Vuelve a la primera tanda al cambiar la búsqueda, los
   // filtros, el combustible o el orden.
   const [listSize, setListSize] = useState({ key: "", count: RESULT_LIMIT });
+  // Mapa energético: los dos tipos visibles por defecto. Los filtros de un
+  // tipo nunca ocultan el otro.
+  const [showFuel, setShowFuel] = useState(true);
+  const [showCharging, setShowCharging] = useState(true);
+  const [chargingFilters, setChargingFilters] = useState<ChargingFilters>(
+    DEFAULT_CHARGING_FILTERS,
+  );
+  const [resultsTab, setResultsTab] = useState<ResultsTab>("fuel");
+  const [chargingListSize, setChargingListSize] = useState({
+    key: "",
+    count: RESULT_LIMIT,
+  });
+  const [overlapKeys, setOverlapKeys] = useState<string[] | null>(null);
+  // Geocodificación solo con Intro o «Buscar»: una consulta al Worker de rutas.
+  const searchAddress = useAddressSearch();
+  const [places, setPlaces] = useState<AddressSuggestion[] | null>(null);
+  const [placeStatus, setPlaceStatus] = useState<string | null>(null);
+  // Número de la última búsqueda de direcciones. Editar el texto o limpiar los
+  // filtros lo incrementa: una respuesta que llegue después se descarta.
+  const placeRequest = useRef(0);
+  const invalidatePlaces = () => {
+    placeRequest.current += 1;
+    setPlaces(null);
+    setPlaceStatus(null);
+  };
+  const [flyTo, setFlyTo] = useState<{
+    location: Coordinates;
+    nonce: number;
+  } | null>(null);
+  const charging = useChargingData();
+  const chargingIndex =
+    charging.state.status === "ready" ? charging.state.index : null;
 
   // Carga única al montar: primero el manifiesto y después las provincias, que
   // se van añadiendo al mapa según llegan. Al desmontar se cancela todo.
@@ -307,11 +394,43 @@ export function FuelMapApp() {
       ),
     [stations, fuel, search, brand, minPrice, maxPrice, sort, userLocation],
   );
-  const selectedStation = selectedId
-    ? (stations.find((station) => station.id === selectedId) ?? null)
+  // Cargadores filtrados: la búsqueda es común; operador y conector, propios.
+  // Se calculan aunque el tipo esté oculto, como las gasolineras, para que su
+  // botón muestre cuántos hay; el mapa y la lista solo reciben los visibles.
+  const chargingResults = useMemo(
+    () =>
+      chargingIndex
+        ? filterChargingSites(
+            chargingIndex.sites,
+            { ...chargingFilters, search },
+            userLocation,
+          )
+        : NO_CHARGERS,
+    [chargingIndex, chargingFilters, search, userLocation],
+  );
+  const visibleChargers = showCharging ? chargingResults : NO_CHARGERS;
+  // Búsqueda por clave en el índice completo: la ficha sigue abierta aunque un
+  // filtro deje de mostrar el cargador en el mapa.
+  const chargingByKey = useMemo(
+    () =>
+      new Map<string, ChargingSiteSummary>(
+        chargingIndex?.sites.map((site) => [site.key, site]) ?? [],
+      ),
+    [chargingIndex],
+  );
+  const selectedStation =
+    selectedId && !isChargingKey(selectedId)
+      ? (stations.find((station) => station.id === selectedId) ?? null)
+      : null;
+  const selectedCharger = isChargingKey(selectedId)
+    ? (chargingByKey.get(selectedId) ?? null)
     : null;
-  const detailStation = detailId
-    ? (stations.find((station) => station.id === detailId) ?? null)
+  const detailStation =
+    detailId && !isChargingKey(detailId)
+      ? (stations.find((station) => station.id === detailId) ?? null)
+      : null;
+  const detailCharger = isChargingKey(detailId)
+    ? (chargingByKey.get(detailId) ?? null)
     : null;
   // El ranking parte de los resultados ya filtrados. "Zona visible" espera a
   // que el mapa comunique sus límites en lugar de sustituirlos por España.
@@ -339,10 +458,15 @@ export function FuelMapApp() {
   );
   // Filtros del panel plegable; el número se muestra en su botón para que no
   // queden ocultos al cerrarlo.
-  const advancedFilterCount = [brand, minPrice, maxPrice].filter(
+  const fuelFilterCount = [brand, minPrice, maxPrice].filter(
     (value) => value !== "",
   ).length;
-  const filtersActive = search.trim() !== "" || advancedFilterCount > 0;
+  const advancedFilterCount =
+    (showFuel ? fuelFilterCount : 0) +
+    (showCharging ? activeChargingFilterCount(chargingFilters) : 0);
+  // Solo filtros de carburantes: ranking y mapa de calor no dependen de los
+  // de recarga.
+  const filtersActive = search.trim() !== "" || fuelFilterCount > 0;
 
   // Escala del mapa de calor: P5–P95 de la superficie nacional del combustible.
   // Solo depende de las estaciones cargadas y del combustible, así que no
@@ -414,8 +538,66 @@ export function FuelMapApp() {
       return;
     }
     focusRequest.current = { to: "detail" };
+    setOverlapKeys(null);
     setSelectedId(stationId);
     setDetailId(stationId);
+  }
+
+  // Varias instalaciones en un punto: se elige en el panel, sin fusionarlas.
+  function chooseAmong(keys: string[]) {
+    focusRequest.current = { to: "overlap" };
+    setSelectedId(null);
+    setOverlapKeys(keys);
+    setSheetExpanded(true);
+  }
+
+  function closeOverlap() {
+    setOverlapKeys(null);
+    focusRequest.current = { to: "entry" };
+  }
+
+  async function searchPlaces() {
+    const text = search.trim();
+    if (!searchAddress) {
+      setPlaceStatus(
+        "La búsqueda de direcciones no está disponible; la búsqueda local sí.",
+      );
+      return;
+    }
+    if (text.length < 3) {
+      setPlaceStatus("Escribe al menos 3 letras para buscar una dirección.");
+      return;
+    }
+    const request = ++placeRequest.current;
+    setPlaces(null);
+    setPlaceStatus("Buscando direcciones…");
+    try {
+      const found = await searchAddress(text);
+      if (request !== placeRequest.current) return;
+      setPlaces(found);
+      setPlaceStatus(
+        found.length === 0 ? "No se encontró ninguna dirección." : null,
+      );
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      if (request !== placeRequest.current) return;
+      setPlaces(null);
+      setPlaceStatus(
+        "No se pudo buscar la dirección. La búsqueda local sigue disponible.",
+      );
+    }
+  }
+
+  function goToPlace(place: AddressSuggestion) {
+    setFlyTo((previous) => ({
+      location: place.location,
+      nonce: (previous?.nonce ?? 0) + 1,
+    }));
+    setPlaces(null);
+    setPlaceStatus(`Mapa centrado en ${place.label}.`);
+    // El texto era una dirección: si se quedara, la búsqueda local ocultaría
+    // las instalaciones de alrededor.
+    setSearch("");
   }
 
   // Vuelve a la vista anterior (lista o repostaje) y le devuelve el foco.
@@ -449,16 +631,20 @@ export function FuelMapApp() {
       document
         .getElementById("station-detail-title")
         ?.focus({ preventScroll: true });
+    } else if (request.to === "overlap") {
+      document.getElementById("overlap-title")?.focus({ preventScroll: true });
     } else if (request.to === "refuel") {
       document.getElementById("refuel-title")?.focus({ preventScroll: true });
     } else if (request.to === "entry") {
       document.getElementById("refuel-entry")?.focus({ preventScroll: true });
     } else {
       document
-        .querySelector<HTMLElement>(`[data-station-row="${request.stationId}"]`)
+        .querySelector<HTMLElement>(
+          `[data-station-row="${CSS.escape(request.stationId)}"], [data-charging-row="${CSS.escape(request.stationId)}"]`,
+        )
         ?.focus();
     }
-  }, [selectedId, refuelOpen]);
+  }, [selectedId, refuelOpen, overlapKeys]);
 
   function requestLocation() {
     if (!("geolocation" in navigator)) {
@@ -491,7 +677,59 @@ export function FuelMapApp() {
     stationCount: stations.length,
   });
   const statusStyle = dataStatusStyle(loading, loadError);
-  const showDetail = selectedStation !== null;
+  const chargingStatus = describeChargingStatus(
+    charging.state,
+    chargingIndex?.sites.length ?? 0,
+  );
+  const showDetail = selectedStation !== null || selectedCharger !== null;
+  const showOverlap = overlapKeys !== null && !showDetail;
+  const overlapItems: OverlapItem[] = (overlapKeys ?? []).flatMap(
+    (key): OverlapItem[] => {
+      if (isChargingKey(key)) {
+        const site = chargingByKey.get(key);
+        return site
+          ? [
+              {
+                key,
+                kind: "charging",
+                title: site.name ?? site.operator,
+                subtitle: `${site.operator}, hasta ${formatKw(site.maxPowerKw)}`,
+              },
+            ]
+          : [];
+      }
+      const station = stations.find((candidate) => candidate.id === key);
+      const price = station ? getStationPrice(station, fuel) : null;
+      return station
+        ? [
+            {
+              key,
+              kind: "fuel",
+              title: station.brand ?? "Sin rótulo",
+              subtitle: `${station.address}${price !== null ? `, ${formatPrice(price)} ${unit}` : ""}`,
+            },
+          ]
+        : [];
+    },
+  );
+  // Con un solo tipo activo, la lista es la de ese tipo.
+  const activeTab: ResultsTab = !showFuel
+    ? "charging"
+    : !showCharging || !chargingIndex
+      ? "fuel"
+      : resultsTab;
+  const chargingListKey = [
+    search,
+    chargingFilters.operator,
+    chargingFilters.standard,
+    chargingFilters.current,
+    chargingFilters.minPowerKw,
+    userLocation !== null,
+  ].join("|");
+  const chargingVisibleCount =
+    chargingListSize.key === chargingListKey
+      ? chargingListSize.count
+      : RESULT_LIMIT;
   const showRefuel = refuelOpen && !showDetail;
   const refuelOnMap = refuelOpen ? refuelMap : null;
 
@@ -506,7 +744,7 @@ export function FuelMapApp() {
           es buscar → resultados → ficha; el mapa es una región aparte. */}
       <aside
         ref={sheetRef}
-        aria-label="Buscar y filtrar gasolineras"
+        aria-label="Buscar y filtrar instalaciones"
         data-expanded={sheetExpanded}
         onFocusCapture={(event) => {
           // El contenido de la hoja asomada puede quedar recortado. Al entrar
@@ -545,8 +783,10 @@ export function FuelMapApp() {
           <section
             aria-labelledby="map-title"
             className="panel-view"
-            data-state={showDetail || refuelOpen ? "hidden-left" : "shown"}
-            inert={showDetail || refuelOpen}
+            data-state={
+              showDetail || refuelOpen || showOverlap ? "hidden-left" : "shown"
+            }
+            inert={showDetail || refuelOpen || showOverlap}
           >
             <div className="panel-scroll">
               {/* Presentación y estado de los datos */}
@@ -556,10 +796,10 @@ export function FuelMapApp() {
                     id="map-title"
                     className="text-ink text-[1.375rem] leading-[1.1] font-extrabold tracking-[-0.025em] md:text-[1.5rem]"
                   >
-                    Gasolineras de España
+                    Gasolineras y cargadores
                   </h1>
                   <p className="text-muted mt-1 text-[0.875rem]">
-                    Precios oficiales de carburantes
+                    Precios oficiales de carburantes y puntos de recarga
                   </p>
                 </div>
                 <div className="flex flex-col gap-1.5" aria-live="polite">
@@ -572,14 +812,31 @@ export function FuelMapApp() {
                     />
                     {dataStatus}
                   </span>
+                  <span
+                    className={`num optical inline-flex items-center gap-2 self-start rounded-full px-2.5 py-1 text-[0.8125rem] font-extrabold ${chargingStatus.tone}`}
+                    data-charging-status={charging.state.status}
+                  >
+                    <span
+                      className={`-mt-0.5 size-1.5 rounded-full ${chargingStatus.dot}`}
+                      aria-hidden="true"
+                    />
+                    {chargingStatus.text}
+                  </span>
                   <details className="dataset-details">
                     <summary>Origen y antigüedad del dato</summary>
                     {manifest ? (
                       <p className="num text-muted text-[0.8125rem] leading-[1.15rem]">
-                        Descarga: {formatRetrievedAt(manifest.retrieved_at)}
-                        <span aria-hidden="true"> · </span>
-                        MITECO: {manifest.source.reported_at.raw} (zona no
-                        indicada)
+                        Carburantes, descarga{" "}
+                        {formatRetrievedAt(manifest.retrieved_at)}. MITECO:{" "}
+                        {manifest.source.reported_at.raw} (zona no indicada).
+                      </p>
+                    ) : null}
+                    {chargingIndex ? (
+                      <p className="num text-muted mt-1 text-[0.8125rem] leading-[1.15rem]">
+                        Recarga, descarga{" "}
+                        {formatRetrievedAt(chargingIndex.retrievedAt)} del
+                        registro RIPREE (CC BY 4.0). Sin precios ni
+                        disponibilidad.
                       </p>
                     ) : null}
                   </details>
@@ -652,6 +909,8 @@ export function FuelMapApp() {
                         setBrand("");
                         setMinPrice("");
                         setMaxPrice("");
+                        setChargingFilters(DEFAULT_CHARGING_FILTERS);
+                        invalidatePlaces();
                       }}
                     >
                       Limpiar filtros
@@ -659,119 +918,204 @@ export function FuelMapApp() {
                   </div>
                 </div>
 
-                <div className="relative">
+                <form
+                  role="search"
+                  className="relative"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void searchPlaces();
+                  }}
+                >
                   <label htmlFor="station-search" className="sr-only">
-                    Municipio, marca o dirección
+                    Estación, operador, dirección o municipio
                   </label>
                   <SearchIcon className="text-muted pointer-events-none absolute top-1/2 left-3.5 size-[1.125rem] -translate-y-1/2" />
                   <input
                     id="station-search"
                     type="search"
                     value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    className="control pl-10"
-                    placeholder="Municipio, marca o dirección"
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      invalidatePlaces();
+                    }}
+                    className="control pr-[5.75rem] pl-10"
+                    placeholder="Estación, operador, dirección…"
                     autoComplete="off"
+                    aria-describedby="station-search-hint"
                   />
-                </div>
+                  <button
+                    type="submit"
+                    className="search-submit press"
+                    aria-label="Buscar una dirección o un lugar"
+                  >
+                    Buscar
+                  </button>
+                </form>
+                <p
+                  id="station-search-hint"
+                  className="text-muted -mt-1.5 text-[0.75rem] leading-4"
+                  role="status"
+                  aria-live="polite"
+                >
+                  {placeStatus ??
+                    "Filtra al escribir. Intro o «Buscar» localiza además una dirección."}
+                </p>
+                {places && places.length > 0 ? (
+                  <div className="-mt-1 flex flex-col gap-1">
+                    <ul
+                      aria-label="Direcciones encontradas"
+                      className="-mx-2.5 flex flex-col"
+                    >
+                      {places.map((place) => (
+                        <li key={`${place.label}-${place.location.latitude}`}>
+                          <button
+                            type="button"
+                            onClick={() => goToPlace(place)}
+                            className="station-row flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[0.875rem]"
+                          >
+                            <PinIcon className="text-muted size-4 shrink-0" />
+                            <span className="min-w-0 truncate">
+                              {place.label}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <GeoapifyAttribution className="text-muted text-[0.6875rem]" />
+                  </div>
+                ) : null}
 
-                <Segmented
-                  name="fuel"
-                  legend="Combustible"
-                  options={FUEL_OPTIONS}
-                  value={fuel}
-                  onChange={changeFuel}
+                <InstallationToggles
+                  showFuel={showFuel}
+                  showCharging={showCharging}
+                  chargingAvailable={chargingIndex !== null}
+                  fuelCount={loading ? null : results.length}
+                  chargingCount={chargingIndex ? chargingResults.length : null}
+                  onToggleFuel={() => setShowFuel((value) => !value)}
+                  onToggleCharging={() => setShowCharging((value) => !value)}
                 />
+                {!showFuel && !(showCharging && chargingIndex) ? (
+                  <p className="text-muted text-[0.8125rem]" role="status">
+                    Activa al menos un tipo de instalación para verlas en el
+                    mapa.
+                  </p>
+                ) : null}
+
+                {showFuel ? (
+                  <Segmented
+                    name="fuel"
+                    legend="Combustible"
+                    options={FUEL_OPTIONS}
+                    value={fuel}
+                    onChange={changeFuel}
+                  />
+                ) : null}
 
                 {/* Cerrado solo se oculta: los valores se conservan. */}
                 <div
                   id="advanced-filters"
                   className={`grid grid-cols-2 gap-x-3 gap-y-4 ${filtersOpen ? "" : "hidden"}`}
                 >
-                  <div>
-                    <label htmlFor="brand" className={fieldLabel}>
-                      Marca
-                    </label>
-                    <select
-                      id="brand"
-                      value={brand}
-                      onChange={(event) => setBrand(event.target.value)}
-                      className="control"
-                    >
-                      <option value="">Todas</option>
-                      {brands.map((item) => (
-                        <option value={item} key={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div>
-                    <label htmlFor="sort" className={fieldLabel}>
-                      Ordenar por
-                    </label>
-                    <select
-                      id="sort"
-                      value={sort}
-                      onChange={(event) =>
-                        setSort(event.target.value as StationSort)
-                      }
-                      className="control"
-                    >
-                      <option value="price">Precio más bajo</option>
-                      <option value="distance" disabled={!userLocation}>
-                        Distancia
-                      </option>
-                    </select>
-                  </div>
+                  {showFuel ? (
+                    <>
+                      <div>
+                        <label htmlFor="brand" className={fieldLabel}>
+                          Marca
+                        </label>
+                        <select
+                          id="brand"
+                          value={brand}
+                          onChange={(event) => setBrand(event.target.value)}
+                          className="control"
+                        >
+                          <option value="">Todas</option>
+                          {brands.map((item) => (
+                            <option value={item} key={item}>
+                              {item}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="sort" className={fieldLabel}>
+                          Ordenar por
+                        </label>
+                        <select
+                          id="sort"
+                          value={sort}
+                          onChange={(event) =>
+                            setSort(event.target.value as StationSort)
+                          }
+                          className="control"
+                        >
+                          <option value="price">Precio más bajo</option>
+                          <option value="distance" disabled={!userLocation}>
+                            Distancia
+                          </option>
+                        </select>
+                      </div>
 
-                  <fieldset className="col-span-2">
-                    <legend className={fieldLabel}>
-                      Rango de precio
-                      <span aria-hidden="true" className="font-medium">
-                        {" "}
-                        ({unit})
-                      </span>
-                      <span className="sr-only">
-                        {" "}
-                        en {PRICE_UNIT_NAMES[unit]}
-                      </span>
-                    </legend>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label htmlFor="min-price" className="sr-only">
-                          Precio mínimo
-                        </label>
-                        <input
-                          id="min-price"
-                          type="number"
-                          min="0"
-                          step="0.001"
-                          inputMode="decimal"
-                          value={minPrice}
-                          onChange={(event) => setMinPrice(event.target.value)}
-                          className="control num"
-                          placeholder="Mínimo"
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="max-price" className="sr-only">
-                          Precio máximo
-                        </label>
-                        <input
-                          id="max-price"
-                          type="number"
-                          min="0"
-                          step="0.001"
-                          inputMode="decimal"
-                          value={maxPrice}
-                          onChange={(event) => setMaxPrice(event.target.value)}
-                          className="control num"
-                          placeholder="Máximo"
-                        />
-                      </div>
-                    </div>
-                  </fieldset>
+                      <fieldset className="col-span-2">
+                        <legend className={fieldLabel}>
+                          Rango de precio
+                          <span aria-hidden="true" className="font-medium">
+                            {" "}
+                            ({unit})
+                          </span>
+                          <span className="sr-only">
+                            {" "}
+                            en {PRICE_UNIT_NAMES[unit]}
+                          </span>
+                        </legend>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div>
+                            <label htmlFor="min-price" className="sr-only">
+                              Precio mínimo
+                            </label>
+                            <input
+                              id="min-price"
+                              type="number"
+                              min="0"
+                              step="0.001"
+                              inputMode="decimal"
+                              value={minPrice}
+                              onChange={(event) =>
+                                setMinPrice(event.target.value)
+                              }
+                              className="control num"
+                              placeholder="Mínimo"
+                            />
+                          </div>
+                          <div>
+                            <label htmlFor="max-price" className="sr-only">
+                              Precio máximo
+                            </label>
+                            <input
+                              id="max-price"
+                              type="number"
+                              min="0"
+                              step="0.001"
+                              inputMode="decimal"
+                              value={maxPrice}
+                              onChange={(event) =>
+                                setMaxPrice(event.target.value)
+                              }
+                              className="control num"
+                              placeholder="Máximo"
+                            />
+                          </div>
+                        </div>
+                      </fieldset>
+                    </>
+                  ) : null}
+
+                  {showCharging && chargingIndex ? (
+                    <ChargingFilterFields
+                      sites={chargingIndex.sites}
+                      filters={chargingFilters}
+                      onChange={setChargingFilters}
+                    />
+                  ) : null}
 
                   <div className="col-span-2">
                     <button
@@ -835,76 +1179,80 @@ export function FuelMapApp() {
                 </div>
               </section>
 
-              {/* Ranking por precio */}
-              <section
-                aria-labelledby="ranking-title"
-                className="map-ranking flex flex-col gap-3 px-5 pt-4 pb-5 shadow-[inset_0_1px_0_var(--line-soft)]"
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2
-                    id="ranking-title"
-                    className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
-                  >
-                    Ranking por precio
-                  </h2>
-                  <span className="text-muted text-[0.75rem]">
-                    Top {RANKING_SIZE} · {FUEL_LABELS[fuel]} · {unit}
-                  </span>
-                </div>
-                <Segmented
-                  name="ranking-scope"
-                  legend="Ámbito del ranking"
-                  options={RANKING_SCOPES}
-                  value={rankingScope}
-                  onChange={setRankingScope}
-                  className="seg-sm"
-                />
-                <p
-                  className="num text-muted text-[0.8125rem] leading-[1.15rem]"
-                  aria-live="polite"
+              {/* Ranking por precio (solo carburantes) */}
+              {showFuel ? (
+                <section
+                  aria-labelledby="ranking-title"
+                  className="map-ranking flex flex-col gap-3 px-5 pt-4 pb-5 shadow-[inset_0_1px_0_var(--line-soft)]"
                 >
-                  {rankingContext}
-                </p>
-                {ranking && ranking.entries.length > 0 ? (
-                  <ol className="-mx-2.5" aria-label="Estaciones más baratas">
-                    {ranking.entries.map(({ station, price, position }) => {
-                      const selected = selectedId === station.id;
-                      return (
-                        <li key={`${station.provinceId}-${station.id}`}>
-                          <button
-                            type="button"
-                            onClick={() => selectStation(station.id)}
-                            onPointerEnter={mouseOnly(() =>
-                              setHoveredId(station.id),
-                            )}
-                            onPointerLeave={mouseOnly(() => setHoveredId(null))}
-                            aria-pressed={selected}
-                            data-hot={hoveredId === station.id}
-                            className={`station-row grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${selected ? "bg-accent-soft" : ""}`}
-                          >
-                            <RankBadge position={position} />
-                            <BrandMark
-                              identity={getBrandIdentity(station.brand)}
-                            />
-                            <span className="min-w-0">
-                              <span className="text-ink optical block truncate text-[0.9375rem] leading-tight font-bold">
-                                {station.brand ?? "Sin rótulo"}
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2
+                      id="ranking-title"
+                      className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
+                    >
+                      Ranking por precio
+                    </h2>
+                    <span className="text-muted text-[0.75rem]">
+                      Top {RANKING_SIZE} · {FUEL_LABELS[fuel]} · {unit}
+                    </span>
+                  </div>
+                  <Segmented
+                    name="ranking-scope"
+                    legend="Ámbito del ranking"
+                    options={RANKING_SCOPES}
+                    value={rankingScope}
+                    onChange={setRankingScope}
+                    className="seg-sm"
+                  />
+                  <p
+                    className="num text-muted text-[0.8125rem] leading-[1.15rem]"
+                    aria-live="polite"
+                  >
+                    {rankingContext}
+                  </p>
+                  {ranking && ranking.entries.length > 0 ? (
+                    <ol className="-mx-2.5" aria-label="Estaciones más baratas">
+                      {ranking.entries.map(({ station, price, position }) => {
+                        const selected = selectedId === station.id;
+                        return (
+                          <li key={`${station.provinceId}-${station.id}`}>
+                            <button
+                              type="button"
+                              onClick={() => selectStation(station.id)}
+                              onPointerEnter={mouseOnly(() =>
+                                setHoveredId(station.id),
+                              )}
+                              onPointerLeave={mouseOnly(() =>
+                                setHoveredId(null),
+                              )}
+                              aria-pressed={selected}
+                              data-hot={hoveredId === station.id}
+                              className={`station-row grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${selected ? "bg-accent-soft" : ""}`}
+                            >
+                              <RankBadge position={position} />
+                              <BrandMark
+                                identity={getBrandIdentity(station.brand)}
+                              />
+                              <span className="min-w-0">
+                                <span className="text-ink optical block truncate text-[0.9375rem] leading-tight font-bold">
+                                  {station.brand ?? "Sin rótulo"}
+                                </span>
+                                <span className="text-muted mt-0.5 block truncate text-[0.8125rem]">
+                                  {placeLabel(station)}
+                                </span>
                               </span>
-                              <span className="text-muted mt-0.5 block truncate text-[0.8125rem]">
-                                {placeLabel(station)}
+                              <span className="num text-positive optical text-[1.25rem] leading-none font-extrabold tracking-[-0.025em]">
+                                {formatPrice(price)}
+                                <PriceUnitLabel unit={unit} visuallyHidden />
                               </span>
-                            </span>
-                            <span className="num text-positive optical text-[1.25rem] leading-none font-extrabold tracking-[-0.025em]">
-                              {formatPrice(price)}
-                              <PriceUnitLabel unit={unit} visuallyHidden />
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                ) : null}
-              </section>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : null}
+                </section>
+              ) : null}
 
               {/* Lista de resultados */}
               <section
@@ -917,22 +1265,60 @@ export function FuelMapApp() {
                     className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
                   >
                     Resultados
-                    <small className="text-muted ml-1.5 text-[0.75rem] font-medium tracking-normal">
-                      · precios en {unit}
-                    </small>
+                    {activeTab === "fuel" ? (
+                      <small className="text-muted ml-1.5 text-[0.75rem] font-medium tracking-normal">
+                        · precios en {unit}
+                      </small>
+                    ) : null}
                   </h2>
                   <span className="num text-muted text-[0.75rem] font-bold">
-                    {results.length.toLocaleString("es-ES")}
+                    {(activeTab === "fuel"
+                      ? results.length
+                      : visibleChargers.length
+                    ).toLocaleString("es-ES")}
                   </span>
                 </div>
+                {showFuel && showCharging && chargingIndex ? (
+                  <div className="px-5">
+                    <Segmented
+                      name="results-tab"
+                      legend="Lista de resultados"
+                      options={[
+                        ["fuel", "Gasolineras"],
+                        ["charging", "Cargadores"],
+                      ]}
+                      value={activeTab}
+                      onChange={setResultsTab}
+                      className="seg-sm"
+                    />
+                  </div>
+                ) : null}
                 <p className="text-muted px-5 text-[0.8125rem] leading-[1.15rem]">
                   <strong className="text-ink-2 font-bold">
-                    Selecciona una estación.
+                    Selecciona una instalación.
                   </strong>{" "}
-                  Pulsa un marcador o un resultado para consultar su dirección,
-                  horario y todos los precios comunicados.
+                  {activeTab === "fuel"
+                    ? "Pulsa un marcador o un resultado para consultar su dirección, horario y todos los precios comunicados."
+                    : "Pulsa un marcador o un resultado para ver operador, horario, potencia y conectores."}
                 </p>
-                <div className="px-2.5" aria-label="Lista de estaciones">
+                {activeTab === "charging" ? (
+                  <ChargingResultsList
+                    results={visibleChargers}
+                    visibleCount={chargingVisibleCount}
+                    selectedKey={selectedId}
+                    hoveredKey={hoveredId}
+                    onSelect={selectStation}
+                    onHover={setHoveredId}
+                    pageSize={RESULT_LIMIT}
+                    onShowMore={() =>
+                      setChargingListSize({
+                        key: chargingListKey,
+                        count: chargingVisibleCount + RESULT_LIMIT,
+                      })
+                    }
+                  />
+                ) : null}
+                <div className="px-2.5" hidden={activeTab !== "fuel"}>
                   {loading && results.length === 0
                     ? Array.from({ length: 5 }, (_, index) => (
                         <div
@@ -949,54 +1335,59 @@ export function FuelMapApp() {
                         </div>
                       ))
                     : null}
-                  {results.slice(0, visibleCount).map((station) => {
-                    const selected = selectedId === station.id;
-                    return (
-                      <button
-                        type="button"
-                        key={`${station.provinceId}-${station.id}`}
-                        data-station-row={station.id}
-                        onClick={() => selectStation(station.id)}
-                        onPointerEnter={mouseOnly(() =>
-                          setHoveredId(station.id),
-                        )}
-                        onPointerLeave={mouseOnly(() => setHoveredId(null))}
-                        aria-pressed={selected}
-                        data-hot={hoveredId === station.id}
-                        className={`station-row grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${selected ? "bg-accent-soft" : ""}`}
-                      >
-                        <BrandMark identity={getBrandIdentity(station.brand)} />
-                        <span className="min-w-0">
-                          <span className="text-ink optical block truncate text-[0.9375rem] leading-tight font-bold">
-                            {station.brand ?? "Sin rótulo"}
-                          </span>
-                          <span className="text-muted mt-0.5 block truncate text-[0.8125rem]">
-                            {station.municipality}
-                            {station.distanceKm !== null ? (
-                              <span className="num text-accent-strong font-bold">
-                                {` · ${station.distanceKm.toFixed(1)} km`}
+                  <ul aria-label="Lista de estaciones">
+                    {results.slice(0, visibleCount).map((station) => {
+                      const selected = selectedId === station.id;
+                      return (
+                        <li key={`${station.provinceId}-${station.id}`}>
+                          <button
+                            type="button"
+                            data-station-row={station.id}
+                            onClick={() => selectStation(station.id)}
+                            onPointerEnter={mouseOnly(() =>
+                              setHoveredId(station.id),
+                            )}
+                            onPointerLeave={mouseOnly(() => setHoveredId(null))}
+                            aria-pressed={selected}
+                            data-hot={hoveredId === station.id}
+                            className={`station-row grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto_auto] items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${selected ? "bg-accent-soft" : ""}`}
+                          >
+                            <BrandMark
+                              identity={getBrandIdentity(station.brand)}
+                            />
+                            <span className="min-w-0">
+                              <span className="text-ink optical block truncate text-[0.9375rem] leading-tight font-bold">
+                                {station.brand ?? "Sin rótulo"}
                               </span>
-                            ) : null}
-                          </span>
-                        </span>
-                        {rankPositions.has(station.id) ? (
-                          <RankBadge
-                            position={rankPositions.get(station.id)!}
-                            context={RANKING_SCOPE_CONTEXT[rankingScope]}
-                          />
-                        ) : (
-                          <span aria-hidden="true" />
-                        )}
-                        <span
-                          className={`num optical text-[1.25rem] leading-none font-extrabold tracking-[-0.025em] ${selected ? "text-accent-strong" : "text-ink"}`}
-                        >
-                          {formatPrice(Number(station.fuels[fuel]))}
-                          <PriceUnitLabel unit={unit} visuallyHidden />
-                        </span>
-                        <ChevronRight />
-                      </button>
-                    );
-                  })}
+                              <span className="text-muted mt-0.5 block truncate text-[0.8125rem]">
+                                {station.municipality}
+                                {station.distanceKm !== null ? (
+                                  <span className="num text-accent-strong font-bold">
+                                    {` · ${station.distanceKm.toFixed(1)} km`}
+                                  </span>
+                                ) : null}
+                              </span>
+                            </span>
+                            {rankPositions.has(station.id) ? (
+                              <RankBadge
+                                position={rankPositions.get(station.id)!}
+                                context={RANKING_SCOPE_CONTEXT[rankingScope]}
+                              />
+                            ) : (
+                              <span aria-hidden="true" />
+                            )}
+                            <span
+                              className={`num optical text-[1.25rem] leading-none font-extrabold tracking-[-0.025em] ${selected ? "text-accent-strong" : "text-ink"}`}
+                            >
+                              {formatPrice(Number(station.fuels[fuel]))}
+                              <PriceUnitLabel unit={unit} visuallyHidden />
+                            </span>
+                            <ChevronRight />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
                   {!loading && results.length === 0 ? (
                     <div className="px-3 py-8 text-center">
                       <SearchIcon className="text-muted mx-auto size-5" />
@@ -1071,9 +1462,34 @@ export function FuelMapApp() {
             </div>
           </section>
 
+          {/* Vista 4: varias instalaciones en el mismo punto del mapa. */}
+          <section
+            aria-label="Instalaciones en este punto"
+            className="panel-view"
+            data-state={showOverlap ? "shown" : "hidden-right"}
+            inert={!showOverlap}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") closeOverlap();
+            }}
+          >
+            <div className="panel-scroll">
+              {overlapItems.length > 0 ? (
+                <OverlapChooser
+                  items={overlapItems}
+                  onSelect={selectStation}
+                  onClose={closeOverlap}
+                />
+              ) : null}
+            </div>
+          </section>
+
           {/* Vista 2: ficha. Entra desde la derecha y sale por el mismo lado. */}
           <section
-            aria-label="Ficha de la estación"
+            aria-label={
+              detailCharger
+                ? "Ficha del punto de recarga"
+                : "Ficha de la estación"
+            }
             className="panel-view"
             data-state={showDetail ? "shown" : "hidden-right"}
             inert={!showDetail}
@@ -1082,7 +1498,17 @@ export function FuelMapApp() {
             }}
           >
             <div className="panel-scroll">
-              {detailStation ? (
+              {detailCharger && chargingIndex ? (
+                <ChargingDetail
+                  key={detailCharger.key}
+                  site={detailCharger}
+                  index={chargingIndex}
+                  store={charging.store}
+                  onReloadIndex={charging.reload}
+                  userLocation={userLocation}
+                  onClose={closeDetail}
+                />
+              ) : detailStation ? (
                 <StationDetail
                   station={detailStation}
                   fuel={fuel}
@@ -1103,7 +1529,10 @@ export function FuelMapApp() {
       {/* Mapa. En móvil queda por encima de la hoja asomada. */}
       <div className="map-viewport absolute inset-x-0 top-0 md:relative md:inset-auto md:col-start-2 md:row-start-1 md:h-full">
         <StationMap
-          stations={results}
+          stations={showFuel ? results : NO_STATIONS}
+          chargers={visibleChargers}
+          onOverlap={chooseAmong}
+          flyTo={flyTo}
           fuel={fuel}
           selectedId={selectedId}
           hoveredId={hoveredId}
@@ -1186,7 +1615,22 @@ export function FuelMapApp() {
             {dataStatus}
           </div>
         ) : null}
-        {loadError ? (
+        {loadError && chargingIndex ? (
+          // Con los cargadores disponibles, el fallo de carburantes es un
+          // aviso que no tapa el mapa (cada fuente falla por separado).
+          <div
+            className="glass text-ink pointer-events-none absolute top-[4.25rem] left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-start gap-2 rounded-2xl px-3.5 py-2.5 text-[0.8125rem] leading-5 md:left-3 md:translate-x-0"
+            role="alert"
+          >
+            <AlertIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
+            <span>
+              <strong className="font-extrabold">
+                Precios de carburantes no disponibles.
+              </strong>{" "}
+              {loadError}
+            </span>
+          </div>
+        ) : loadError ? (
           <div className="absolute inset-0 z-20 grid place-items-center bg-white/40 p-4 backdrop-blur-[2px]">
             <div className="glass max-w-sm p-5 text-[0.9375rem]" role="alert">
               <span className="grid size-9 place-items-center rounded-xl bg-rose-50 text-rose-600">

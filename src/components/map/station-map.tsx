@@ -12,6 +12,11 @@ import {
   setWorkerUrl,
 } from "maplibre-gl";
 
+import {
+  chargerTooltip,
+  isChargingKey,
+  type ChargingSiteSummary,
+} from "@/domain/charging";
 import { priceUnit } from "@/domain/fuel-units";
 import {
   MAP_ZOOM_LIMITS,
@@ -27,7 +32,6 @@ import {
   type PriceScale,
 } from "@/domain/price-heatmap";
 import {
-  getStationPrice,
   type Coordinates,
   type FuelCode,
   type MapBounds,
@@ -35,7 +39,16 @@ import {
 } from "@/domain/stations";
 import { formatCount, formatPrice } from "@/lib/format";
 
-import { configureCameraGestures } from "./map-camera";
+import {
+  addChargingLayers,
+  CHARGING_CLUSTER_COLOR,
+  CLUSTER_PROPERTIES,
+  FUEL_POINT_FILTER,
+  chargingFeatures,
+  combineFeatures,
+  fuelFeatures,
+} from "./energy-layers";
+import { configureCameraGestures, USER_INITIATED } from "./map-camera";
 import { MapControls } from "./map-controls";
 import { BASE_STYLE_URL, customizeBaseStyle } from "./map-style";
 import {
@@ -69,6 +82,40 @@ const NARROW_MAP_WIDTH = 640;
 /** Margen al encuadrar un territorio: deja libres los controles flotantes. */
 const TERRITORY_PADDING = { top: 72, bottom: 48, left: 48, right: 72 };
 const NAVY = "#14406f";
+/** Zoom al ir a un lugar buscado: barrio o municipio con sus instalaciones. */
+const PLACE_ZOOM = 13;
+/** Radio en píxeles para considerar que dos marcadores se solapan al pulsar. */
+const OVERLAP_PX = 6;
+
+/** Altas y bajas entre dos envíos; una entidad distinta cuenta como baja y alta. */
+function energyDiff(
+  sent: ReadonlyMap<string, GeoJSON.Feature>,
+  next: ReadonlyMap<string, GeoJSON.Feature>,
+): { remove: string[]; add: GeoJSON.Feature[] } {
+  const remove: string[] = [];
+  const add: GeoJSON.Feature[] = [];
+  for (const [id, feature] of sent) {
+    const current = next.get(id);
+    if (current !== feature) remove.push(id);
+  }
+  for (const [id, feature] of next) {
+    if (sent.get(id) !== feature) add.push(feature);
+  }
+  return { remove, add };
+}
+
+function describeCluster(count: number, charging: number): string {
+  const fuel = count - charging;
+  const parts = [
+    fuel > 0
+      ? `${formatCount(fuel)} ${fuel === 1 ? "gasolinera" : "gasolineras"}`
+      : null,
+    charging > 0
+      ? `${formatCount(charging)} ${charging === 1 ? "cargador" : "cargadores"}`
+      : null,
+  ].filter(Boolean);
+  return `${parts.join(" y ")} · pulsa para ampliar`;
+}
 const BRAND = "#1f62b0";
 setWorkerUrl(
   new URL(
@@ -118,31 +165,14 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-function toGeoJson(
-  stations: readonly StationResult[],
-  fuel: FuelCode,
-  selectedId: string | null,
-): GeoJSON.FeatureCollection<GeoJSON.Point> {
-  return {
-    type: "FeatureCollection",
-    features: stations.map((station) => ({
-      type: "Feature",
-      geometry: {
-        type: "Point",
-        coordinates: [station.location.longitude, station.location.latitude],
-      },
-      properties: {
-        id: station.id,
-        brand: station.brand ?? "Sin rótulo",
-        price: getStationPrice(station, fuel),
-        selected: station.id === selectedId ? 1 : 0,
-      },
-    })),
-  };
-}
-
 interface StationMapProps {
   stations: readonly StationResult[];
+  /** Cargadores ya filtrados; se pintan en la misma fuente que las gasolineras. */
+  chargers?: readonly ChargingSiteSummary[];
+  /** Varias instalaciones bajo el puntero: se ofrece elegir entre ellas. */
+  onOverlap?: (keys: string[]) => void;
+  /** Lugar buscado: el mapa vuela hasta él. `nonce` repite un mismo lugar. */
+  flyTo?: { location: Coordinates; nonce: number } | null;
   fuel: FuelCode;
   selectedId: string | null;
   /** Estación resaltada desde la lista (o `null`). */
@@ -167,8 +197,13 @@ interface StationMapProps {
   onRefuelSelect?: (stationId: string) => void;
 }
 
+const NO_CHARGERS: readonly ChargingSiteSummary[] = [];
+
 export function StationMap({
   stations,
+  chargers = NO_CHARGERS,
+  onOverlap,
+  flyTo = null,
   fuel,
   selectedId,
   hoveredId = null,
@@ -192,10 +227,20 @@ export function StationMap({
   const onBoundsChangeRef = useRef(onBoundsChange);
   const fuelRef = useRef(fuel);
   const [providerError, setProviderError] = useState(false);
-  const geoJson = useMemo(
-    () => toGeoJson(stations, fuel, selectedId),
-    [stations, fuel, selectedId],
+  // Sin la selección: elegir una instalación no reconstruye el GeoJSON.
+  // Por tipo: un filtro de recarga no reconstruye las gasolineras y viceversa.
+  const fuelPoints = useMemo(
+    () => fuelFeatures(stations, fuel),
+    [stations, fuel],
   );
+  const chargingPoints = useMemo(() => chargingFeatures(chargers), [chargers]);
+  const geoJson = useMemo(
+    () => combineFeatures(fuelPoints, chargingPoints),
+    [fuelPoints, chargingPoints],
+  );
+  const onOverlapRef = useRef(onOverlap);
+  const chargersRef = useRef(chargers);
+  const selectedRef = useRef(selectedId);
 
   const stationsRef = useRef(stations);
   // Una imagen PNG por región, generada solo cuando cambia la superficie.
@@ -222,10 +267,11 @@ export function StationMap({
 
   useEffect(() => {
     onSelectRef.current = onSelect;
+    onOverlapRef.current = onOverlap;
     onHoverChangeRef.current = onHoverChange;
     onRefuelSelectRef.current = onRefuelSelect;
     fuelRef.current = fuel;
-  }, [onSelect, onHoverChange, onRefuelSelect, fuel]);
+  }, [onSelect, onOverlap, onHoverChange, onRefuelSelect, fuel]);
 
   useEffect(() => {
     heatImagesRef.current = heatImages;
@@ -306,16 +352,58 @@ export function StationMap({
     onBoundsChangeRef.current = onBoundsChange;
   }, [onBoundsChange]);
 
+  const stationsById = useMemo(
+    () => new Map(stations.map((station) => [station.id, station])),
+    [stations],
+  );
+  const chargersByKey = useMemo(
+    () => new Map(chargers.map((site) => [site.key, site])),
+    [chargers],
+  );
+  const stationsByIdRef = useRef(stationsById);
+  const chargersByKeyRef = useRef(chargersByKey);
   useEffect(() => {
     stationsRef.current = stations;
-  }, [stations]);
+    chargersRef.current = chargers;
+    stationsByIdRef.current = stationsById;
+    chargersByKeyRef.current = chargersByKey;
+  }, [stations, chargers, stationsById, chargersByKey]);
 
+  // Lo último enviado al Worker, por identificador, para mandar solo cambios.
+  const sentRef = useRef<Map<string, GeoJSON.Feature> | null>(null);
   useEffect(() => {
     dataRef.current = geoJson;
     const source = mapRef.current?.getSource("stations") as
       | GeoJSONSource
       | undefined;
-    source?.setData(geoJson);
+    if (source) {
+      const next = new Map(
+        geoJson.features.map((feature) => [
+          String(feature.properties?.id),
+          feature,
+        ]),
+      );
+      const sent = sentRef.current;
+      const diff = sent ? energyDiff(sent, next) : null;
+      // Un filtro suele quitar o añadir un subconjunto: enviar la diferencia
+      // evita serializar 24 000 puntos. Si cambia casi todo (otro
+      // combustible), se sustituye entero.
+      if (diff && diff.remove.length + diff.add.length < next.size / 2) {
+        void source.updateData(diff);
+      } else {
+        source.setData(geoJson);
+      }
+      sentRef.current = next;
+    }
+    // El estado de selección se conserva por identificador; se reafirma por si
+    // la instalación había desaparecido y vuelve con otro filtro.
+    const map = mapRef.current;
+    if (map && source && selectedRef.current) {
+      map.setFeatureState(
+        { source: "stations", id: selectedRef.current },
+        { selected: true },
+      );
+    }
   }, [geoJson]);
 
   useEffect(() => {
@@ -331,6 +419,9 @@ export function StationMap({
       // España es el encuadre inicial, no un límite: sin `maxBounds`, para
       // poder seguir un viaje hacia Francia o Portugal y llegar a Canarias.
       ...MAP_ZOOM_LIMITS,
+      // Con 24 000 puntos, la aparición de recuentos y etiquetas tras filtrar
+      // se nota lenta con los 300 ms por defecto.
+      fadeDuration: 120,
       attributionControl: {},
     });
     // El estilo se personaliza antes de pintarse (colores y nombres en español).
@@ -392,6 +483,13 @@ export function StationMap({
       // entrada y reconstruye el DOM aunque no cambie el grupo o la estación.
       if (!tooltip.isOpen()) tooltip.addTo(map);
     }
+    // Textos de los tooltips por identificador (no viajan en el GeoJSON).
+    const brandOf = (id: string) =>
+      stationsByIdRef.current.get(id)?.brand ?? "Sin rótulo";
+    const chargerTooltipOf = (key: string) => {
+      const site = chargersByKeyRef.current.get(key);
+      return site ? chargerTooltip(site) : "Punto de recarga";
+    };
     let mapHoverId: string | null = null;
     function setMapHover(stationId: string | null) {
       if (stationId === mapHoverId) return;
@@ -460,9 +558,18 @@ export function StationMap({
         cluster: true,
         clusterMaxZoom: CLUSTER_MAX_ZOOM,
         clusterRadius: 44,
-        // El identificador de MITECO permite resaltar una estación desde la lista.
+        // Recuento de gasolineras y cargadores dentro de cada clúster.
+        clusterProperties: CLUSTER_PROPERTIES,
+        // Identificador de MITECO o clave de RIPREE («c:…»): permite resaltar
+        // una instalación desde la lista con feature-state.
         promoteId: "id",
       });
+      sentRef.current = new Map(
+        dataRef.current.features.map((feature) => [
+          String(feature.properties?.id),
+          feature,
+        ]),
+      );
       // Halo translúcido bajo cada clúster para darle profundidad.
       map.addLayer({
         id: "station-cluster-halo",
@@ -490,13 +597,10 @@ export function StationMap({
         filter: ["has", "point_count"],
         paint: {
           "circle-color": [
-            "step",
-            ["get", "point_count"],
-            "#ffffff",
-            100,
-            "#ffffff",
-            500,
-            NAVY,
+            "case",
+            ["==", ["get", "fuel"], 0],
+            CHARGING_CLUSTER_COLOR,
+            ["step", ["get", "point_count"], "#ffffff", 500, NAVY],
           ],
           "circle-radius": [
             "step",
@@ -507,7 +611,12 @@ export function StationMap({
             500,
             27,
           ],
-          "circle-stroke-color": "#5784a7",
+          "circle-stroke-color": [
+            "case",
+            ["==", ["get", "fuel"], 0],
+            "#ffffff",
+            "#5784a7",
+          ],
           "circle-stroke-width": 1.5,
         },
       });
@@ -523,7 +632,12 @@ export function StationMap({
           "text-size": 13,
         },
         paint: {
-          "text-color": ["step", ["get", "point_count"], NAVY, 500, "#ffffff"],
+          "text-color": [
+            "case",
+            ["==", ["get", "fuel"], 0],
+            "#ffffff",
+            ["step", ["get", "point_count"], NAVY, 500, "#ffffff"],
+          ],
         },
       });
       // Halo oscuro y fino bajo cada estación: separa del mapa claro incluso
@@ -532,12 +646,12 @@ export function StationMap({
         id: "station-points-halo",
         type: "circle",
         source: "stations",
-        filter: ["!", ["has", "point_count"]],
+        filter: FUEL_POINT_FILTER,
         paint: {
           "circle-color": "rgba(15, 29, 46, 0.32)",
           "circle-radius": [
             "case",
-            ["==", ["get", "selected"], 1],
+            ["boolean", ["feature-state", "selected"], false],
             13.5,
             ["boolean", ["feature-state", "hover"], false],
             12,
@@ -551,12 +665,12 @@ export function StationMap({
         id: "station-points",
         type: "circle",
         source: "stations",
-        filter: ["!", ["has", "point_count"]],
+        filter: FUEL_POINT_FILTER,
         paint: {
           "circle-color": pointColorExpression(colorScaleRef.current),
           "circle-radius": [
             "case",
-            ["==", ["get", "selected"], 1],
+            ["boolean", ["feature-state", "selected"], false],
             9,
             ["boolean", ["feature-state", "hover"], false],
             8.5,
@@ -564,13 +678,13 @@ export function StationMap({
           ],
           "circle-stroke-color": [
             "case",
-            ["==", ["get", "selected"], 1],
+            ["boolean", ["feature-state", "selected"], false],
             NAVY,
             "#ffffff",
           ],
           "circle-stroke-width": [
             "case",
-            ["==", ["get", "selected"], 1],
+            ["boolean", ["feature-state", "selected"], false],
             3.5,
             ["boolean", ["feature-state", "hover"], false],
             3,
@@ -578,6 +692,8 @@ export function StationMap({
           ],
         },
       });
+
+      addChargingLayers(map);
 
       map.on("click", "station-clusters", async (event: MapLayerMouseEvent) => {
         const feature = map.queryRenderedFeatures(event.point, {
@@ -602,11 +718,41 @@ export function StationMap({
           { userInitiated: true },
         );
       });
-      map.on("click", "station-points", (event: MapLayerMouseEvent) => {
-        const stationId = event.features?.[0]?.properties?.id as
-          | string
-          | undefined;
-        if (stationId) onSelectRef.current(stationId);
+      // Instalaciones en el mismo punto (o casi): no se elige una al azar, se
+      // ofrece la lista. Así ninguna queda inaccesible bajo otra.
+      function selectAt(event: MapLayerMouseEvent) {
+        const { x, y } = event.point;
+        const keys = [
+          ...new Set(
+            map
+              .queryRenderedFeatures(
+                [
+                  [x - OVERLAP_PX, y - OVERLAP_PX],
+                  [x + OVERLAP_PX, y + OVERLAP_PX],
+                ],
+                { layers: ["station-points", "charging-points"] },
+              )
+              .map((feature) => String(feature.properties?.id ?? ""))
+              .filter(Boolean),
+          ),
+        ];
+        if (keys.length > 1 && onOverlapRef.current) {
+          tooltip.remove();
+          onOverlapRef.current(keys);
+        } else if (keys[0]) {
+          onSelectRef.current(keys[0]);
+        }
+      }
+      // Un solo manejador por clic aunque el punto esté en las dos capas.
+      map.on("click", (event) => {
+        if (
+          map.queryRenderedFeatures(event.point, {
+            layers: ["station-points", "charging-points"],
+          }).length === 0
+        ) {
+          return;
+        }
+        selectAt(event as MapLayerMouseEvent);
       });
 
       // Tooltips: «N estaciones · pulsa para ampliar» y «Marca · precio».
@@ -618,7 +764,7 @@ export function StationMap({
         showTooltip(
           `cluster:${feature.properties?.cluster_id}:${count}`,
           feature.geometry.coordinates as [number, number],
-          `${formatCount(count)} estaciones · pulsa para ampliar`,
+          describeCluster(count, Number(feature.properties?.charging ?? 0)),
         );
       });
       map.on("mouseleave", "station-clusters", () => {
@@ -636,11 +782,28 @@ export function StationMap({
           `station:${stationId}:${fuelRef.current}:${price}`,
           feature.geometry.coordinates as [number, number],
           Number.isFinite(price)
-            ? `${feature.properties?.brand} · ${formatPrice(price)} ${priceUnit(fuelRef.current)}`
-            : String(feature.properties?.brand ?? ""),
+            ? `${brandOf(stationId)} · ${formatPrice(price)} ${priceUnit(fuelRef.current)}`
+            : brandOf(stationId),
         );
       });
       map.on("mouseleave", "station-points", () => {
+        map.getCanvas().style.cursor = "";
+        setMapHover(null);
+        tooltip.remove();
+      });
+      map.on("mousemove", "charging-points", (event: MapLayerMouseEvent) => {
+        const feature = event.features?.[0];
+        if (!feature || feature.geometry.type !== "Point") return;
+        const key = String(feature.properties?.id ?? "");
+        map.getCanvas().style.cursor = "pointer";
+        setMapHover(key || null);
+        showTooltip(
+          `charging:${key}`,
+          feature.geometry.coordinates as [number, number],
+          chargerTooltipOf(key),
+        );
+      });
+      map.on("mouseleave", "charging-points", () => {
         map.getCanvas().style.cursor = "";
         setMapHover(null);
         tooltip.remove();
@@ -713,20 +876,46 @@ export function StationMap({
     };
   }, [userLocation]);
 
-  // Vuela a la estación solo cuando cambia la selección, no cada vez que se
-  // filtran los resultados.
+  // Lugar elegido en el buscador: es una navegación del usuario, así que
+  // actualiza la zona visible y el ranking.
   useEffect(() => {
     const map = mapRef.current;
-    if (!selectedId || !map) return;
-    const station = stationsRef.current.find(
-      (candidate) => candidate.id === selectedId,
+    if (!flyTo || !map) return;
+    map.flyTo(
+      {
+        center: [flyTo.location.longitude, flyTo.location.latitude],
+        zoom: PLACE_ZOOM,
+        duration: prefersReducedMotion() ? 0 : FLY_DURATION_MS * 2,
+      },
+      USER_INITIATED,
     );
-    if (!station) return;
+  }, [flyTo]);
+
+  // Selección: feature-state (sin reconstruir el GeoJSON) y vuelo hacia ella
+  // solo cuando cambia, no cada vez que se filtran los resultados.
+  useEffect(() => {
+    const map = mapRef.current;
+    const previous = selectedRef.current;
+    selectedRef.current = selectedId;
+    if (!map?.getSource("stations")) return;
+    if (previous && previous !== selectedId) {
+      map.setFeatureState(
+        { source: "stations", id: previous },
+        { selected: false },
+      );
+    }
+    if (!selectedId) return;
+    map.setFeatureState(
+      { source: "stations", id: selectedId },
+      { selected: true },
+    );
+    const location = isChargingKey(selectedId)
+      ? chargersRef.current.find((site) => site.key === selectedId)?.location
+      : stationsRef.current.find((candidate) => candidate.id === selectedId)
+          ?.location;
+    if (!location) return;
     const target = {
-      center: [station.location.longitude, station.location.latitude] as [
-        number,
-        number,
-      ],
+      center: [location.longitude, location.latitude] as [number, number],
       zoom: Math.max(map.getZoom(), SELECTED_ZOOM),
     };
     if (prefersReducedMotion()) map.jumpTo(target);
