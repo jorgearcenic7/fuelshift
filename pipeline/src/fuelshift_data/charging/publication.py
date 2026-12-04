@@ -41,7 +41,11 @@ from fuelshift_data.charging.ripree import (
 from fuelshift_data.exceptions import PublicationError
 from fuelshift_data.generation import LICENSE_URL, replace_directory, write_json
 
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "1.1.0"
+INDEX_FILE = "index.json"
+# Coordenadas del índice con 5 decimales (≈1 m): suficiente para el mapa y la
+# lista; la ficha usa las del archivo provincial.
+INDEX_COORDINATE_DECIMALS = 5
 RIPREE_ATTRIBUTION = (
     "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO), Registro de "
     "Instalaciones de Puntos de Recarga de Energía Eléctrica (RIPREE)"
@@ -275,18 +279,29 @@ def _write(
         grouped[site.province_id].append(site)
 
     (staging / "provinces").mkdir()
-    entries: list[dict[str, object]] = []
+    # Primero los documentos provinciales sin huella: la generación se calcula
+    # sobre su contenido y después se escribe en todos los archivos. Así índice,
+    # manifiesto y detalles de una misma publicación se reconocen entre sí.
+    documents: list[tuple[str, list[ChargingSite], dict[str, object]]] = []
     for province_id in sorted(grouped):
         province_sites = sorted(grouped[province_id], key=lambda site: site.site_id)
-        relative = Path("provinces") / f"{province_id}.json"
-        content = write_json(
-            staging / relative,
-            {
-                "province": {"id": province_id, "name": province_sites[0].province},
-                "schema_version": SCHEMA_VERSION,
-                "sites": [_site(site, enrichment) for site in province_sites],
-            },
+        documents.append(
+            (
+                province_id,
+                province_sites,
+                {
+                    "province": {"id": province_id, "name": province_sites[0].province},
+                    "schema_version": SCHEMA_VERSION,
+                    "sites": [_site(site, enrichment) for site in province_sites],
+                },
+            )
         )
+    generation = _generation(documents)
+
+    entries: list[dict[str, object]] = []
+    for province_id, province_sites, document in documents:
+        relative = Path("provinces") / f"{province_id}.json"
+        content = write_json(staging / relative, {**document, "generation": generation})
         entries.append(
             {
                 "bytes": len(content),
@@ -299,11 +314,22 @@ def _write(
             }
         )
 
+    index_content = write_json(
+        staging / INDEX_FILE,
+        _index(documents, generation, provenance, len(sites)),
+    )
+
     write_json(
         staging / "manifest.json",
         {
             "connector_count": quality.connector_count,
             "evse_count": quality.evse_count,
+            "generation": generation,
+            "index": {
+                "bytes": len(index_content),
+                "file": INDEX_FILE,
+                "sha256": hashlib.sha256(index_content).hexdigest(),
+            },
             "province_count": len(entries),
             "provinces": entries,
             "quality": {
@@ -345,6 +371,103 @@ def _write(
         },
     )
     return len(entries)
+
+
+def _generation(documents: Sequence[tuple[str, object, dict[str, object]]]) -> str:
+    """Huella de 20 caracteres del contenido de todas las provincias."""
+
+    digest = hashlib.sha256()
+    for province_id, _, document in documents:
+        digest.update(province_id.encode("ascii"))
+        digest.update(
+            json.dumps(document, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode()
+        )
+    return digest.hexdigest()[:20]
+
+
+def _index(
+    documents: Sequence[tuple[str, Sequence[ChargingSite], dict[str, object]]],
+    generation: str,
+    provenance: RipreeProvenance,
+    site_count: int,
+) -> dict[str, object]:
+    """Índice nacional ligero para el mapa: un registro por emplazamiento.
+
+    Para que pese poco, cada emplazamiento es una lista posicional y los textos
+    repetidos (operador, municipio, estándar y tipo de corriente) se sustituyen
+    por su posición en un diccionario. Los conectores se agrupan por estándar,
+    corriente, potencia y coherencia de la potencia (1 si supera V·A), de modo
+    que un filtro exige las tres cosas en un mismo conector y la interfaz puede
+    avisar sin el detalle. El detalle completo sigue en el archivo provincial."""
+
+    all_sites = [site for _, province_sites, _ in documents for site in province_sites]
+    operators = sorted({site.operator.name for site in all_sites})
+    municipalities = sorted({site.municipality for site in all_sites})
+    connectors = [c for site in all_sites for evse in site.evses for c in evse.connectors]
+    standards = sorted({connector.standard for connector in connectors})
+    power_types = sorted({connector.power_type.value for connector in connectors})
+    operator_at = {name: i for i, name in enumerate(operators)}
+    municipality_at = {name: i for i, name in enumerate(municipalities)}
+    standard_at = {name: i for i, name in enumerate(standards)}
+    power_type_at = {name: i for i, name in enumerate(power_types)}
+
+    rows: list[list[object]] = []
+    for province_id, province_sites, _ in documents:
+        for site in province_sites:
+            groups: Counter[tuple[int, int, Decimal, int]] = Counter()
+            for evse in site.evses:
+                for connector in evse.connectors:
+                    groups[
+                        (
+                            standard_at[connector.standard],
+                            power_type_at[connector.power_type.value],
+                            connector.max_power_kw,
+                            int(connector.power_inconsistent),
+                        )
+                    ] += 1
+            rows.append(
+                [
+                    site.site_id,
+                    province_id,
+                    round(float(site.coordinates.latitude), INDEX_COORDINATE_DECIMALS),
+                    round(float(site.coordinates.longitude), INDEX_COORDINATE_DECIMALS),
+                    site.name,
+                    operator_at[site.operator.name],
+                    municipality_at[site.municipality],
+                    site.address,
+                    len(site.evses),
+                    [
+                        [standard, power_type, _kilowatts(power), count, inconsistent]
+                        for (standard, power_type, power, inconsistent), count in sorted(
+                            groups.items()
+                        )
+                    ],
+                ]
+            )
+    return {
+        "generation": generation,
+        "municipalities": municipalities,
+        "operators": operators,
+        "power_types": power_types,
+        "provinces": [
+            {
+                "file": f"provinces/{province_id}.json",
+                "id": province_id,
+                "name": province_sites[0].province,
+                "site_count": len(province_sites),
+            }
+            for province_id, province_sites, _ in documents
+        ],
+        "retrieved_at": _iso(provenance.retrieved_at),
+        "schema_version": SCHEMA_VERSION,
+        "site_count": site_count,
+        "sites": rows,
+        "standards": standards,
+    }
+
+
+def _kilowatts(value: Decimal) -> int | float:
+    return int(value) if value == value.to_integral_value() else float(value)
 
 
 def _reve_source(
@@ -430,6 +553,7 @@ def _connector(connector: Connector) -> dict[str, object]:
         "max_amperage_a": _decimal(connector.max_amperage_a),
         "max_power_kw": _decimal(connector.max_power_kw),
         "max_voltage_v": connector.max_voltage_v,
+        "power_inconsistent": connector.power_inconsistent,
         "power_type": connector.power_type.value,
         "standard": connector.standard,
     }
@@ -552,8 +676,12 @@ def _validate(staging: Path) -> None:
         raise PublicationError("El manifest.json provisional de recarga no es válido") from error
     if manifest.get("schema_version") != SCHEMA_VERSION:
         raise PublicationError("Versión incorrecta en el manifiesto de recarga")
+    generation = manifest.get("generation")
+    if not isinstance(generation, str) or not re.fullmatch(r"[a-f0-9]{20}", generation):
+        raise PublicationError("Generación incorrecta en el manifiesto de recarga")
 
-    site_ids: set[str] = set()
+    # Provincia de cada emplazamiento según el archivo que contiene su detalle.
+    site_provinces: dict[str, str] = {}
     evse_ids: set[str] = set()
     sites = evses = 0
     for province in manifest.get("provinces", []):
@@ -566,13 +694,17 @@ def _validate(staging: Path) -> None:
         payload = json.loads(content)
         if payload.get("schema_version") != SCHEMA_VERSION:
             raise PublicationError(f"Versión incorrecta en {relative}")
+        if payload.get("generation") != generation:
+            raise PublicationError(f"{relative} no pertenece a la misma generación")
+        if (payload.get("province") or {}).get("id") != province["id"]:
+            raise PublicationError(f"{relative} no corresponde a la provincia {province['id']}")
         province_sites = payload.get("sites")
         if not isinstance(province_sites, list) or len(province_sites) != province["site_count"]:
             raise PublicationError(f"Recuento de emplazamientos incorrecto en {relative}")
         for site in province_sites:
-            if site["id"] in site_ids:
+            if site["id"] in site_provinces:
                 raise PublicationError(f"Emplazamiento duplicado: {site['id']}")
-            site_ids.add(site["id"])
+            site_provinces[site["id"]] = province["id"]
             for evse in site["evses"]:
                 key = evse_match_key(evse["id"])
                 if key in evse_ids:
@@ -582,3 +714,54 @@ def _validate(staging: Path) -> None:
         evses += sum(len(site["evses"]) for site in province_sites)
     if sites != manifest.get("site_count") or evses != manifest.get("evse_count"):
         raise PublicationError("Los totales del manifiesto de recarga no coinciden")
+    _validate_index(staging, manifest, site_provinces)
+
+
+def _validate_index(
+    staging: Path, manifest: Mapping[str, object], site_provinces: Mapping[str, str]
+) -> None:
+    """El índice describe exactamente los emplazamientos publicados, con la misma
+    huella, y sitúa cada uno en la provincia cuyo archivo tiene su detalle."""
+
+    reference = manifest.get("index")
+    if not isinstance(reference, Mapping) or reference.get("file") != INDEX_FILE:
+        raise PublicationError("El manifiesto de recarga no declara su índice")
+    content = (staging / INDEX_FILE).read_bytes()
+    if hashlib.sha256(content).hexdigest() != reference.get("sha256"):
+        raise PublicationError("No coincide el hash del índice de recarga")
+    index = json.loads(content)
+    if index.get("schema_version") != SCHEMA_VERSION:
+        raise PublicationError("Versión incorrecta en el índice de recarga")
+    if index.get("generation") != manifest.get("generation"):
+        raise PublicationError("El índice de recarga no pertenece a la misma generación")
+    rows = index.get("sites")
+    if not isinstance(rows, list) or len(rows) != manifest.get("site_count"):
+        raise PublicationError("Recuento de emplazamientos incorrecto en el índice")
+    # Igualdad de diccionarios con el mismo número de filas: mismos emplazamientos,
+    # sin duplicados y cada uno en su provincia.
+    if {row[0]: row[1] for row in rows} != dict(site_provinces):
+        raise PublicationError("El índice y los archivos provinciales no coinciden")
+    declared = [
+        (entry["id"], entry["file"], entry["site_count"]) for entry in manifest.get("provinces", [])
+    ]
+    listed = [
+        (entry.get("id"), entry.get("file"), entry.get("site_count"))
+        for entry in index.get("provinces") or []
+    ]
+    if listed != declared:
+        raise PublicationError("El índice y el manifiesto no declaran las mismas provincias")
+    dictionaries = {
+        name: len(index.get(name) or [])
+        for name in ("operators", "municipalities", "standards", "power_types")
+    }
+    for row in rows:
+        if not (
+            0 <= row[5] < dictionaries["operators"]
+            and 0 <= row[6] < dictionaries["municipalities"]
+            and all(
+                0 <= group[0] < dictionaries["standards"]
+                and 0 <= group[1] < dictionaries["power_types"]
+                for group in row[9]
+            )
+        ):
+            raise PublicationError(f"Referencia fuera de rango en el índice: {row[0]}")

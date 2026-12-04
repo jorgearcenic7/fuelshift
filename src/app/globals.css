@@ -603,6 +603,175 @@
     0 2px 8px rgb(15 29 46 / 30%);
 }
 
+/* ===================== Mapa energético ===================== */
+
+/* Tipo de instalación: dos interruptores, ambos activos por defecto. */
+.type-toggle {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 800;
+  transition:
+    background-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.type-toggle[aria-pressed="true"][data-kind="fuel"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  color: var(--accent-strong);
+}
+
+.type-toggle[aria-pressed="true"][data-kind="charging"] {
+  background: #f1ecfb;
+  box-shadow: inset 0 0 0 1.5px #5a37a6;
+  color: #3b1d7d;
+}
+
+.type-toggle:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.type-toggle-count {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.chip-toggle {
+  min-height: 2.75rem;
+  border-radius: 0.75rem;
+  background: var(--mist);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.chip-toggle[aria-pressed="true"] {
+  background: #f1ecfb;
+  box-shadow: inset 0 0 0 2px #5a37a6;
+  color: #3b1d7d;
+}
+
+/* Botón «Buscar» dentro del campo: geocodifica solo al pulsarlo o con Intro. */
+.search-submit {
+  position: absolute;
+  top: 50%;
+  right: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0.125rem 0.875rem 0;
+  border-radius: 0.625rem;
+  background: var(--mist);
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  transform: translateY(-50%);
+}
+
+/* Ficha de recarga: tarjeta clara con acento violeta, sin degradados. */
+.charging-card {
+  padding: 1rem;
+  border-radius: 1.125rem;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--line),
+    0 14px 30px -22px rgb(59 29 125 / 55%);
+}
+
+.charging-mark {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.75rem;
+  background: #5a37a6;
+  color: #ffffff;
+}
+
+.charging-mark-sm {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.625rem;
+}
+
+/* Mismos colores que los marcadores del mapa (energy-layers.ts). */
+.charging-mark[data-power-class="0"] {
+  background: #7b5cc4;
+}
+
+.charging-mark[data-power-class="2"] {
+  background: #3b1d7d;
+}
+
+.charging-unknowns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.charging-unknowns > div {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: var(--mist);
+}
+
+.charging-unknowns dt {
+  color: var(--muted);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.charging-unknowns dd {
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.charging-evse {
+  padding: 0.625rem 0.75rem;
+  border-radius: 0.875rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.overlap-icon {
+  display: grid;
+  width: 2.25rem;
+  height: 2.25rem;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.overlap-icon-charging {
+  border-radius: 0.625rem;
+  background: #5a37a6;
+  color: #ffffff;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .type-toggle:not(:disabled):hover,
+  .search-submit:hover {
+    background: #e4eaf0;
+  }
+
+  .type-toggle[aria-pressed="true"]:hover {
+    filter: brightness(0.98);
+  }
+}
+
 /* ===================== Rutas ===================== */
 
 /* Mapa a pantalla completa bajo la cabecera; en móvil, también sobre la barra

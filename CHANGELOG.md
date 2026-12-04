@@ -7,6 +7,56 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (mapa energético unificado, ADR 0010)
+
+- Gasolineras y puntos de recarga RIPREE en el mismo mapa, con una sola fuente agrupada: los
+  grupos cuentan ambos tipos y los cargadores se distinguen por forma, icono y tres violetas
+  según la potencia máxima.
+- Botones para mostrar u ocultar cada tipo, con su recuento. Filtros propios de recarga
+  (operador, conector, corriente y potencia mínima, que se cumplen en un mismo conector), que
+  nunca ocultan las gasolineras. Búsqueda común y local; la dirección solo se geocodifica con
+  Intro o «Buscar».
+- Lista de cargadores y ficha con operador, potencia, conectores, horario, cada punto de
+  recarga y fuente con fecha. Precio y disponibilidad figuran como «no informados», con su
+  motivo.
+- Elección entre instalaciones que comparten coordenadas, sin fusionarlas.
+- Contrato de recarga 1.1.0: índice nacional `recarga/index.json` y `generation` común en
+  manifiesto, índice y provincias. El detalle se descarga por provincia al abrir una ficha,
+  con una caché de cuatro provincias. Si cambia la publicación, el índice se recarga una vez.
+- `npm run data:prepare-charging` valida generación, hashes, rutas, provincias y recuentos
+  antes de copiar el conjunto a `public/data/recarga/`. La publicación automática irá en otra
+  PR.
+- Potencias DC incoherentes (declaradas por encima de tensión × intensidad): el pipeline las
+  marca en el detalle (`power_inconsistent`) y en el índice (quinto elemento de cada grupo).
+  La web las muestra como «potencia declarada» con aviso en la lista, el marcador, el tooltip
+  y la ficha. No cuentan para el filtro de potencia mínima ni para ordenar por potencia. El
+  valor oficial no se corrige.
+- E2E del mapa energético con datos simulados y medición de rendimiento bajo demanda
+  (`RENDIMIENTO=1`).
+
+### Corregido (revisión independiente del mapa energético)
+
+- Un cambio de publicación ya no descarga la provincia dos veces ni muestra un error que luego
+  se corrige; la recarga del índice es una por ficha.
+- Un fallo de los precios de carburantes ya no tapa el mapa si hay cargadores disponibles.
+- El botón «Cargadores» mantiene su recuento cuando el tipo está oculto, como el de
+  gasolineras.
+- La preparación local solo sustituye una carpeta `recarga` y contrasta provincias, versión
+  del índice e identificadores repetidos. El pipeline también contrasta las provincias del
+  índice con el manifiesto.
+
+### Corregido (segunda revisión independiente)
+
+- La preparación de `recarga/` ya no sigue enlaces ni junctions de Windows: comprueba las
+  rutas físicas del origen, el destino y sus carpetas intermedias antes de cada renombrado o
+  borrado.
+- La validación compartida (`scripts/charging-dataset.mjs`) comprueba los tres esquemas,
+  versiones, tamaños, hashes, recuentos, generación y la correspondencia completa del índice
+  con el detalle antes de sustituir el último conjunto válido.
+- Editar el buscador descarta una búsqueda de direcciones pendiente: una respuesta antigua ya
+  no aparece.
+- La lista de gasolineras es una lista semántica, como la de cargadores.
+
 ### Añadido (integración visual del planificador de varias paradas)
 
 - Rutas integra el motor de varias paradas (`src/domain/trip-plan/`):

@@ -80,6 +80,11 @@ def _known_standard(value: str) -> str:
     return value
 
 
+# Margen sobre V·A antes de considerar incoherente una potencia DC declarada:
+# absorbe redondeos y fichas técnicas que dan la potencia nominal del equipo.
+POWER_CONSISTENCY_MARGIN = Decimal("1.1")
+
+
 class Connector(StrictModel):
     """Conector físico del catálogo RIPREE."""
 
@@ -92,6 +97,23 @@ class Connector(StrictModel):
     # RIPREE publica 0 o vacío cuando el operador no lo informó: se normaliza a None.
     max_voltage_v: int | None = Field(default=None, gt=0, le=2000)
     max_amperage_a: Decimal | None = Field(default=None, gt=0, le=4000)
+
+    @property
+    def power_inconsistent(self) -> bool:
+        """La potencia declarada supera en más de un 10 % el producto V·A declarado.
+
+        Solo en DC, donde V·A es la potencia sin ambigüedad; en AC los operadores
+        mezclan tensión de fase y de línea, y sin tensión o intensidad no se puede
+        comprobar. Es una señal para avisar: el valor oficial se publica sin corregir."""
+
+        if (
+            self.power_type is not PowerType.DC
+            or self.max_voltage_v is None
+            or self.max_amperage_a is None
+        ):
+            return False
+        product_kw = Decimal(self.max_voltage_v) * self.max_amperage_a / 1000
+        return self.max_power_kw > product_kw * POWER_CONSISTENCY_MARGIN
 
     @field_validator("standard")
     @classmethod

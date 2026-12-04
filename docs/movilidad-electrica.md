@@ -1,8 +1,9 @@
 # Movilidad eléctrica: fuentes, ingesta y activación
 
-Primera fase de la integración eléctrica ([ADR 0009](decisions/0009-datos-de-recarga-electrica.md)):
-fuentes verificadas, contrato de datos, ingesta y procedimiento seguro de activación. No hay
-todavía interfaz, publicación automática ni consultas autenticadas a REVE.
+Integración eléctrica: fuentes verificadas, contrato de datos, ingesta y procedimiento seguro
+de activación ([ADR 0009](decisions/0009-datos-de-recarga-electrica.md)), y mapa energético
+unificado ([ADR 0010](decisions/0010-mapa-energetico-unificado.md)). Todavía no hay publicación
+automática de `recarga/` ni consultas autenticadas a REVE, que sigue desactivado.
 
 ## Fuentes verificadas (30/11/2026)
 
@@ -107,10 +108,14 @@ confundir «desconocido» con «sin tarifa»:
 
 ## Contrato publicado
 
-`recarga/manifest.json` y `recarga/provinces/NN.json`, descritos en
-[`contracts/schemas/charging-manifest.schema.json`](../contracts/schemas/charging-manifest.schema.json)
-y [`charging-province.schema.json`](../contracts/schemas/charging-province.schema.json), con
-ejemplos sintéticos en `contracts/examples/recarga/`. El manifiesto incluye hashes SHA-256,
+`recarga/manifest.json`, `recarga/index.json` y `recarga/provinces/NN.json`, descritos en
+[`contracts/schemas/charging-manifest.schema.json`](../contracts/schemas/charging-manifest.schema.json),
+[`charging-index.schema.json`](../contracts/schemas/charging-index.schema.json) y
+[`charging-province.schema.json`](../contracts/schemas/charging-province.schema.json) (contrato
+1.1.0), con ejemplos sintéticos en `contracts/examples/recarga/`. Los tres comparten una
+`generation` (20 caracteres de SHA-256 del contenido provincial); el pipeline rechaza la
+publicación si no coinciden o si el índice no sitúa cada emplazamiento en la provincia cuyo
+archivo tiene su detalle. El manifiesto incluye hashes SHA-256,
 recuentos y calidad. Las condiciones de cada fuente se declaran por separado:
 
 - `sources.ripree`: atribución a MITECO, licencia CC BY 4.0, la lista de modificaciones que
@@ -134,6 +139,39 @@ $env:PYTHONPATH = "pipeline/src"
 
 Con `--source-file`, el manifiesto conserva la URL oficial y usa como fecha de descarga la de
 modificación del archivo.
+
+Para verlo en el mapa local, `npm run data:prepare-charging` valida el conjunto con
+`scripts/charging-dataset.mjs` y sustituye de golpe `public/data/recarga/` (solo acepta un
+destino llamado `recarga`). Ese módulo, pensado para la futura publicación automática:
+
+- comprueba los tres documentos contra sus esquemas;
+- comprueba tamaños, hashes, recuentos, generación y la correspondencia completa del índice
+  con el detalle provincial;
+- rechaza enlaces y junctions en el origen, el destino y sus carpetas intermedias.
+
+Si algo falla, conserva el último conjunto válido. Sin esa carpeta, la web
+indica «Puntos de recarga: datos aún no publicados» y las gasolineras funcionan igual.
+
+## Calidad conocida de RIPREE (descarga del 3/12/2026)
+
+Comprobación independiente de índice, manifiesto y provincias preparados: 12 177
+emplazamientos, 36 198 EVSE y 43 409 conectores en 51 provincias, misma generación, sin
+identificadores repetidos y con los grupos de conectores, coordenadas y textos del índice
+iguales a los del detalle.
+
+- **Potencias incoherentes.** En DC, donde la potencia es tensión × intensidad sin
+  ambigüedad, 616 conectores de 396 emplazamientos declaran más de un 10 % por encima de ese
+  producto. El caso extremo declara 1000 kW con 1000 V y 200 A. El pipeline los marca
+  (`power_inconsistent` en el detalle y quinto elemento de cada grupo del índice) sin cambiar
+  `max_power_kw`. La web muestra la cifra oficial como «potencia declarada» con aviso, en la
+  lista, el marcador, el tooltip y la ficha. El filtro de potencia mínima y el orden por
+  potencia solo usan conectores coherentes. En AC no se comprueba, porque los operadores
+  mezclan tensión de fase y de línea. El futuro planificador eléctrico no usará estas cifras
+  como velocidad de carga ([ADR 0010](decisions/0010-mapa-energetico-unificado.md)).
+- **Tensión o intensidad sin informar** en 15 572 conectores.
+- **Coordenadas repetidas:** 510 emplazamientos repiten las coordenadas exactas de otro (545
+  con los 5 decimales del índice, unos 1,1 m). El mapa los ofrece en una lista al pulsar, sin
+  fusionarlos.
 
 `data/processed/` y `data/state/` están ignorados por Git. Las pruebas
 (`pipeline/tests/test_charging_*.py`) no usan la red ni la clave.
@@ -236,9 +274,8 @@ Se comprobarán con la primera consulta autorizada, una página por recurso:
 
 ## Siguientes fases
 
-1. **Mapa único**: índice ligero de emplazamientos, capas de gasolineras y cargadores en el
-   mismo mapa, filtros (tipo de instalación, conector, potencia, operador, precio), fichas y
-   atribución visible de REE con fecha.
+1. **Mapa único** (implementado, ADR 0010): índice ligero, gasolineras y cargadores en el
+   mismo mapa, filtros y fichas. Falta el workflow que publique `recarga/`, en una PR propia.
 2. **Activación de REVE**: workflow y almacenamiento del estado aprobados en una PR propia.
 3. **Planificador eléctrico** en Rutas: selección de vehículo, compatibilidad de conectores,
    curva de carga, pérdidas y coste con tarifas reales, separado del algoritmo de repostaje.

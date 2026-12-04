@@ -22,15 +22,16 @@ Actions y un único servicio dinámico, el intermediario de rutas, en planes gra
 
 La visión es **un único mapa energético** con gasolineras, cargadores e instalaciones mixtas, y
 **un único planificador de rutas** que se adapte al vehículo elegido (gasolina, diésel o
-eléctrico). La parte eléctrica está en su primera fase y todavía no se muestra en la web.
+eléctrico). El mapa energético ya está implementado con los puntos de recarga oficiales de
+RIPREE; se publicará cuando se apruebe el workflow que sube esos datos.
 
 ## Estado de las funcionalidades
 
-| Estado                                                  | Funcionalidad                                                                                                                                                                                                                                                                                                                     |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Publicado** en producción                             | Mapa de gasolineras con filtros, ranking, mapa de calor y fichas · Repostar cerca de mí y durante un viaje (ahorro neto por carretera) · Sección **Rutas** con una parada recomendada · Comparador de gasto energético · Estadísticas, histórico diario desde octubre de 2026 y mensual oficial desde 2007 · Página de privacidad |
-| **Implementado**, pendiente de despliegue o integración | **Planificador de varias paradas en Rutas**: estrategias, itinerario, confirmación con la ruta real y navegación libre del mapa (se publica con el siguiente despliegue) · Ingesta oficial de **puntos de recarga** RIPREE y cliente REVE (en el pipeline; no publicados, REVE desactivado)                                       |
-| **Planificado**                                         | Mapa único con gasolineras y cargadores · Planificador eléctrico · Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                        |
+| Estado                                                  | Funcionalidad                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Publicado** en producción                             | Mapa de gasolineras con filtros, ranking, mapa de calor y fichas · Repostar cerca de mí y durante un viaje (ahorro neto por carretera) · Sección **Rutas** con una parada recomendada · Comparador de gasto energético · Estadísticas, histórico diario desde octubre de 2026 y mensual oficial desde 2007 · Página de privacidad                                                           |
+| **Implementado**, pendiente de despliegue o integración | **Planificador de varias paradas en Rutas**: estrategias, itinerario, confirmación con la ruta real y navegación libre del mapa (se publica con el siguiente despliegue) · Ingesta oficial de **puntos de recarga** RIPREE y cliente REVE (REVE desactivado) · **Mapa energético único** con gasolineras y cargadores (los datos de recarga se preparan en local hasta aprobar su workflow) |
+| **Planificado**                                         | Publicación automática de los datos de recarga · Planificador eléctrico · Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                                                                           |
 
 Los cambios aún no etiquetados están en «Sin publicar» del [CHANGELOG](CHANGELOG.md). La última
 versión etiquetada es la **1.1.0** (16 de noviembre de 2026).
@@ -107,7 +108,7 @@ motor de varias paradas (fusionadas) e integración visual (esta, pendiente de r
 [`docs/rutas-research.md`](docs/rutas-research.md); sistema de diseño en
 [`DESIGN.md`](DESIGN.md).
 
-## Movilidad eléctrica: primera fase (no publicada)
+## Movilidad eléctrica: datos y mapa energético (no publicados)
 
 La [ADR 0009](docs/decisions/0009-datos-de-recarga-electrica.md), en estado **propuesta**,
 combina dos fuentes oficiales porque ninguna basta sola:
@@ -129,6 +130,20 @@ combina dos fuentes oficiales porque ninguna basta sola:
   y códigos de salida para automatizar. Nunca escribe la clave en registros, estado ni salidas.
 - Nada de esto se consulta ni se publica automáticamente. Activar REVE requiere la aprobación
   del propietario, confirmar con REE la republicación y una PR específica.
+
+El **mapa energético** ([ADR 0010](docs/decisions/0010-mapa-energetico-unificado.md), en
+estado propuesta) muestra gasolineras y cargadores en el mismo mapa:
+
+- Un índice nacional ligero (`recarga/index.json`, unos 500 KiB con gzip) basta para el mapa,
+  la búsqueda y los filtros por operador, conector, corriente y potencia. El horario y cada
+  punto de recarga se descargan solo al abrir una ficha, provincia a provincia.
+- Manifiesto, índice y provincias comparten una `generation`: una ficha nunca mezcla dos
+  publicaciones.
+- Sin datos inventados: precio y disponibilidad figuran como «no informados», con su motivo.
+  Las potencias DC que RIPREE declara por encima de tensión × intensidad se muestran como
+  «potencia declarada» con aviso y no cuentan para filtrar ni ordenar por potencia.
+- En producción aparecerá «Puntos de recarga: datos aún no publicados» hasta que se apruebe el
+  workflow de `recarga/`, que irá en una PR aparte.
 
 Fuentes verificadas, dudas abiertas y procedimiento de activación en
 [`docs/movilidad-electrica.md`](docs/movilidad-electrica.md).
@@ -162,7 +177,7 @@ Todas las decisiones están en [`docs/decisions/`](docs/decisions/README.md).
 | Datos                                  | Titular                    | Licencia o condiciones                                               |
 | -------------------------------------- | -------------------------- | -------------------------------------------------------------------- |
 | Precios de carburantes e histórico     | MITECO                     | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)            |
-| Catálogo de puntos de recarga (RIPREE) | MITECO                     | CC BY 4.0 (aún no publicado en la web)                               |
+| Catálogo de puntos de recarga (RIPREE) | MITECO                     | CC BY 4.0 (en el mapa; aún no publicado en producción)               |
 | Tarifas y estado de recarga (REVE)     | Red Eléctrica de España    | No comercial, con mención de la fuente y la fecha (aún no publicado) |
 | Rutas y geocodificación                | Geoapify, © OpenStreetMap | Plan Free; «Powered by Geoapify \| © OpenStreetMap contributors»    |
 | Teselas del mapa                       | OpenFreeMap, OpenStreetMap | Instancia pública sin clave ni garantía de disponibilidad            |
@@ -220,10 +235,11 @@ Abre <http://localhost:3000>. Sin datos preparados, la web compila y muestra un 
 explícito. Los datos descargados y generados están ignorados por Git. El contrato de los
 precios está en [`docs/static-data-contract.md`](docs/static-data-contract.md).
 
-Ingesta de puntos de recarga (no la usa la web todavía):
+Puntos de recarga para el mapa (opcional; sin ellos la web indica que no están publicados):
 
 ```powershell
 .\.venv\Scripts\python.exe -m fuelshift_data.charging publicar --output data/processed/recarga
+npm run data:prepare-charging   # valida y copia a public/data/recarga
 ```
 
 ## Pruebas
@@ -274,8 +290,7 @@ docs/                  Decisiones (ADR), contratos, operación, seguridad y capt
 
 ## Roadmap
 
-1. **Mapa energético único**: gasolineras y cargadores en el mismo mapa, con filtros por tipo
-   de instalación, combustible, conector, potencia, operador y precio, y atribución de REE.
+1. **Publicación de los datos de recarga** con un workflow propio, aprobado y probado.
 2. **Activación de REVE** tras la autorización y la confirmación de republicación.
 3. **Planificador eléctrico** en Rutas: batería, consumo, conectores compatibles, curva de carga
    y tarifas reales, con un algoritmo propio separado del de repostaje.

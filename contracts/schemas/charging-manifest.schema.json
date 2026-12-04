@@ -1,12 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Manifiesto del conjunto de recarga publicado",
-  "description": "recarga/manifest.json que genera el pipeline (charging/publication.py). Contrato 1.0.0.",
+  "description": "recarga/manifest.json que genera el pipeline (charging/publication.py). Contrato 1.1.0: añade la generación y el índice nacional (index.json).",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "connector_count",
     "evse_count",
+    "generation",
+    "index",
     "province_count",
     "provinces",
     "quality",
@@ -17,11 +19,35 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "retrieved_at": {
       "description": "Momento UTC en que FuelShift descargó la exportación RIPREE.",
       "$ref": "#/$defs/utc"
+    },
+    "generation": {
+      "description": "Huella común a manifiesto, índice y archivos provinciales de una misma publicación.",
+      "type": "string",
+      "pattern": "^[a-f0-9]{20}$"
+    },
+    "index": {
+      "description": "Índice nacional ligero para el mapa (charging-index).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bytes", "file", "sha256"],
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "file": {
+          "const": "index.json"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
     },
     "site_count": {
       "type": "integer",

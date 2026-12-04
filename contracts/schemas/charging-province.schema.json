@@ -1,13 +1,13 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Archivo provincial del conjunto de recarga publicado",
-  "description": "recarga/provinces/NN.json que genera el pipeline (charging/publication.py). Emplazamientos y EVSE de RIPREE; el bloque reve solo aparece con un enriquecimiento REVE autorizado. Contrato 1.0.0.",
+  "description": "recarga/provinces/NN.json que genera el pipeline (charging/publication.py). Emplazamientos y EVSE de RIPREE; el bloque reve solo aparece con un enriquecimiento REVE autorizado. Contrato 1.1.0: añade la generación.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["province", "schema_version", "sites"],
+  "required": ["generation", "province", "schema_version", "sites"],
   "properties": {
     "schema_version": {
-      "const": "1.0.0"
+      "const": "1.1.0"
     },
     "province": {
       "type": "object",
@@ -30,6 +30,11 @@
       "items": {
         "$ref": "#/$defs/site"
       }
+    },
+    "generation": {
+      "description": "Huella común a manifiesto, índice y archivos provinciales de una misma publicación.",
+      "type": "string",
+      "pattern": "^[a-f0-9]{20}$"
     }
   },
   "$defs": {
@@ -292,6 +297,7 @@
         "max_amperage_a",
         "max_power_kw",
         "max_voltage_v",
+        "power_inconsistent",
         "power_type",
         "standard"
       ],
@@ -325,6 +331,10 @@
         },
         "max_amperage_a": {
           "$ref": "#/$defs/nullableDecimal"
+        },
+        "power_inconsistent": {
+          "description": "true si, en DC, la potencia declarada supera en más de un 10 % la tensión × intensidad declaradas. max_power_kw conserva el valor oficial sin corregir.",
+          "type": "boolean"
         }
       }
     },

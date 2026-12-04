@@ -1,6 +1,10 @@
 {
-  "province": { "id": "28", "name": "Madrid" },
-  "schema_version": "1.0.0",
+  "generation": "ef542e1e28db35c94753",
+  "province": {
+    "id": "28",
+    "name": "Madrid"
+  },
+  "schema_version": "1.1.0",
   "sites": [
     {
       "address": "Calle de Ejemplo 1",
@@ -16,7 +20,8 @@
               "max_power_kw": "150",
               "max_voltage_v": 920,
               "power_type": "DC",
-              "standard": "IEC_62196_T2_COMBO"
+              "standard": "IEC_62196_T2_COMBO",
+              "power_inconsistent": false
             },
             {
               "format": "SOCKET",
@@ -25,7 +30,8 @@
               "max_power_kw": "22",
               "max_voltage_v": 400,
               "power_type": "AC_3_PHASE",
-              "standard": "IEC_62196_T2"
+              "standard": "IEC_62196_T2",
+              "power_inconsistent": false
             }
           ],
           "id": "ES*FSX*E0001",
@@ -146,11 +152,20 @@
       ],
       "facilities": [],
       "id": "2026000001",
-      "location": { "latitude": 40.4168, "longitude": -3.7038 },
+      "location": {
+        "latitude": 40.4168,
+        "longitude": -3.7038
+      },
       "municipality": "Madrid",
       "name": "Emplazamiento sintético",
-      "opening_hours": { "kind": "24/7", "periods": [] },
-      "operator": { "code": "ES*FSX", "name": "Operador sintético de pruebas" },
+      "opening_hours": {
+        "kind": "24/7",
+        "periods": []
+      },
+      "operator": {
+        "code": "ES*FSX",
+        "name": "Operador sintético de pruebas"
+      },
       "parking_type": "EN LA CALLE",
       "postal_code": "28001"
     }

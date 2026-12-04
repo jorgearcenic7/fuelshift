@@ -22,6 +22,7 @@ SCHEMA_NAMES = [
     "monthly-history",
     "charging-manifest",
     "charging-province",
+    "charging-index",
 ]
 EXAMPLES = {
     "miteco/manifest.json": "miteco-manifest",
@@ -32,6 +33,7 @@ EXAMPLES = {
     "historico-miteco/serie.json": "monthly-history",
     "recarga/manifest.json": "charging-manifest",
     "recarga/provinces/28.json": "charging-province",
+    "recarga/index.json": "charging-index",
 }
 
 
@@ -97,3 +99,16 @@ def test_schema_rejects_fields_outside_the_contract() -> None:
 
     assert any("undeclared" in message for message in reported)
     assert any(message.startswith("stations/1/locality") for message in reported)
+
+
+def test_charging_example_shares_one_generation() -> None:
+    base = CONTRACTS / "examples" / "recarga"
+    manifest = read_json(base / "manifest.json")
+    index = read_json(base / "index.json")
+    generations = {manifest["generation"], index["generation"]} | {
+        read_json(base / province["file"])["generation"] for province in manifest["provinces"]
+    }
+    assert len(generations) == 1
+    assert [row[0] for row in index["sites"]] == [
+        site["id"] for site in read_json(base / "provinces" / "28.json")["sites"]
+    ]

@@ -112,7 +112,18 @@ describe("layerVisibility", () => {
       "station-cluster-count",
       "station-points-halo",
       "station-points",
+      "cluster-charging-badge",
+      "cluster-charging-badge-count",
+      "charging-points-halo",
+      "charging-points",
+      "charging-points-warning",
     ]);
+  });
+
+  it("oculta también los cargadores en el mapa de calor de carburantes", () => {
+    const heat = layerVisibility("heat");
+    expect(heat["charging-points"]).toBe("none");
+    expect(heat["cluster-charging-badge"]).toBe("none");
   });
 });
 
