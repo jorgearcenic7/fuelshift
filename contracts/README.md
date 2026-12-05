@@ -5,7 +5,8 @@ y lee la web, y los del histórico, que se guardan en la rama `data/historico` y
 «Estadísticas». Los esquemas usan JSON Schema 2020-12.
 
 La [automatización RIPREE](../docs/ripree-automation.md) reutiliza estos contratos,
-sin activarse por defecto. El recibo operativo `/data/publication.json` enlaza por
+ya operativa para RIPREE según el estado confirmado por el propietario. REVE sigue
+desactivado. El recibo operativo `/data/publication.json` enlaza por
 hash los artefactos elegidos; no cambia los contratos de carburantes ni recarga.
 
 | Esquema                                 | Archivo publicado                                                     | Productor                          | Consumidor                          |
@@ -16,9 +17,9 @@ hash los artefactos elegidos; no cambia los contratos de carburantes ni recarga.
 | `schemas/history-national.schema.json`  | `data/historico/nacional.json`                                        | `scripts/price-history.mjs`        | `src/data/price-history.ts`         |
 | `schemas/history-province.schema.json`  | `data/historico/provincias/NN.json`                                   | `scripts/price-history.mjs`        | `src/data/price-history.ts`         |
 | `schemas/monthly-history.schema.json`   | `data/historico-miteco/sets/<generación>/<ámbito>/<combustible>.json` | `pipeline/` (`monthly_history.py`) | `src/data/monthly-history.ts`       |
-| `schemas/charging-manifest.schema.json` | `data/recarga/manifest.json` (preparación local; sin publicar)        | `pipeline/` (`charging/`)          | `scripts/prepare-charging-data.mjs` |
-| `schemas/charging-index.schema.json`    | `data/recarga/index.json` (preparación local; sin publicar)           | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
-| `schemas/charging-province.schema.json` | `data/recarga/provinces/NN.json` (preparación local; sin publicar)    | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
+| `schemas/charging-manifest.schema.json` | `data/recarga/manifest.json`                                          | `pipeline/` (`charging/`)          | `scripts/prepare-charging-data.mjs` |
+| `schemas/charging-index.schema.json`    | `data/recarga/index.json`                                             | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
+| `schemas/charging-province.schema.json` | `data/recarga/provinces/NN.json`                                      | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
 
 `examples/` contiene un documento válido por esquema. Sus datos son ficticios y lo declaran en
 `source.attribution`; no proceden de MITECO. El ejemplo mensual `historico-miteco/serie.json`
@@ -52,8 +53,13 @@ identificadores únicos, fechas crecientes) siguen comprobándose en el código 
 
 ## Versionado
 
-Todos los archivos declaran `schema_version: "1.0.0"`. Los lectores actuales exigen
-exactamente esa versión.
+Carburantes e históricos usan `schema_version: "1.0.0"`; recarga usa `1.1.0`.
+Los lectores actuales comprueban versiones exactas. El contrato de recarga 1.2.0
+está aprobado para diseño en la [ADR 0011](../docs/decisions/0011-planificador-electrico-unificado.md),
+pero todavía no se implementa ni se publica. Su [migración por PR](../docs/planificador-electrico-plan.md)
+prepara primero todos los lectores, validadores, respaldos y vigilancia; después
+promueve el productor. El número de versión menor no implica que un lector
+antiguo pueda interpretar el formato nuevo.
 
 - Campo opcional nuevo o valor nuevo en un enumerado que los lectores ignoran: versión menor
   (`1.1.0`).
@@ -61,5 +67,7 @@ exactamente esa versión.
   mayor (`2.0.0`), con lectores actualizados antes de publicar.
 - Aclaraciones en descripciones sin cambiar la forma: no cambian la versión.
 
-Un cambio de versión modifica a la vez el esquema, su ejemplo, el productor y el consumidor, en
-la misma pull request.
+Un cambio de versión exige concordancia entre esquema, ejemplo, productor y
+consumidor antes de publicar. Para la migración de recarga 1.2.0, la ADR 0011
+establece PR separadas: lectores duales antes del productor. Los esquemas y
+respaldos 1.1.0 se conservan; no se convierten sus bytes, generaciones o fechas.

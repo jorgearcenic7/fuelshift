@@ -6,14 +6,16 @@ y [guía compartida de código y pruebas](../CODEX-NAVIGATION-GUIDE.md).
 
 ## Arquitectura y contratos
 
-| Referencia                                              | Cuándo consultarla                                                                            |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| [Decisiones de arquitectura](decisions/README.md)       | Antes de cambiar una decisión; comprobar su estado, no asumir que una propuesta está aprobada |
-| [Contratos publicados](../contracts/README.md)          | Esquemas, ejemplos y relación productor/consumidor                                            |
-| [Fuente oficial de carburantes](data-contract.md)       | Respuesta de origen MITECO y reglas de normalización                                          |
-| [JSON estático de carburantes](static-data-contract.md) | Salida propia de FuelShift; es distinto del contrato de origen                                |
-| [Recarga eléctrica](movilidad-electrica.md)             | RIPREE, límites de los datos y REVE desactivado                                               |
-| [Investigación de rutas](rutas-research.md)             | Proveedor, licencias, cuotas y fundamentos de rutas                                           |
+| Referencia                                                                             | Cuándo consultarla                                                                            |
+| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [Decisiones de arquitectura](decisions/README.md)                                      | Antes de cambiar una decisión; comprobar su estado, no asumir que una propuesta está aprobada |
+| [Contratos publicados](../contracts/README.md)                                         | Esquemas, ejemplos y relación productor/consumidor                                            |
+| [Fuente oficial de carburantes](data-contract.md)                                      | Respuesta de origen MITECO y reglas de normalización                                          |
+| [JSON estático de carburantes](static-data-contract.md)                                | Salida propia de FuelShift; es distinto del contrato de origen                                |
+| [Recarga eléctrica](movilidad-electrica.md)                                            | RIPREE, límites de los datos y REVE desactivado                                               |
+| [Planificador eléctrico: ADR 0011](decisions/0011-planificador-electrico-unificado.md) | Decisiones aprobadas, curvas AC/DC, estados de potencia y límites                             |
+| [Plan de PR eléctricas](planificador-electrico-plan.md)                                | Compatibilidad y arquitectura primero; dominio, optimización e integración después            |
+| [Investigación de rutas](rutas-research.md)                                            | Proveedor, licencias, cuotas y fundamentos de rutas                                           |
 
 ## Desarrollo y diseño
 
@@ -28,7 +30,8 @@ y [guía compartida de código y pruebas](../CODEX-NAVIGATION-GUIDE.md).
 ## Datos, operación y publicación
 
 La [automatización RIPREE](ripree-automation.md) describe la entrega al publicador
-único, recuperación por fuente, presupuestos y activación pendiente del propietario.
+único, recuperación por fuente y presupuestos. RIPREE ya opera en producción según
+el estado confirmado por el propietario; REVE permanece desactivado.
 
 | Referencia                                             | Cuándo consultarla                                                                     |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------- |

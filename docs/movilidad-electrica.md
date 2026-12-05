@@ -2,8 +2,13 @@
 
 Integración eléctrica: fuentes verificadas, contrato de datos, ingesta y procedimiento seguro
 de activación ([ADR 0009](decisions/0009-datos-de-recarga-electrica.md)), y mapa energético
-unificado ([ADR 0010](decisions/0010-mapa-energetico-unificado.md)). Todavía no hay publicación
-automática de `recarga/` ni consultas autenticadas a REVE, que sigue desactivado.
+unificado ([ADR 0010](decisions/0010-mapa-energetico-unificado.md)). RIPREE ya opera
+en producción con 12.178 emplazamientos, según confirmación del propietario para
+la [ADR 0011](decisions/0011-planificador-electrico-unificado.md), de 5 de diciembre
+de 2026. No se ha comprobado producción de nuevo durante esta redacción. Los
+recuentos históricos de descargas que siguen mantienen sus fechas originales.
+REVE permanece desactivado. El [plan de implementación](planificador-electrico-plan.md)
+ordena el contrato 1.2.0, la arquitectura común y el futuro motor eléctrico.
 
 ## Fuentes verificadas (30/11/2026)
 
@@ -272,12 +277,17 @@ Se comprobarán con la primera consulta autorizada, una página por recurso:
    EVSE («1», «2»), los registros se pisarían y las tarifas se asignarían mal.
 10. Qué rol tiene la clave concedida y si el límite efectivo es 5 por URL o 5 en total.
 
-## Siguientes fases
+## Estado y siguientes fases
 
-1. **Mapa único** (implementado, ADR 0010): índice ligero, gasolineras y cargadores en el
-   mismo mapa, filtros y fichas. La [automatización](ripree-automation.md) está preparada;
-   `RIPREE_ENABLED` permanece desactivado hasta autorización del propietario.
-2. **Activación de REVE**: workflow y almacenamiento del estado aprobados en una PR propia.
-3. **Planificador eléctrico** en Rutas: selección de vehículo, compatibilidad de conectores,
-   curva de carga, pérdidas y coste con tarifas reales, separado del algoritmo de repostaje.
-4. **Comparador y estadísticas** con precios de recarga reales.
+1. **Mapa único** implementado y catálogo RIPREE ya publicado; la
+   [automatización](ripree-automation.md) conserva su control operativo y respaldos.
+2. **Planificador eléctrico unificado**: diseño D1–D7 aprobado en ADR 0011,
+   implementación pendiente según su [plan de PR](planificador-electrico-plan.md).
+   Primero compatibilidad y arquitectura; después dominio y optimizador; por
+   último integración visual. Rápida y equilibrada no requieren tarifas; económica
+   exige precios suficientes y admite tarifas personalizadas identificadas.
+3. **REVE** sigue desactivado y no es una dependencia de este plan. Una eventual
+   activación requiere autorización específica; no se presupone aprobada ni se
+   activa para completar precios desconocidos.
+4. **Comparador y estadísticas con precios reales de recarga** quedan fuera de
+   esta fase y requieren su propio alcance.
