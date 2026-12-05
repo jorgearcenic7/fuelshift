@@ -1,8 +1,12 @@
 # Automatización de RIPREE y publicación conjunta
 
-Implementación preparada, **sin activar RIPREE**. `RIPREE_ENABLED` debe permanecer
-ausente o en `false` hasta autorización expresa del propietario. REVE sigue
-desactivado; estos workflows no reciben su clave. No cambia el Worker de rutas.
+RIPREE **ya funciona en producción**, con 12.178 emplazamientos según el estado
+confirmado por el propietario al aprobar la ADR 0011 (5 de diciembre de 2026).
+No se ha realizado una comprobación remota durante esta actualización documental.
+`RIPREE_ENABLED` conserva el control operativo; REVE sigue desactivado y estos
+workflows no reciben su clave. No cambia el Worker de rutas. La futura
+[migración de contrato](planificador-electrico-plan.md) debe conservar esta entrega
+y sus respaldos mientras prepara lectores compatibles antes del productor 1.2.0.
 
 ## Flujo y responsabilidades
 
@@ -122,6 +126,9 @@ garantizar el consumo de otras aplicaciones ni modificar la facturación de la c
 No activar si esos requisitos no se cumplen; no contratar un plan para evitar un límite.
 
 ## Activación y recuperación operativa
+
+Los pasos de activación siguientes se aplican a nuevas instalaciones o
+reactivaciones autorizadas; no indican que RIPREE siga pendiente de activarse.
 
 1. Revisar y fusionar la PR mediante el propietario. Confirmar configuración del
    publicador y del entorno `production`, alertas y requisitos de coste anteriores.
