@@ -13,8 +13,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "e2e/**"],
     coverage: {
       // Lógica sin React: dominio, contrato de datos, utilidades y Worker de rutas.
-      // Los scripts de despliegue se prueban ejecutándolos como procesos, que v8
-      // no mide aquí.
+      // Los scripts se miden por separado con npm run test:coverage:scripts.
       include: [
         "src/lib/**/*.ts",
         "src/domain/**/*.ts",

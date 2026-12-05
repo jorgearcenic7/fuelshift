@@ -34,10 +34,10 @@ jobs:
       actions: read
       issues: write
     env:
-      GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       ALERT_LABEL: alerta-produccion
       SITE_URL: https://fuelshift.pages.dev
+      RIPREE_ENABLED: ${{ vars.RIPREE_ENABLED }}
 
     steps:
       - name: Obtener los scripts
@@ -53,12 +53,21 @@ jobs:
 
       # Las últimas ejecuciones de la ingesta, para detectar fallos seguidos.
       - name: Leer las últimas ejecuciones de la ingesta
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           gh run list --workflow deploy-cloudflare.yml --branch main --limit 5 \
             --json status,conclusion,createdAt,url > "$RUNNER_TEMP/runs.json" ||
             echo null > "$RUNNER_TEMP/runs.json"
+          if [[ "$RIPREE_ENABLED" == "true" ]]; then
+            gh run list --workflow update-ripree.yml --branch main --limit 5 \
+              --json status,conclusion,createdAt,url > "$RUNNER_TEMP/ripree-runs.json" ||
+              echo null > "$RUNNER_TEMP/ripree-runs.json"
+          else
+            echo null > "$RUNNER_TEMP/ripree-runs.json"
+          fi
 
       # Si el propio script fallara, el paso siguiente lo trata como alerta.
       - name: Comprobar la web publicada
@@ -70,6 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           args=("$SITE_URL" --runs "$RUNNER_TEMP/runs.json" --report "$RUNNER_TEMP/informe.md")
+          args+=(--ripree-runs "$RUNNER_TEMP/ripree-runs.json")
           if [[ "$SIMULATE" == "true" ]]; then args+=(--simulate); fi
           node scripts/monitor-production.mjs "${args[@]}"
 
@@ -77,6 +87,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           STATUS: ${{ steps.check.outputs.status }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |

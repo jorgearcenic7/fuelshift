@@ -23,15 +23,16 @@ Actions y un único servicio dinámico, el intermediario de rutas, en planes gra
 La visión es **un único mapa energético** con gasolineras, cargadores e instalaciones mixtas, y
 **un único planificador de rutas** que se adapte al vehículo elegido (gasolina, diésel o
 eléctrico). El mapa energético ya está implementado con los puntos de recarga oficiales de
-RIPREE; se publicará cuando se apruebe el workflow que sube esos datos.
+RIPREE. Su [automatización](docs/ripree-automation.md) está preparada, con
+`RIPREE_ENABLED` desactivado hasta autorización del propietario.
 
 ## Estado de las funcionalidades
 
-| Estado                                                  | Funcionalidad                                                                                                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Publicado** en producción                             | Mapa de gasolineras con filtros, ranking, mapa de calor y fichas · Repostar cerca de mí y durante un viaje (ahorro neto por carretera) · Sección **Rutas** con una parada recomendada · Comparador de gasto energético · Estadísticas, histórico diario desde octubre de 2026 y mensual oficial desde 2007 · Página de privacidad                                                           |
-| **Implementado**, pendiente de despliegue o integración | **Planificador de varias paradas en Rutas**: estrategias, itinerario, confirmación con la ruta real y navegación libre del mapa (se publica con el siguiente despliegue) · Ingesta oficial de **puntos de recarga** RIPREE y cliente REVE (REVE desactivado) · **Mapa energético único** con gasolineras y cargadores (los datos de recarga se preparan en local hasta aprobar su workflow) |
-| **Planificado**                                         | Publicación automática de los datos de recarga · Planificador eléctrico · Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                                                                           |
+| Estado                                                  | Funcionalidad                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Publicado** en producción                             | Mapa de gasolineras con filtros, ranking, mapa de calor y fichas · Repostar cerca de mí y durante un viaje (ahorro neto por carretera) · Sección **Rutas** con una parada recomendada · Comparador de gasto energético · Estadísticas, histórico diario desde octubre de 2026 y mensual oficial desde 2007 · Página de privacidad                                                       |
+| **Implementado**, pendiente de despliegue o integración | **Planificador de varias paradas en Rutas**: estrategias, itinerario, confirmación con la ruta real y navegación libre del mapa (se publica con el siguiente despliegue) · Ingesta oficial de **puntos de recarga** RIPREE y cliente REVE (REVE desactivado) · **Mapa energético único** con gasolineras y cargadores (automatización RIPREE preparada, desactivada hasta autorización) |
+| **Planificado**                                         | Publicación automática de los datos de recarga · Planificador eléctrico · Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                                                                       |
 
 Los cambios aún no etiquetados están en «Sin publicar» del [CHANGELOG](CHANGELOG.md). La última
 versión etiquetada es la **1.1.0** (16 de noviembre de 2026).
@@ -142,8 +143,8 @@ estado propuesta) muestra gasolineras y cargadores en el mismo mapa:
 - Sin datos inventados: precio y disponibilidad figuran como «no informados», con su motivo.
   Las potencias DC que RIPREE declara por encima de tensión × intensidad se muestran como
   «potencia declarada» con aviso y no cuentan para filtrar ni ordenar por potencia.
-- En producción aparecerá «Puntos de recarga: datos aún no publicados» hasta que se apruebe el
-  workflow de `recarga/`, que irá en una PR aparte.
+- En producción aparecerá «Puntos de recarga: datos aún no publicados» hasta que el propietario
+  autorice activar la automatización y se publique el primer conjunto validado.
 
 Fuentes verificadas, dudas abiertas y procedimiento de activación en
 [`docs/movilidad-electrica.md`](docs/movilidad-electrica.md).

@@ -142,7 +142,7 @@ modificación del archivo.
 
 Para verlo en el mapa local, `npm run data:prepare-charging` valida el conjunto con
 `scripts/charging-dataset.mjs` y sustituye de golpe `public/data/recarga/` (solo acepta un
-destino llamado `recarga`). Ese módulo, pensado para la futura publicación automática:
+destino llamado `recarga`). Ese módulo se reutiliza en la [publicación automática](ripree-automation.md):
 
 - comprueba los tres documentos contra sus esquemas;
 - comprueba tamaños, hashes, recuentos, generación y la correspondencia completa del índice
@@ -275,7 +275,8 @@ Se comprobarán con la primera consulta autorizada, una página por recurso:
 ## Siguientes fases
 
 1. **Mapa único** (implementado, ADR 0010): índice ligero, gasolineras y cargadores en el
-   mismo mapa, filtros y fichas. Falta el workflow que publique `recarga/`, en una PR propia.
+   mismo mapa, filtros y fichas. La [automatización](ripree-automation.md) está preparada;
+   `RIPREE_ENABLED` permanece desactivado hasta autorización del propietario.
 2. **Activación de REVE**: workflow y almacenamiento del estado aprobados en una PR propia.
 3. **Planificador eléctrico** en Rutas: selección de vehículo, compatibilidad de conectores,
    curva de carga, pérdidas y coste con tarifas reales, separado del algoritmo de repostaje.

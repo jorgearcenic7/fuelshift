@@ -326,6 +326,11 @@ export async function validateChargingDataset(source) {
  * carpetas reales dentro de `root`, nunca enlaces ni junctions.
  */
 export async function replaceChargingDataset(root, destination, validated) {
+  return replaceStaticDataset(root, destination, validated);
+}
+
+// Misma sustitución física para los conjuntos completos del publicador.
+export async function replaceStaticDataset(root, destination, validated) {
   await assertPhysicalPath(root, destination, "El destino");
   const parent = path.dirname(destination);
   await mkdir(parent, { recursive: true });
@@ -344,8 +349,14 @@ export async function replaceChargingDataset(root, destination, validated) {
       path.join(temporary, "manifest.json"),
       validated.manifestBytes,
     );
-    await writeFile(path.join(temporary, "index.json"), validated.indexBytes);
+    if (validated.indexBytes) {
+      await writeFile(path.join(temporary, "index.json"), validated.indexBytes);
+    }
     for (const { file, bytes } of validated.files) {
+      await assertPhysicalPath(temporary, path.resolve(temporary, file), file);
+      await mkdir(path.dirname(path.join(temporary, file)), {
+        recursive: true,
+      });
       await writeFile(path.join(temporary, ...file.split("/")), bytes);
     }
     const previous = await lstatOrNull(destination);

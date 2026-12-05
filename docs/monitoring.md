@@ -35,6 +35,19 @@ Los umbrales están en `DEFAULTS` dentro del script.
 
 ## Cómo llega la alerta
 
+La [automatización RIPREE](ripree-automation.md) añade comprobación del recibo,
+fecha de descarga de recarga (máximo 72 horas), hash y generación del índice y de
+una provincia. La verificación completa se realiza tras cada despliegue. Con
+`RIPREE_ENABLED=true` se revisan también sus ejecuciones consecutivas; con el
+interruptor cerrado y sin datos publicados, la ausencia de recarga es normal.
+Con el interruptor cerrado y datos ya publicados se comprueba su integridad, pero
+no se alerta por antigüedad ni por el fallback anterior de RIPREE. Una fuente
+publicada que desaparezca o esté corrupta sigue generando alerta. MITECO conserva
+sus alertas aunque RIPREE esté apagado. El publicador informa al final de los
+outcomes originales de ingesta MITECO y entrega mensual, sin impedir antes una
+publicación válida de la otra fuente. El resumen distingue una publicación
+verificada de un fallo posterior al guardar su respaldo.
+
 - Si algo falla, el workflow abre **una** incidencia con la etiqueta `alerta-produccion` y una
   tabla con cada comprobación. GitHub notifica la incidencia nueva al propietario del
   repositorio (correo y campana), que lo vigila por defecto.

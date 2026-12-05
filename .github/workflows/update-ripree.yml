@@ -1,0 +1,74 @@
+name: Actualización RIPREE
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ripree-ingestion
+  cancel-in-progress: false
+
+jobs:
+  update:
+    # Ausente o false: no instala, descarga ni entrega datos. No activar en esta PR.
+    if: github.ref == 'refs/heads/main' && github.event.repository.private == false && vars.RIPREE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONPATH: pipeline/src
+      FUELSHIFT_REVE_ENABLED: "false"
+      CLOUDFLARE_PAGES_URL: ${{ vars.CLOUDFLARE_PAGES_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Instalar dependencias Node.js revisadas
+        run: npm ci
+      - name: Validar origen y coste cero
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GITHUB_REPOSITORY_VISIBILITY="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.visibility')"
+          node scripts/energy-delivery.mjs guard
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias Python revisadas
+        run: python -m pip install -r requirements-dev.lock
+      - name: Recuperar la referencia completa anterior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/energy-delivery.mjs recover recarga
+      - name: Descargar RIPREE y validar una generación completa
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d data/processed/recarga ]]; then
+            cp -a data/processed/recarga data/processed/recarga-candidate
+          fi
+          python -m fuelshift_data.charging publicar --output data/processed/recarga-candidate
+          node scripts/energy-delivery.mjs validate-ripree data/processed/recarga-candidate
+      - name: Comprobar el presupuesto compartido de artefactos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        id: storage
+        run: node scripts/energy-delivery.mjs storage ripree-dataset data/processed/recarga-candidate
+      - name: Entregar solo el conjunto normalizado
+        if: steps.storage.outputs.upload == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ripree-dataset
+          path: data/processed/recarga-candidate/
+          retention-days: 3
+          compression-level: 9
+          if-no-files-found: error
+          overwrite: true
