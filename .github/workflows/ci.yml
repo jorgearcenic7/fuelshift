@@ -183,6 +183,9 @@ jobs:
       - name: Ejecutar tests con cobertura
         run: npm run test:coverage
 
+      - name: Medir cobertura de los scripts de entrega
+        run: npm run test:coverage:scripts
+
       - name: Generar exportación estática
         # URL pública del Worker de rutas (ADR 0007); Next.js la incrusta al compilar.
         env:

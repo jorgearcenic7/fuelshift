@@ -27,6 +27,9 @@ y [guía compartida de código y pruebas](../CODEX-NAVIGATION-GUIDE.md).
 
 ## Datos, operación y publicación
 
+La [automatización RIPREE](ripree-automation.md) describe la entrega al publicador
+único, recuperación por fuente, presupuestos y activación pendiente del propietario.
+
 | Referencia                                             | Cuándo consultarla                                                                     |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | [Histórico diario](price-history.md)                   | Registro y conservación de observaciones; ADR 0005                                     |

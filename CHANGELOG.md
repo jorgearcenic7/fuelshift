@@ -7,6 +7,17 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (automatización RIPREE, desactivada)
+
+- Ingesta diaria independiente a las 05:17 UTC, entrega validada al publicador único
+  de Pages y recuperación completa por fuente, sin activar `RIPREE_ENABLED` ni REVE.
+- Validación de procedencia, esquemas, hashes, tamaños y generaciones; conservación
+  de fechas, estadísticas e históricos ante fallos independientes.
+- Recibo público y comprobación posterior de todos los archivos. Respaldos temporales
+  de tres días, presupuestos de almacenamiento y protección de `workflow_run`.
+- Vigilancia de recarga y guía de activación, coste cero y recuperación en
+  [automatización RIPREE](docs/ripree-automation.md).
+
 ### Añadido (mapa energético unificado, ADR 0010)
 
 - Gasolineras y puntos de recarga RIPREE en el mismo mapa, con una sola fuente agrupada: los

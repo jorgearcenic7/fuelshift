@@ -143,8 +143,8 @@ está comprobado en la validación del workflow:
      (`restore`), que nunca sustituye un registro válido de la rama;
    - no existe: aviso; se republica la copia publicada, si la hay, para no borrarla; no se
      registra ni se guarda nada;
-   - error: se reconstruye desde la copia publicada; si tampoco es posible, los precios se
-     actualizan sin histórico en esa ejecución.
+   - error: se reconstruye desde la copia publicada o un snapshot completo validado;
+     sin una copia recuperable se bloquea el despliegue para no borrar el histórico.
 2. **Controles y build** se ejecutan también con precios idénticos, porque hace falta la
    instantánea para registrar el día. Con el histórico desactivado se mantiene la salida temprana.
 3. **Registrar** el día (solo si se leyó la rama o la copia publicada) y **publicar** todo el
@@ -159,8 +159,9 @@ está comprobado en la validación del workflow:
 6. **Desplegar** si cambiaron los precios o si `deploy` es `true`. Con precios idénticos y el día
    ya registrado, termina sin desplegar.
 
-Del paso 3 al 5, todos tienen `continue-on-error`: un fallo del histórico nunca bloquea la
-actualización de precios.
+El registro, la decisión y el guardado toleran fallos. La recuperación y publicación
+completas son obligatorias: no se despliegan precios a costa de borrar observaciones
+ya publicadas. El respaldo conjunto se describe en [automatización RIPREE](ripree-automation.md).
 
 7. **`registrar-historico`**, job aparte con `contents: write` como único permiso, sin entorno,
    sin secretos y sin `npm ci`. Se ejecuta solo si `history_delivered` es `true`, sea cual sea el
@@ -240,10 +241,9 @@ activación en otro repositorio o tras desactivarla:
 
 ## Desactivar con seguridad
 
-Borrar la variable `HISTORY_ENABLED` o darle otro valor. El workflow vuelve al comportamiento
-anterior en la siguiente ejecución, la rama queda intacta y la web muestra el último histórico
-publicado hasta el siguiente despliegue, que ya no lo incluirá («Todavía no hay histórico»). Para
-reanudar, volver a poner `true`: los días intermedios quedan como huecos.
+Borrar la variable `HISTORY_ENABLED` o darle otro valor. Se dejan de registrar y guardar
+observaciones nuevas; la rama y el histórico ya publicado se conservan también en los
+siguientes despliegues. Para reanudar, volver a poner `true`: los días intermedios quedan como huecos.
 
 ## Uso local
 

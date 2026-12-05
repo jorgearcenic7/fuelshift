@@ -4,16 +4,11 @@ on:
   schedule:
     - cron: "0 */4 * * *"
   workflow_run:
-    workflows: ["Histórico mensual MITECO"]
+    workflows: ["Histórico mensual MITECO", "Actualización RIPREE"]
     branches: [main]
     types: [completed]
   workflow_dispatch:
     inputs:
-      allow_missing_published_manifest:
-        description: Permitir el primer despliegue sin manifiesto publicado
-        required: true
-        type: boolean
-        default: false
       force_deploy:
         description: Publicar cambios de código aunque los datos sean idénticos
         required: true
@@ -34,10 +29,14 @@ jobs:
     name: validar-construir-desplegar
     if: >-
       github.ref == 'refs/heads/main' &&
+      github.event.repository.private == false &&
       (github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository))
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      (github.event.workflow_run.path == '.github/workflows/update-miteco-history.yml' ||
+       (github.event.workflow_run.path == '.github/workflows/update-ripree.yml' && vars.RIPREE_ENABLED == 'true'))))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -50,11 +49,14 @@ jobs:
       PYTHONPATH: pipeline/src
       CLOUDFLARE_PAGES_PROJECT_NAME: ${{ vars.CLOUDFLARE_PAGES_PROJECT_NAME }}
       CLOUDFLARE_PAGES_URL: ${{ vars.CLOUDFLARE_PAGES_URL }}
+      RIPREE_ENABLED: ${{ vars.RIPREE_ENABLED }}
+      FUELSHIFT_REVE_ENABLED: "false"
 
     steps:
       - name: Obtener el repositorio
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Preparar Python
@@ -73,6 +75,21 @@ jobs:
       - name: Instalar dependencias Python
         run: python -m pip install -r requirements-dev.lock
 
+      - name: Instalar dependencias Node.js
+        run: npm ci
+
+      - name: Validar el disparador y coste cero
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          export GITHUB_REPOSITORY_VISIBILITY="$(gh api "repos/$GITHUB_REPOSITORY" --jq '.visibility')"
+          node scripts/energy-delivery.mjs guard
+
+      - name: Recuperar ambos conjuntos completos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/energy-delivery.mjs recover
+
       - name: Validar configuración pública
         shell: bash
         run: |
@@ -86,6 +103,7 @@ jobs:
       # paso también protege el histórico si su actualización está desactivada.
       - name: Recuperar y validar el último histórico mensual
         id: monthly_delivery
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -102,47 +120,31 @@ jobs:
           done
           python -m fuelshift_data.monthly_delivery recover --site-url "$CLOUDFLARE_PAGES_URL" "${artifact_args[@]}"
 
-      - name: Recuperar el último manifiesto publicado
-        env:
-          ALLOW_MISSING_PUBLISHED_MANIFEST: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_missing_published_manifest == true }}
-        run: npm run data:seed-published
+      - name: Recuperar el mensual del respaldo ante un fallo temporal
+        if: steps.monthly_delivery.outcome == 'failure'
+        run: node scripts/energy-delivery.mjs monthly-fallback
 
-      - name: Conservar la referencia publicada
-        id: published
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -f data/processed/miteco/manifest.json ]]; then
-            cp data/processed/miteco/manifest.json "$RUNNER_TEMP/published-manifest.json"
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-          fi
+      - name: Comprobar el histórico mensual elegido
+        run: python -m fuelshift_data.monthly_delivery check
 
       - name: Descargar y validar los datos oficiales de MITECO
-        run: python -m fuelshift_data --output data/processed/miteco
+        id: miteco_ingestion
+        continue-on-error: true
+        run: |
+          cp -a data/processed/miteco data/processed/miteco-candidate
+          python -m fuelshift_data --output data/processed/miteco-candidate
 
-      - name: Comparar el contenido normalizado de las estaciones
+      - name: Elegir cada fuente sin mezclar generaciones
         id: data_change
         env:
+          GH_TOKEN: ${{ github.token }}
           FORCE_DEPLOY_REQUESTED: ${{ github.event_name == 'workflow_dispatch' && inputs.force_deploy == true }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ "${{ steps.published.outputs.available }}" == "true" ]]; then
-            node scripts/compare-miteco-data.mjs \
-              "$RUNNER_TEMP/published-manifest.json" \
-              data/processed/miteco/manifest.json
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
-            echo "forced=false" >> "$GITHUB_OUTPUT"
-            echo "Primer despliegue manual autorizado: se publicará el conjunto validado."
-          fi
+          MITECO_INGEST_OUTCOME: ${{ steps.miteco_ingestion.outcome }}
+        run: node scripts/energy-delivery.mjs select
 
       # Histórico diario (docs/price-history.md). Todos sus pasos dependen de
-      # la variable HISTORY_ENABLED: sin ella el workflow se comporta igual que
-      # antes. Solo se lee la rama de datos; nunca se ejecuta código de ella.
+      # la variable HISTORY_ENABLED. La copia ya publicada se conserva también
+      # con el registro apagado. Nunca se ejecuta código de la rama de datos.
       - name: Recuperar el histórico registrado
         id: history_source
         if: vars.HISTORY_ENABLED == 'true'
@@ -163,31 +165,20 @@ jobs:
               fi
               echo "source=branch" >> "$GITHUB_OUTPUT"
               echo "Histórico leído de data/historico."
-              # Completa la rama con días ya publicados cuyo guardado falló.
-              node scripts/price-history.mjs restore "$CLOUDFLARE_PAGES_URL" "$target/diario" ||
-                echo "::warning::No se pudo contrastar el histórico con la copia publicada."
               exit 0
             fi
           elif (( code == 2 )); then
             echo "::warning::La rama data/historico todavía no existe: no se registra ni se guarda nada."
             echo "source=missing" >> "$GITHUB_OUTPUT"
-            # Se republica lo ya publicado, si lo hay, para no borrar la copia.
-            node scripts/price-history.mjs restore "$CLOUDFLARE_PAGES_URL" "$target/diario" ||
-              echo "::warning::No se pudo leer la copia publicada; se publicará un histórico vacío."
             exit 0
           fi
 
-          echo "::warning::No se pudo leer data/historico; se recupera la copia publicada en producción."
-          if node scripts/price-history.mjs restore "$CLOUDFLARE_PAGES_URL" "$target/diario"; then
-            echo "source=site" >> "$GITHUB_OUTPUT"
-          else
-            echo "::warning::Histórico no disponible en esta ejecución; los precios se actualizan sin él."
-            echo "source=unavailable" >> "$GITHUB_OUTPUT"
-          fi
+          echo "::warning::No se pudo leer data/historico; history_guard exige recuperar el sitio o snapshot."
+          echo "source=site" >> "$GITHUB_OUTPUT"
 
-      - name: Instalar dependencias Node.js
-        if: steps.data_change.outputs.should_deploy == 'true' || vars.HISTORY_ENABLED == 'true' || steps.monthly_delivery.outputs.changed == 'true'
-        run: npm ci
+      - name: Conservar todo el histórico diario publicado
+        id: history_guard
+        run: node scripts/energy-delivery.mjs history
 
       - name: Ejecutar controles Python
         if: steps.data_change.outputs.should_deploy == 'true' || vars.HISTORY_ENABLED == 'true' || steps.monthly_delivery.outputs.changed == 'true'
@@ -204,10 +195,15 @@ jobs:
           npm run lint
           npm run typecheck
           npm run test:coverage
+          npm run test:coverage:scripts
 
       - name: Validar y preparar los datos estáticos
         if: steps.data_change.outputs.should_deploy == 'true' || vars.HISTORY_ENABLED == 'true' || steps.monthly_delivery.outputs.changed == 'true'
-        run: npm run data:prepare
+        run: |
+          test -f public/data/miteco/manifest.json
+          if [[ -f public/data/recarga/manifest.json ]]; then
+            node scripts/energy-delivery.mjs validate-ripree-retained public/data/recarga
+          fi
 
       - name: Generar la exportación estática
         if: steps.data_change.outputs.should_deploy == 'true' || vars.HISTORY_ENABLED == 'true' || steps.monthly_delivery.outputs.changed == 'true'
@@ -221,8 +217,8 @@ jobs:
       # Orden explícito: el histórico se recupera antes del build (rama y días
       # publicados que falten), después se registra el día y se publica todo en
       # out/, de modo que la observación nueva va en este mismo despliegue.
-      # Ningún paso del histórico bloquea la actualización de precios: todos
-      # continúan ante un error y las decisiones se toman en history_plan.
+      # Registrar y guardar siguen siendo tolerantes a fallos. La recuperación
+      # y publicación completas sí son obligatorias para no borrar el histórico.
       - name: Registrar la observación del día
         id: history_record
         if: >-
@@ -234,8 +230,7 @@ jobs:
 
       - name: Publicar el histórico en la exportación
         id: history_publish
-        if: vars.HISTORY_ENABLED == 'true' && steps.history_source.outputs.source != 'unavailable'
-        continue-on-error: true
+        if: vars.HISTORY_ENABLED == 'true'
         run: node scripts/price-history.mjs publish "$RUNNER_TEMP/historico/diario" out/data/historico
 
       # Decisiones con valores explícitos 'true'/'false', calculadas y probadas en
@@ -246,7 +241,7 @@ jobs:
         continue-on-error: true
         env:
           HISTORY_SOURCE: ${{ steps.history_source.outputs.source }}
-          HISTORY_RESTORED: ${{ steps.history_source.outputs.restored }}
+          HISTORY_RESTORED: ${{ steps.history_guard.outputs.restored }}
           HISTORY_STATUS: ${{ steps.history_record.outputs.history_status }}
           HISTORY_PUBLISH_OUTCOME: ${{ steps.history_publish.outcome }}
         run: node scripts/price-history.mjs plan
@@ -304,8 +299,16 @@ jobs:
           fi
           echo "Exportación verificada: $file_count archivos estáticos."
 
-      # Con precios idénticos también se despliega si cambió uno de los históricos.
+      - name: Escribir y validar el recibo del contenido elegido
+        if: steps.data_change.outputs.should_deploy == 'true' || steps.history_plan.outputs.deploy == 'true' || steps.monthly_delivery.outputs.changed == 'true'
+        env:
+          MITECO_STATUS: ${{ steps.data_change.outputs.miteco_status }}
+          RECARGA_STATUS: ${{ steps.data_change.outputs.recarga_status }}
+        run: node scripts/energy-delivery.mjs receipt out/data
+
+      # Este sigue siendo el único publicador y conserva su exclusión mutua.
       - name: Desplegar en Cloudflare Pages
+        id: deployment
         if: steps.data_change.outputs.should_deploy == 'true' || steps.history_plan.outputs.deploy == 'true' || steps.monthly_delivery.outputs.changed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -322,6 +325,58 @@ jobs:
             --branch=main \
             --commit-hash="$GITHUB_SHA" \
             --commit-dirty=false
+
+      - name: Comprobar el recibo y todos los datos publicados
+        id: publication_verify
+        if: steps.deployment.outcome == 'success'
+        run: node scripts/energy-delivery.mjs verify out/data
+
+      - name: Presupuestar el respaldo diario completo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        id: snapshot_budget
+        if: steps.deployment.outcome == 'success'
+        run: node scripts/energy-delivery.mjs storage energy-snapshot out/data
+
+      - name: Conservar el último conjunto comprobado
+        id: snapshot_upload
+        if: steps.snapshot_budget.outputs.upload == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: energy-snapshot
+          path: out/data/
+          retention-days: 3
+          compression-level: 9
+          if-no-files-found: error
+          overwrite: true
+
+      # Las fuentes se publican de forma independiente; se informa del outcome
+      # original aunque continue-on-error convierta la conclusión del paso.
+      - name: Informar del resultado de publicación y de los fallos tolerados
+        if: ${{ !cancelled() }}
+        env:
+          MITECO_OUTCOME: ${{ steps.miteco_ingestion.outcome }}
+          MONTHLY_OUTCOME: ${{ steps.monthly_delivery.outcome }}
+          DEPLOY_OUTCOME: ${{ steps.deployment.outcome }}
+          VERIFY_OUTCOME: ${{ steps.publication_verify.outcome }}
+          BUDGET_OUTCOME: ${{ steps.snapshot_budget.outcome }}
+          BACKUP_OUTCOME: ${{ steps.snapshot_upload.outcome }}
+        shell: bash
+        run: |
+          echo "Despliegue: $DEPLOY_OUTCOME; verificación: $VERIFY_OUTCOME; presupuesto: $BUDGET_OUTCOME; respaldo: $BACKUP_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$DEPLOY_OUTCOME" == "success" && "$VERIFY_OUTCOME" == "success" && ( "$BUDGET_OUTCOME" == "failure" || "$BACKUP_OUTCOME" == "failure" ) ]]; then
+            echo "::error::Publicación correcta; falló el respaldo posterior. Los datos ya están publicados."
+          fi
+          failed=false
+          if [[ "$MITECO_OUTCOME" == "failure" ]]; then
+            echo "::error::Falló la ingesta MITECO; se conservó el último válido."
+            failed=true
+          fi
+          if [[ "$MONTHLY_OUTCOME" == "failure" ]]; then
+            echo "::error::Falló la entrega mensual; se utilizó el respaldo validado."
+            failed=true
+          fi
+          if [[ "$failed" == "true" ]]; then exit 1; fi
 
   # Único job con permiso de escritura: no instala dependencias ni recibe
   # secretos. Escribe solo en data/historico, con push normal y reintentos.

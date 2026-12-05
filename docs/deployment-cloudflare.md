@@ -100,7 +100,7 @@ cron. No se añade almacenamiento de pago.
 Con el histórico activado (`HISTORY_ENABLED=true`, véase [price-history.md](price-history.md)), los
 controles y el build se ejecutan también con precios idénticos para registrar el día, y se
 despliega si el histórico gana o actualiza un día. Cada ejecución sigue desplegando como mucho una
-vez, así que el máximo mensual no cambia. Sin la variable, el comportamiento es el descrito arriba.
+vez, así que el máximo mensual no cambia. Sin la variable se conserva el histórico ya publicado, sin registrar observaciones nuevas.
 
 ## Ejecución manual
 
@@ -108,83 +108,28 @@ El workflow está en `main`, así que el botón **Run workflow** está disponibl
 
 1. Abrir **Actions > Actualización MITECO en Cloudflare Pages > Run workflow**.
 2. Seleccionar `main`.
-3. En el primer despliegue, y solo si todavía no existe
-   `/data/miteco/manifest.json`, activar `allow_missing_published_manifest`.
-4. En todos los despliegues posteriores dejar esa opción desactivada.
-5. Activar `force_deploy` solo cuando sea necesario publicar cambios de código aunque el contenido
-   de MITECO sea idéntico. Dejarlo desactivado para una comprobación ordinaria.
-6. Revisar el resultado de la comparación. Si hay cambios o se solicitó el forzado manual, deben
-   terminar correctamente los controles, la preparación de datos, el build y el control de límites
-   antes de Wrangler. Si no hay cambios, el workflow finaliza correctamente sin esos pasos.
+3. Activar `force_deploy` solo para publicar código aunque las fuentes no cambien.
+4. Revisar controles, build, límites, recibo y comprobación posterior al despliegue.
+
+La opción antigua `allow_missing_published_manifest` se retira: este es un publicador
+de un sitio existente, no un bootstrap sin referencias. Para una instalación nueva
+se necesita preparar y validar explícitamente un conjunto inicial completo.
 
 El workflow no responde a `push` ni a `pull_request`: fusionar cambios de código en `main` no los
 publica hasta la siguiente ejecución que despliegue (por cambio de datos o por `force_deploy`).
 
 ## Protección de los datos publicados
 
-Antes de la ingesta se descarga el manifiesto vigente desde `CLOUDFLARE_PAGES_URL`. Se exige
-HTTPS, `application/json`, contrato `1.0.0`, un `station_count` positivo y un tamaño máximo de
-1 MiB. Si la URL está configurada y la descarga o la validación falla, el workflow termina sin
-desplegar.
+La recuperación, selección independiente y respaldo de conjuntos completos se describen en
+[Automatización RIPREE](ripree-automation.md). Incluyen procedencia oficial, esquemas,
+hashes, tamaños, generaciones y conservación de las fechas originales. Un fallo de
+MITECO no impide publicar recarga si se conserva el último conjunto válido de carburantes,
+y viceversa. Sin respaldo íntegro de una fuente ya publicada se bloquea la entrega.
 
-La ingesta reutiliza ese recuento como referencia y aplica los controles documentados: al menos
-10 000 estaciones válidas, como máximo un 2 % de rechazos y como máximo un 20 % de descenso
-respecto a la versión publicada. Después, `npm run data:prepare` vuelve a validar rutas,
-recuentos, identificadores, tamaños y hashes. El build debe producir el manifiesto dentro de
-`out/`, no puede contener funciones ni enlaces simbólicos y debe respetar los límites de Pages
-Free.
+La ingesta de carburantes mantiene sus controles de volumen y calidad. El build debe
+conservar estadísticas e históricos y respetar los límites de activos estáticos de Pages.
+`force_deploy` no omite ninguna validación ni autoriza fuentes parciales.
 
-La excepción del primer despliegue es deliberadamente manual. La expresión del workflow solo la
-admite cuando el evento es `workflow_dispatch`; una ejecución programada ignora esa opción y
-bloquea la publicación si el manifiesto está ausente, corrupto, es incompatible o no se puede
-descargar. Permitir su ausencia cuando ya debería existir eliminaría la comparación histórica y
-debe considerarse un error operativo.
-
-`force_deploy` no modifica esta regla: forzar una publicación no permite continuar con un
-manifiesto ausente, corrupto o inaccesible, salvo la excepción independiente y exclusivamente
-manual del primer despliegue.
-
-## Fallos y recuperación
-
-- Si falla MITECO, cualquier validación, los tests o el build, corregir la causa y volver a
-  ejecutar el workflow. No hay que borrar ni reemplazar el despliegue vigente.
-- Si GitHub retrasa o descarta una ejecución programada, lanzar una ejecución manual sin activar
-  la excepción de primer despliegue. La siguiente ejecución programada también vuelve a comparar
-  contra la versión que siga publicada.
-- Si el manifiesto no se puede recuperar o validar, comprobar primero la URL pública y el estado
-  de Cloudflare. No activar la excepción manual salvo para el primer despliegue real.
-- Si Wrangler falla durante la carga, comprobar credenciales, nombre de proyecto y límites. Un
-  despliegue fallido no debe usarse como producción; verificar la URL vigente antes de reintentar.
-- Si una publicación completada presenta un problema no detectado, abrir el proyecto en
-  **Cloudflare > Workers & Pages > Deployments**, localizar el último despliegue de producción
-  válido y elegir **Rollback to this deployment**. Los previews no son destinos de rollback.
-- Tras recuperar, confirmar que `/data/miteco/manifest.json` corresponde al despliegue restaurado
-  antes de volver a ejecutar la ingesta.
-- Revocar y regenerar inmediatamente el token si pudiera haberse expuesto. Actualizar solo el
-  secreto del entorno de GitHub; no registrar su valor en incidencias o logs.
-
-Cloudflare documenta el procedimiento de
-[rollback de Pages](https://developers.cloudflare.com/pages/configuration/rollbacks/).
-
-## Coste y límites del plan gratuito
-
-Comprobado el 15 de noviembre de 2026 contra la documentación oficial:
-
-- Pages Free admite 500 despliegues al mes, 20 000 archivos por sitio, 25 MiB por archivo, un
-  despliegue concurrente, 100 dominios personalizados por proyecto y 100 proyectos por cuenta.
-- Las solicitudes a activos estáticos son gratuitas e ilimitadas. Añadir Pages Functions haría
-  aplicable la cuota de Workers, por lo que este workflow las rechaza explícitamente.
-- El repositorio público puede usar runners estándar de GitHub Actions sin coste de minutos. Si
-  el repositorio se vuelve privado, se aplicará la cuota y la facturación configurada en la
-  cuenta de GitHub.
-- No se usan productos de almacenamiento persistente: los datos vigentes forman parte del propio
-  despliegue estático. Con el histórico activado se sube un artefacto pequeño por ejecución que
-  registra, retenido 1 día, y los registros diarios se guardan en la rama `data/historico` del
-  mismo repositorio.
-
-Referencias: [límites de Pages](https://developers.cloudflare.com/pages/platform/limits/),
-[precios de activos estáticos](https://developers.cloudflare.com/pages/functions/pricing/) y
-[facturación de GitHub Actions](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
-
-Los límites y precios pueden cambiar. Se comprobaron por última vez el 15 de noviembre de 2026 y
-deben revisarse si cambia la visibilidad del repositorio, el plan o la frecuencia.
+Si Pages pierde la copia pública, seguir la [recuperación desde snapshot](ripree-automation.md#si-pages-pierde-los-datos-publicados).
+El respaldo tiene tres días de retención; no sustituye a una copia permanente.
+El resumen del workflow diferencia despliegue, verificación y respaldo posterior.

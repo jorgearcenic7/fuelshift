@@ -154,6 +154,8 @@ export async function runChecks({
   fetchImpl = fetch,
   options = DEFAULTS,
   simulate = false,
+  ripreeEnabled = false,
+  ripreeRuns = null,
 }) {
   const base = new URL(siteUrl);
   const at = (pathname) => new URL(pathname, base);
@@ -285,6 +287,20 @@ export async function runChecks({
   );
 
   results.push(checkIngestionRuns(runs, options.consecutiveFailures));
+  results.push(
+    await guard("Recarga y recibo", () =>
+      checkChargingPublication({
+        siteUrl,
+        fetchImpl,
+        now,
+        enabled: ripreeEnabled,
+      }),
+    ),
+  );
+  if (ripreeEnabled) {
+    const result = checkIngestionRuns(ripreeRuns, options.consecutiveFailures);
+    results.push({ ...result, name: "Ejecuciones RIPREE" });
+  }
 
   // Simulacro manual para probar de punta a punta que la alerta llega.
   if (simulate) {
@@ -296,15 +312,102 @@ export async function runChecks({
   return results;
 }
 
+// Vigilancia ligera: el publicador ya valida todos los archivos y esquemas.
+// Cada hora se contrasta el recibo, el índice y una provincia de recarga.
+export async function checkChargingPublication({
+  siteUrl,
+  fetchImpl = fetch,
+  now = new Date(),
+  enabled = false,
+}) {
+  const at = (pathname) => new URL(pathname, siteUrl);
+  const safeFetch = (url, options) =>
+    fetchImpl(url, { ...options, redirect: "error" });
+  const receiptResponse = await get(
+    at("/data/publication.json"),
+    safeFetch,
+    DEFAULTS.timeoutMs,
+  );
+  if (!receiptResponse.ok && receiptResponse.status !== 404)
+    throw new Error("Recibo no disponible.");
+  const receipt =
+    receiptResponse.status === 404 ? null : await receiptResponse.json();
+  if (receipt?.sources?.miteco?.status === "fallback")
+    throw new Error(
+      "La última publicación conservó carburantes tras un fallo de ingesta.",
+    );
+  const response = await get(
+    at("/data/recarga/manifest.json"),
+    safeFetch,
+    DEFAULTS.timeoutMs,
+  );
+  if (response.status === 404 && !receipt?.sources?.recarga && !enabled)
+    return ok(
+      "Recarga y recibo",
+      "RIPREE aún no publicado; ingesta desactivada.",
+    );
+  if (!response.ok) throw new Error("Falta el conjunto RIPREE esperado.");
+  const manifestBytes = Buffer.from(await response.arrayBuffer());
+  const manifest = JSON.parse(manifestBytes);
+  const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  if (
+    receipt?.version !== 1 ||
+    receipt.sources?.recarga?.manifest_sha256 !== hash(manifestBytes) ||
+    manifest.schema_version !== "1.1.0" ||
+    manifest.sources?.reve !== null ||
+    !/^[a-f0-9]{20}$/.test(manifest.generation)
+  )
+    throw new Error("Recibo y manifiesto RIPREE incompatibles.");
+  const freshness = checkDataAge(
+    manifest.retrieved_at,
+    now,
+    enabled ? 72 : Infinity,
+  );
+  if (!freshness.ok) throw new Error(`RIPREE: ${freshness.detail}`);
+  for (const entry of [manifest.index, manifest.provinces?.[0]]) {
+    if (!entry || !/^(?:index\.json|provinces\/\d{2}\.json)$/.test(entry.file))
+      throw new Error("Referencia RIPREE no válida.");
+    const content = await getJson(
+      at(`/data/recarga/${entry.file}`),
+      safeFetch,
+      DEFAULTS.timeoutMs,
+    );
+    if (
+      content.length !== entry.bytes ||
+      hash(content) !== entry.sha256 ||
+      JSON.parse(content).generation !== manifest.generation
+    )
+      throw new Error("Índice/provincia RIPREE corruptos o mezclados.");
+  }
+  if (
+    (enabled && receipt.sources.recarga.status === "fallback") ||
+    receipt.sources.miteco?.status === "fallback"
+  )
+    throw new Error(
+      "La última publicación conservó una fuente tras un fallo; revisar su ingesta.",
+    );
+  return ok(
+    "Recarga y recibo",
+    "Fecha, recibo, índice y provincia coherentes; REVE desactivado.",
+  );
+}
+
 // --- Entrada por línea de comandos ---------------------------------------------
 
 function parseArgs(argv) {
-  const args = { siteUrl: argv[0], runs: null, report: null, simulate: false };
+  const args = {
+    siteUrl: argv[0],
+    runs: null,
+    report: null,
+    simulate: false,
+    ripreeRuns: null,
+  };
   for (let index = 1; index < argv.length; index += 1) {
     const flag = argv[index];
     if (flag === "--runs") args.runs = argv[++index];
     else if (flag === "--report") args.report = argv[++index];
     else if (flag === "--simulate") args.simulate = true;
+    else if (flag === "--ripree-runs") args.ripreeRuns = argv[++index];
     else throw new Error(`Argumento desconocido: ${flag}`);
   }
   if (!args.siteUrl) throw new Error("Falta la URL del sitio.");
@@ -321,6 +424,10 @@ async function main() {
     runs,
     now,
     simulate: args.simulate,
+    ripreeEnabled: process.env.RIPREE_ENABLED === "true",
+    ripreeRuns: args.ripreeRuns
+      ? JSON.parse(await readFile(args.ripreeRuns, "utf8"))
+      : null,
   });
   // En GitHub el enlace a la guía debe ser absoluto para funcionar en la incidencia.
   const { GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository } =

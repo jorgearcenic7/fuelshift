@@ -4,6 +4,10 @@ Fuente única del formato de los JSON que cruzan una frontera: los que genera el
 y lee la web, y los del histórico, que se guardan en la rama `data/historico` y lee
 «Estadísticas». Los esquemas usan JSON Schema 2020-12.
 
+La [automatización RIPREE](../docs/ripree-automation.md) reutiliza estos contratos,
+sin activarse por defecto. El recibo operativo `/data/publication.json` enlaza por
+hash los artefactos elegidos; no cambia los contratos de carburantes ni recarga.
+
 | Esquema                                 | Archivo publicado                                                     | Productor                          | Consumidor                          |
 | --------------------------------------- | --------------------------------------------------------------------- | ---------------------------------- | ----------------------------------- |
 | `schemas/miteco-manifest.schema.json`   | `data/miteco/manifest.json`                                           | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`                |
