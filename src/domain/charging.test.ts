@@ -12,6 +12,7 @@ import {
   chargerTooltip,
   isChargingKey,
   latestUpdate,
+  legacyPowerConsistency,
   matchesConnectorFilters,
   powerClass,
   siteIdFromKey,
@@ -51,6 +52,7 @@ const ccs150: ConnectorGroup = {
   powerKw: 150,
   count: 2,
   inconsistent: false,
+  consistency: "consistent",
 };
 const type2ac22: ConnectorGroup = {
   standard: "IEC_62196_T2",
@@ -58,6 +60,7 @@ const type2ac22: ConnectorGroup = {
   powerKw: 22,
   count: 1,
   inconsistent: false,
+  consistency: "unverified",
 };
 // Caso real de RIPREE: declara 1000 kW con 1000 V y 200 A.
 const ccs1000Inconsistent: ConnectorGroup = {
@@ -66,6 +69,7 @@ const ccs1000Inconsistent: ConnectorGroup = {
   powerKw: 1000,
   count: 1,
   inconsistent: true,
+  consistency: "inconsistent",
 };
 
 describe("filtros de conector", () => {
@@ -283,5 +287,23 @@ describe("potencias declaradas incoherentes", () => {
       "Sitio M · 1000 kW declarados, incoherentes con su tensión e intensidad",
     );
     expect(chargerTooltip(coherent)).toBe("Sitio C · hasta 150 kW");
+  });
+});
+
+describe("estado de coherencia de potencia (ADR 0011, D3)", () => {
+  it("adapta el booleano 1.1.0 sin suponer nunca coherencia", () => {
+    expect(legacyPowerConsistency(true)).toBe("inconsistent");
+    expect(legacyPowerConsistency(false)).toBe("unverified");
+  });
+
+  it("el mapa conserva su semántica: «sin verificar» cuenta como no marcado", () => {
+    // Mismo resultado que con 1.1.0, donde ese grupo era inconsistent: false.
+    const unverifiedDc = { ...ccs150, consistency: "unverified" as const };
+    expect(sitePower([unverifiedDc, ccs1000Inconsistent])).toEqual({
+      maxPowerKw: 1000,
+      coherentMaxPowerKw: 150,
+      powerInconsistent: true,
+    });
+    expect(sitePower([unverifiedDc])).toEqual(sitePower([ccs150]));
   });
 });

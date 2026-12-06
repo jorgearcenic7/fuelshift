@@ -8,6 +8,10 @@
 // potencia declarada supera tensión × intensidad. Se muestran con su valor
 // oficial y un aviso, pero no cuentan para lo que afirma FuelShift: el filtro
 // de potencia mínima y el orden por potencia solo usan potencias coherentes.
+//
+// Contrato 1.2.0 (ADR 0011, D3): cada conector o grupo trae además un estado
+// de tres valores. Los datos 1.1.0 solo traen el booleano y se adaptan en
+// memoria sin suponer coherencia: true → inconsistent, false → unverified.
 
 import {
   distanceInKm,
@@ -24,6 +28,32 @@ export type PowerType =
 
 export type ChargingCurrent = "AC" | "DC";
 
+/**
+ * Resultado de la comprobación de potencia del pipeline:
+ * - consistent: DC con tensión e intensidad, P ≤ 1,1 × V × A / 1000;
+ * - inconsistent: la potencia declarada supera ese límite;
+ * - unverified: no se puede comprobar (AC, falta V o A, intensidad cero o dato
+ *   1.1.0 sin marca).
+ * No dice nada de disponibilidad ni de la potencia real entregada.
+ */
+export type PowerConsistency = "consistent" | "inconsistent" | "unverified";
+
+export const POWER_CONSISTENCY_STATES: readonly PowerConsistency[] = [
+  "consistent",
+  "inconsistent",
+  "unverified",
+];
+
+/**
+ * Adaptación en memoria del booleano 1.1.0. `false` solo significa «no
+ * marcado como incoherente», así que nunca se interpreta como coherente.
+ */
+export function legacyPowerConsistency(
+  inconsistent: boolean,
+): PowerConsistency {
+  return inconsistent ? "inconsistent" : "unverified";
+}
+
 /** Conectores de un emplazamiento con el mismo estándar, corriente y potencia. */
 export interface ConnectorGroup {
   standard: string;
@@ -33,6 +63,8 @@ export interface ConnectorGroup {
   count: number;
   /** La potencia declarada supera tensión × intensidad (señal del pipeline). */
   inconsistent: boolean;
+  /** Estado de tres valores; en datos 1.1.0, adaptado desde `inconsistent`. */
+  consistency: PowerConsistency;
 }
 
 /** Lo que el índice nacional sabe de cada emplazamiento. */
@@ -51,7 +83,12 @@ export interface ChargingSiteSummary {
   groups: readonly ConnectorGroup[];
   /** Máxima potencia declarada, tal como la publica RIPREE. */
   maxPowerKw: number;
-  /** Máxima potencia declarada entre los conectores coherentes (0 si ninguno). */
+  /**
+   * Máxima potencia declarada entre los conectores no marcados como
+   * incoherentes (0 si ninguno). Semántica heredada del mapa: incluye los
+   * «sin verificar». El planificador eléctrico no debe usarla como potencia
+   * comprobada; para eso está `ConnectorGroup.consistency`.
+   */
   coherentMaxPowerKw: number;
   /** La máxima declarada solo la alcanzan conectores incoherentes. */
   powerInconsistent: boolean;
@@ -155,7 +192,10 @@ export function activeChargingFilterCount(filters: ChargingFilters): number {
   ].filter(Boolean).length;
 }
 
-/** Potencias de un emplazamiento a partir de sus grupos de conectores. */
+/**
+ * Potencias de un emplazamiento a partir de sus grupos de conectores, con la
+ * semántica heredada del mapa: «coherente» es «no marcado como incoherente».
+ */
 export function sitePower(groups: readonly ConnectorGroup[]): {
   maxPowerKw: number;
   coherentMaxPowerKw: number;
@@ -327,6 +367,8 @@ export interface ChargingConnectorDetail {
   maxAmperageA: number | null;
   /** Señal del pipeline: potencia declarada mayor que tensión × intensidad. */
   powerInconsistent: boolean;
+  /** Estado de tres valores; en datos 1.1.0, adaptado desde el booleano. */
+  powerConsistency: PowerConsistency;
 }
 
 export interface ChargingEvseDetail {

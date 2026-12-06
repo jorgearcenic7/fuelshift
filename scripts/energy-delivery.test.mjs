@@ -39,14 +39,20 @@ import {
   validateReceipt,
   verifyPublication,
 } from "./publication-receipt.mjs";
-import { replaceStaticDataset } from "./charging-dataset.mjs";
+import {
+  CHARGING_SCHEMA_VERSIONS,
+  replaceStaticDataset,
+} from "./charging-dataset.mjs";
 import { createDelivery } from "./energy-delivery.mjs";
 import {
   HISTORY_FUELS,
   publishHistory,
   readRecords,
 } from "./price-history.mjs";
-import { checkChargingPublication } from "./monitor-production.mjs";
+import {
+  checkChargingPublication,
+  MONITORED_CHARGING_VERSIONS,
+} from "./monitor-production.mjs";
 
 const SITE = "https://published.invalid";
 const REPO = "owner/fuelshift";
@@ -62,15 +68,19 @@ async function example(source, file) {
   );
 }
 
+// Carpeta de ejemplos de cada versión del contrato de recarga (ADR 0011, D3).
+const CHARGING_EXAMPLES = { "1.1.0": "recarga", "1.2.0": "recarga-1.2" };
+
 // Los ejemplos siguen siendo sintéticos. Solo la procedencia se configura como
 // el productor oficial para probar su frontera; no se consultan APIs reales.
 async function dataset(
   source,
   directory,
-  { hours = -1, changed = false, corrupt = false } = {},
+  { hours = -1, changed = false, corrupt = false, version = "1.1.0" } = {},
 ) {
-  const manifest = await example(source, "manifest.json");
-  const province = await example(source, "provinces/28.json");
+  const folder = source === "recarga" ? CHARGING_EXAMPLES[version] : source;
+  const manifest = await example(folder, "manifest.json");
+  const province = await example(folder, "provinces/28.json");
   manifest.retrieved_at = at(hours);
   await mkdir(path.join(directory, "provinces"), { recursive: true });
   if (source === "miteco") {
@@ -83,7 +93,7 @@ async function dataset(
     manifest.sources.ripree.url = RIPREE_URL;
     for (const site of province.sites)
       for (const evse of site.evses) delete evse.reve;
-    const index = await example(source, "index.json");
+    const index = await example(folder, "index.json");
     index.retrieved_at = manifest.retrieved_at;
     if (changed) {
       province.sites[0].name += " cambiado";
@@ -138,10 +148,10 @@ async function sourceFiles(source, directory) {
   );
 }
 
-async function snapshot() {
+async function snapshot({ version = "1.1.0" } = {}) {
   const directory = path.join(root, "snapshot");
   await dataset("miteco", path.join(directory, "miteco"));
-  await dataset("recarga", path.join(directory, "recarga"));
+  await dataset("recarga", path.join(directory, "recarga"), { version });
   await writeFile(
     path.join(directory, "estadisticas.json"),
     bytes({ retrieved_at: at(-1) }),
@@ -1467,8 +1477,9 @@ describe("snapshots publicados con alerta posterior", () => {
 });
 
 describe("N1: ausencia de recarga acreditada al recuperar un snapshot", () => {
-  async function withoutCharging() {
-    const { directory, receipt: published } = await snapshot();
+  // `version` es la del conjunto publicado que sirve de evidencia posterior.
+  async function withoutCharging(version = "1.1.0") {
+    const { directory, receipt: published } = await snapshot({ version });
     await rm(path.join(directory, "recarga"), { recursive: true, force: true });
     const receipt = await createReceipt(directory, {
       now: new Date(+NOW - 30 * 60_000),
@@ -1541,19 +1552,27 @@ describe("N1: ausencia de recarga acreditada al recuperar un snapshot", () => {
     ).rejects.toThrow();
   });
 
-  it.each([
-    "public",
-    "observed-unavailable",
-    "observed-absent",
-    "local",
-    "partial-local",
-  ])(
-    "un snapshot antiguo sin recarga no descarta evidencia posterior: %s",
-    async (evidence) => {
-      const { directory, published, receipt } = await withoutCharging();
+  it.each(
+    CHARGING_SCHEMA_VERSIONS.flatMap((version) =>
+      [
+        "public",
+        "observed-unavailable",
+        "observed-absent",
+        "local",
+        "partial-local",
+      ].map((evidence) => [evidence, version]),
+    ),
+  )(
+    "un snapshot antiguo sin recarga no descarta evidencia posterior: %s (%s)",
+    async (evidence, version) => {
+      const { directory, published, receipt } = await withoutCharging(version);
       const destination = path.join(root, "selected");
       if (evidence === "local")
-        await dataset("recarga", destination, { hours: 0, changed: true });
+        await dataset("recarga", destination, {
+          hours: 0,
+          changed: true,
+          version,
+        });
       if (evidence === "partial-local") {
         await mkdir(destination);
         await writeFile(path.join(destination, "manifest.json"), "{}");
@@ -1593,23 +1612,297 @@ describe("N1: ausencia de recarga acreditada al recuperar un snapshot", () => {
     },
   );
 
-  it("recupera un snapshot completo con recarga cuando Pages no responde", async () => {
-    const { directory, receipt } = await snapshot();
-    await checkSnapshot(directory, { now: NOW });
-    const result = await recover(
-      directory,
-      async () => new Response(null, { status: 503 }),
+  it.each(CHARGING_SCHEMA_VERSIONS)(
+    "recupera un snapshot completo con recarga %s cuando Pages no responde",
+    async (version) => {
+      const { directory, receipt } = await snapshot({ version });
+      const original = await readFile(
+        path.join(directory, "recarga/manifest.json"),
+      );
+      await checkSnapshot(directory, { now: NOW });
+      const result = await recover(
+        directory,
+        async () => new Response(null, { status: 503 }),
+      );
+      expect(result.origin).toBe("artifact");
+      const selected = await validateSource(
+        "recarga",
+        path.join(root, "selected"),
+        { now: NOW },
+      );
+      expect(selected.fingerprint).toBe(
+        receipt.sources.recarga.manifest_sha256,
+      );
+      expect(selected.manifest.retrieved_at).toBe(
+        receipt.sources.recarga.retrieved_at,
+      );
+      // Sin rejuvenecer: la fecha es la de la descarga original, no la de ahora.
+      expect(selected.manifest.retrieved_at).toBe(at(-1));
+      expect(selected.manifest.schema_version).toBe(version);
+      expect(await readFile(path.join(root, "selected/manifest.json"))).toEqual(
+        original,
+      );
+      expect(selected.all).toEqual(result.valid.all);
+    },
+  );
+});
+
+// Matriz obligatoria de la PR 1 (docs/planificador-electrico-plan.md): el
+// publicador, los respaldos y la vigilancia aceptan 1.1.0 y 1.2.0 sin migrar
+// bytes ni fechas. Las reglas de N1 se repiten por versión en su bloque.
+describe("contrato de recarga 1.1.0 y 1.2.0 en entrega y vigilancia", () => {
+  async function publishedFiles(directory, receipt) {
+    const files = new Map([["/data/publication.json", bytes(receipt)]]);
+    for (const entry of receipt.files)
+      files.set(
+        `/data/${entry.file}`,
+        await readFile(path.join(directory, entry.file)),
+      );
+    return files;
+  }
+
+  function monitor(files, { enabled = true, now = NOW } = {}) {
+    return checkChargingPublication({
+      siteUrl: SITE,
+      enabled,
+      now,
+      fetchImpl: service(files).fetchImpl,
+    });
+  }
+
+  // Sustituye un documento publicado y mantiene coherentes manifiesto y recibo,
+  // para que el rechazo venga solo del contenido cambiado.
+  function republish(files, receipt, file, document) {
+    const data = bytes(document);
+    files.set(`/data/recarga/${file}`, data);
+    const manifest = JSON.parse(files.get("/data/recarga/manifest.json"));
+    const entry =
+      file === "index.json"
+        ? manifest.index
+        : manifest.provinces.find((item) => item.file === file);
+    entry.bytes = data.length;
+    entry.sha256 = sha(data);
+    const manifestBytes = bytes(manifest);
+    files.set("/data/recarga/manifest.json", manifestBytes);
+    receipt.sources.recarga.manifest_sha256 = sha(manifestBytes);
+    files.set("/data/publication.json", bytes(receipt));
+  }
+
+  it("la vigilancia admite exactamente las versiones del validador", () => {
+    expect(MONITORED_CHARGING_VERSIONS).toEqual(CHARGING_SCHEMA_VERSIONS);
+  });
+
+  it.each(CHARGING_SCHEMA_VERSIONS)(
+    "conjunto y snapshot íntegros %s: bytes, generación y fecha originales",
+    async (version) => {
+      const from = path.join(root, "from");
+      const manifest = await dataset("recarga", from, { hours: -5, version });
+      const valid = await validateSource("recarga", from, { now: NOW });
+      expect(valid.schemaVersion).toBe(version);
+      expect(valid.generation).toBe(manifest.generation);
+      expect(valid.manifest.retrieved_at).toBe(at(-5));
+      for (const { file, bytes: data } of valid.all)
+        expect(data).toEqual(await readFile(path.join(from, file)));
+
+      const { directory, receipt } = await snapshot({ version });
+      expect(await checkSnapshot(directory, { now: NOW })).toEqual(receipt);
+      expect(receipt.sources.recarga.retrieved_at).toBe(at(-1));
+      expect(receipt.sources.recarga.manifest_sha256).toBe(
+        sha(await readFile(path.join(directory, "recarga/manifest.json"))),
+      );
+    },
+  );
+
+  it.each(CHARGING_SCHEMA_VERSIONS)(
+    "recupera %s desde Pages con fechas y bytes originales",
+    async (version) => {
+      const from = path.join(root, "from");
+      const destination = path.join(root, "selected");
+      await dataset("recarga", from, { hours: -30, version });
+      const restored = await recoverSource({
+        source: "recarga",
+        site: SITE,
+        workspace: root,
+        destination,
+        fetchImpl: service(await sourceFiles("recarga", from)).fetchImpl,
+        now: NOW,
+      });
+      expect(restored.origin).toBe("site");
+      for (const file of ["manifest.json", "index.json", "provinces/28.json"])
+        expect(await readFile(path.join(destination, file))).toEqual(
+          await readFile(path.join(from, file)),
+        );
+      expect(restored.valid.manifest.retrieved_at).toBe(at(-30));
+    },
+  );
+
+  it("rechaza por completo un candidato mezclado y conserva el último válido", async () => {
+    const prior = path.join(root, "prior");
+    const candidate = path.join(root, "candidate");
+    const legacy = path.join(root, "legacy");
+    const old = await dataset("recarga", prior, {
+      hours: -20,
+      version: "1.2.0",
+    });
+    // Manifiesto e índice 1.2.0 con la provincia de un conjunto 1.1.0: hashes
+    // y tamaños cuadran, pero versión y generación no.
+    const manifest = await dataset("recarga", candidate, {
+      hours: 0,
+      changed: true,
+      version: "1.2.0",
+    });
+    await dataset("recarga", legacy, { hours: 0, version: "1.1.0" });
+    const foreign = await readFile(path.join(legacy, "provinces/28.json"));
+    await writeFile(path.join(candidate, "provinces/28.json"), foreign);
+    manifest.provinces[0].bytes = foreign.length;
+    manifest.provinces[0].sha256 = sha(foreign);
+    await writeFile(path.join(candidate, "manifest.json"), bytes(manifest));
+    await expect(
+      validateSource("recarga", candidate, { now: NOW }),
+    ).rejects.toThrow("misma versión de contrato");
+    const decision = await chooseCandidate("recarga", prior, candidate, {
+      now: NOW,
+    });
+    expect(decision.fallback).toBe(true);
+    expect(decision.selected.manifest).toEqual(old);
+  });
+
+  it("rechaza una versión desconocida aunque hashes y procedencia cuadren", async () => {
+    const from = path.join(root, "from");
+    const manifest = await dataset("recarga", from, { version: "1.2.0" });
+    manifest.schema_version = "1.3.0";
+    await writeFile(path.join(from, "manifest.json"), bytes(manifest));
+    await expect(validateSource("recarga", from, { now: NOW })).rejects.toThrow(
+      "versión de contrato no admitida",
     );
-    expect(result.origin).toBe("artifact");
-    const selected = await validateSource(
-      "recarga",
-      path.join(root, "selected"),
-      { now: NOW },
+  });
+
+  it("1.2.0: la procedencia inventada y la generación ajena se rechazan", async () => {
+    const from = path.join(root, "from");
+    const manifest = await dataset("recarga", from, { version: "1.2.0" });
+    manifest.sources.ripree.url = "https://fake.invalid";
+    await writeFile(path.join(from, "manifest.json"), bytes(manifest));
+    await expect(validateSource("recarga", from, { now: NOW })).rejects.toThrow(
+      "Procedencia",
     );
-    expect(selected.fingerprint).toBe(receipt.sources.recarga.manifest_sha256);
-    expect(selected.manifest.retrieved_at).toBe(
-      receipt.sources.recarga.retrieved_at,
+    // Generación coherente entre archivos pero que no es la huella del detalle.
+    const forged = await dataset("recarga", from, { version: "1.2.0" });
+    const generation = "b".repeat(20);
+    forged.generation = generation;
+    for (const file of ["index.json", "provinces/28.json"]) {
+      const document = JSON.parse(await readFile(path.join(from, file)));
+      document.generation = generation;
+      const data = bytes(document);
+      await writeFile(path.join(from, file), data);
+      const entry = file === "index.json" ? forged.index : forged.provinces[0];
+      entry.bytes = data.length;
+      entry.sha256 = sha(data);
+    }
+    await writeFile(path.join(from, "manifest.json"), bytes(forged));
+    await expect(validateSource("recarga", from, { now: NOW })).rejects.toThrow(
+      "generación no corresponde",
     );
-    expect(selected.all).toEqual(result.valid.all);
+  });
+
+  it("1.2.0: una fuente que falla no bloquea la otra", async () => {
+    for (const failed of ["miteco", "recarga"]) {
+      for (const source of ["miteco", "recarga"]) {
+        const prior = path.join(root, `${failed}-${source}-old`);
+        const next = path.join(root, `${failed}-${source}-new`);
+        await dataset(source, prior, { version: "1.2.0" });
+        await dataset(source, next, {
+          changed: true,
+          hours: 0,
+          corrupt: source === failed,
+          version: "1.2.0",
+        });
+        const decision = await chooseCandidate(source, prior, next, {
+          now: NOW,
+        });
+        expect(decision.changed).toBe(source !== failed);
+        expect(decision.fallback).toBe(source === failed);
+      }
+    }
+  });
+
+  it.each(CHARGING_SCHEMA_VERSIONS)(
+    "vigila %s y conserva la alerta posterior de una fuente retenida",
+    async (version) => {
+      const { directory, receipt } = await snapshot({ version });
+      const files = await publishedFiles(directory, receipt);
+      expect((await monitor(files)).ok).toBe(true);
+      receipt.sources.miteco.status = "fallback";
+      files.set("/data/publication.json", bytes(receipt));
+      await expect(monitor(files)).rejects.toThrow("conservó carburantes");
+    },
+  );
+
+  it.each([
+    [
+      "una versión desconocida",
+      (files, receipt) => {
+        const manifest = JSON.parse(files.get("/data/recarga/manifest.json"));
+        manifest.schema_version = "1.3.0";
+        const data = bytes(manifest);
+        files.set("/data/recarga/manifest.json", data);
+        receipt.sources.recarga.manifest_sha256 = sha(data);
+        files.set("/data/publication.json", bytes(receipt));
+      },
+      "incompatibles",
+    ],
+    [
+      "un índice 1.1.0 bajo un manifiesto 1.2.0",
+      (files, receipt) => {
+        const index = JSON.parse(files.get("/data/recarga/index.json"));
+        republish(files, receipt, "index.json", {
+          ...index,
+          schema_version: "1.1.0",
+        });
+      },
+      "mezclados",
+    ],
+    [
+      "una provincia de otra generación",
+      (files, receipt) => {
+        const province = JSON.parse(
+          files.get("/data/recarga/provinces/28.json"),
+        );
+        republish(files, receipt, "provinces/28.json", {
+          ...province,
+          generation: "c".repeat(20),
+        });
+      },
+      "mezclados",
+    ],
+    [
+      "un índice corrupto",
+      (files) => files.set("/data/recarga/index.json", Buffer.from("{}")),
+      "corruptos",
+    ],
+  ])(
+    "1.2.0: la vigilancia rechaza %s, también con RIPREE desactivado",
+    async (_label, change, message) => {
+      const { directory, receipt } = await snapshot({ version: "1.2.0" });
+      const files = await publishedFiles(directory, receipt);
+      change(files, receipt);
+      await expect(monitor(files)).rejects.toThrow(message);
+      await expect(monitor(files, { enabled: false })).rejects.toThrow(message);
+    },
+  );
+
+  it("1.2.0: desactivar RIPREE no es un fallo, pero no oculta su integridad", async () => {
+    const { directory, receipt } = await snapshot({ version: "1.2.0" });
+    receipt.sources.recarga.status = "fallback";
+    const files = await publishedFiles(directory, receipt);
+    const later = new Date(+NOW + 100 * 3_600_000);
+    // Datos antiguos y retenidos: aceptables con la ingesta apagada.
+    expect((await monitor(files, { enabled: false, now: later })).ok).toBe(
+      true,
+    );
+    await expect(monitor(files, { now: later })).rejects.toThrow("RIPREE");
+    files.set("/data/recarga/provinces/28.json", Buffer.from("corrupto"));
+    await expect(
+      monitor(files, { enabled: false, now: later }),
+    ).rejects.toThrow();
   });
 });

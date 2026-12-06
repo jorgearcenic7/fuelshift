@@ -19,6 +19,11 @@ import { pathToFileURL } from "node:url";
 
 import { validatePublishedManifest } from "./fetch-published-manifest.mjs";
 
+// Igual que CHARGING_SCHEMA_VERSIONS de charging-dataset.mjs (lo comprueba una
+// prueba). Se repite porque la vigilancia solo descarga scripts/, sin
+// dependencias npm ni contracts/.
+export const MONITORED_CHARGING_VERSIONS = Object.freeze(["1.1.0", "1.2.0"]);
+
 // Umbrales elegidos a partir de las ejecuciones reales (docs/monitoring.md):
 // el cron pide cada 4 h, pero GitHub ha llegado a separar ejecuciones 11,6 h.
 export const DEFAULTS = {
@@ -353,7 +358,7 @@ export async function checkChargingPublication({
   if (
     receipt?.version !== 1 ||
     receipt.sources?.recarga?.manifest_sha256 !== hash(manifestBytes) ||
-    manifest.schema_version !== "1.1.0" ||
+    !MONITORED_CHARGING_VERSIONS.includes(manifest.schema_version) ||
     manifest.sources?.reve !== null ||
     !/^[a-f0-9]{20}$/.test(manifest.generation)
   )
@@ -372,10 +377,12 @@ export async function checkChargingPublication({
       safeFetch,
       DEFAULTS.timeoutMs,
     );
+    const document = JSON.parse(content);
     if (
       content.length !== entry.bytes ||
       hash(content) !== entry.sha256 ||
-      JSON.parse(content).generation !== manifest.generation
+      document.generation !== manifest.generation ||
+      document.schema_version !== manifest.schema_version
     )
       throw new Error("Índice/provincia RIPREE corruptos o mezclados.");
   }
