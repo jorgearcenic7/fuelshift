@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:fuelshift:contract:charging-index:1.2.0",
+  "title": "Índice nacional de recarga para el mapa",
+  "description": "recarga/index.json del contrato 1.2.0. Como 1.1.0, pero cada grupo de conectores añade su estado de coherencia de potencia como sexto elemento.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "generation",
+    "municipalities",
+    "operators",
+    "power_types",
+    "provinces",
+    "retrieved_at",
+    "schema_version",
+    "site_count",
+    "sites",
+    "standards"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.2.0"
+    },
+    "generation": {
+      "description": "Huella común a manifiesto, índice y archivos provinciales de una misma publicación.",
+      "type": "string",
+      "pattern": "^[a-f0-9]{20}$"
+    },
+    "retrieved_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "site_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "operators": {
+      "$ref": "#/$defs/dictionary"
+    },
+    "municipalities": {
+      "$ref": "#/$defs/dictionary"
+    },
+    "standards": {
+      "$ref": "#/$defs/dictionary"
+    },
+    "power_types": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "AC_1_PHASE",
+          "AC_2_PHASE",
+          "AC_2_PHASE_SPLIT",
+          "AC_3_PHASE",
+          "DC"
+        ]
+      }
+    },
+    "provinces": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["file", "id", "name", "site_count"],
+        "properties": {
+          "file": {
+            "type": "string",
+            "pattern": "^provinces/\\d{2}\\.json$"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^\\d{2}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "site_count": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "sites": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/site"
+      }
+    }
+  },
+  "$defs": {
+    "dictionary": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "nullableText": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "site": {
+      "description": "[id, provincia, latitud, longitud, nombre, operador, municipio, dirección, nº de EVSE, grupos de conectores de seis elementos]. Operador y municipio son posiciones en sus diccionarios.",
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 10,
+      "prefixItems": [
+        {
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"
+        },
+        {
+          "type": "string",
+          "pattern": "^\\d{2}$"
+        },
+        {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        {
+          "$ref": "#/$defs/nullableText"
+        },
+        {
+          "$ref": "#/$defs/index"
+        },
+        {
+          "$ref": "#/$defs/index"
+        },
+        {
+          "$ref": "#/$defs/nullableText"
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/connectorGroup"
+          }
+        }
+      ],
+      "items": false
+    },
+    "connectorGroup": {
+      "description": "[estándar, tipo de corriente, potencia máxima declarada en kW, conectores, potencia incoherente, estado de coherencia]. Los cinco primeros conservan su significado de 1.1.0; la marca 0/1 vale 1 solo con el estado inconsistent. Todos los conectores del grupo comparten los seis valores.",
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "prefixItems": [
+        {
+          "$ref": "#/$defs/index"
+        },
+        {
+          "$ref": "#/$defs/index"
+        },
+        {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 4000
+        },
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "enum": [0, 1]
+        },
+        {
+          "$ref": "#/$defs/powerConsistency"
+        }
+      ],
+      "items": false,
+      "anyOf": [
+        {
+          "minItems": 6,
+          "prefixItems": [
+            true,
+            true,
+            true,
+            true,
+            {
+              "const": 1
+            },
+            {
+              "const": "inconsistent"
+            }
+          ],
+          "items": false
+        },
+        {
+          "minItems": 6,
+          "prefixItems": [
+            true,
+            true,
+            true,
+            true,
+            {
+              "const": 0
+            },
+            {
+              "enum": ["consistent", "unverified"]
+            }
+          ],
+          "items": false
+        }
+      ]
+    },
+    "powerConsistency": {
+      "description": "consistent: pasó la comprobación documentada (DC con tensión e intensidad); inconsistent: potencia declarada mayor que 1,1 × V × A / 1000; unverified: no se puede comprobar (AC, datos ausentes o intensidad cero). No indica disponibilidad.",
+      "enum": ["consistent", "inconsistent", "unverified"]
+    }
+  }
+}

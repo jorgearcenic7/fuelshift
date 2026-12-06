@@ -1,24 +1,33 @@
 // Adaptador de los datos de recarga publicados en /data/recarga/ (contrato
-// charging-* 1.1.0). Al abrir el mapa solo se descarga el índice nacional
+// charging-* 1.1.0 o 1.2.0). Al abrir el mapa solo se descarga el índice nacional
 // (≈0,5 MB comprimido); el detalle de una provincia se pide al abrir una ficha
 // y se guarda en una caché pequeña. Índice y detalles deben ser de la misma
 // generación: si no, se avisa en lugar de mezclar dos publicaciones.
+//
+// Cada versión se lee con su propia forma (5 o 6 elementos por grupo). Los
+// datos 1.1.0 se adaptan solo en memoria: true → inconsistent, false →
+// unverified (ADR 0011, D3). Lo que se pinta en el mapa no cambia.
 
 import {
   chargingKey,
+  legacyPowerConsistency,
+  POWER_CONSISTENCY_STATES,
   sitePower,
   type ChargingConnectorDetail,
   type ChargingEvseDetail,
   type ChargingSiteDetail,
   type ChargingSiteSummary,
   type ConnectorGroup,
+  type PowerConsistency,
   type PowerType,
 } from "@/domain/charging";
 import { normalizeSearch } from "@/domain/stations";
 
 import { DataContractError } from "./miteco";
 
-export const CHARGING_SCHEMA_VERSION = "1.1.0";
+/** Versiones del contrato que acepta la web (las mismas que el publicador). */
+export const CHARGING_SCHEMA_VERSIONS = ["1.1.0", "1.2.0"] as const;
+export type ChargingSchemaVersion = (typeof CHARGING_SCHEMA_VERSIONS)[number];
 export const CHARGING_DATA_ROOT = "/data/recarga/";
 const POWER_TYPES = new Set<PowerType>([
   "AC_1_PHASE",
@@ -55,6 +64,7 @@ export interface ChargingProvinceRef {
 }
 
 export interface ChargingIndex {
+  schemaVersion: ChargingSchemaVersion;
   generation: string;
   retrievedAt: string;
   sites: ChargingSiteSummary[];
@@ -76,6 +86,12 @@ function stringList(value: unknown, label: string): string[] {
   return value as string[];
 }
 
+const isSchemaVersion = (value: unknown): value is ChargingSchemaVersion =>
+  (CHARGING_SCHEMA_VERSIONS as readonly unknown[]).includes(value);
+
+const isPowerConsistency = (value: unknown): value is PowerConsistency =>
+  (POWER_CONSISTENCY_STATES as readonly unknown[]).includes(value);
+
 const isGeneration = (value: unknown): value is string =>
   typeof value === "string" && /^[a-f0-9]{20}$/.test(value);
 
@@ -89,9 +105,11 @@ const nullableText = (value: unknown): string | null =>
  */
 export function parseChargingIndex(raw: unknown): ChargingIndex {
   if (!isRecord(raw)) fail("no es un objeto.");
-  if (raw.schema_version !== CHARGING_SCHEMA_VERSION) {
+  if (!isSchemaVersion(raw.schema_version)) {
     fail(`versión ${String(raw.schema_version)} no admitida.`);
   }
+  const schemaVersion = raw.schema_version;
+  const groupLength = schemaVersion === "1.1.0" ? 5 : 6;
   if (!isGeneration(raw.generation)) fail("generación inválida.");
   if (typeof raw.retrieved_at !== "string") fail("falta retrieved_at.");
   const operators = stringList(raw.operators, "operators");
@@ -151,8 +169,13 @@ export function parseChargingIndex(raw: unknown): ChargingIndex {
     }
     let connectorCount = 0;
     const groups: ConnectorGroup[] = rawGroups.map((group: unknown) => {
-      if (!Array.isArray(group) || group.length !== 5) fail("grupo de conectores mal formado.");
-      const [standard, powerType, powerKw, count, inconsistent] = group as unknown[];
+      if (!Array.isArray(group) || group.length !== groupLength) {
+        fail("grupo de conectores mal formado.");
+      }
+      const [standard, powerType, powerKw, count, inconsistent, state] = group as unknown[];
+      // 1.2.0: el estado debe coincidir con la marca 0/1 del mismo grupo.
+      const consistency =
+        schemaVersion === "1.1.0" ? legacyPowerConsistency(inconsistent === 1) : state;
       if (
         typeof standard !== "number" ||
         standards[standard] === undefined ||
@@ -162,7 +185,9 @@ export function parseChargingIndex(raw: unknown): ChargingIndex {
         !(powerKw > 0) ||
         typeof count !== "number" ||
         count < 1 ||
-        (inconsistent !== 0 && inconsistent !== 1)
+        (inconsistent !== 0 && inconsistent !== 1) ||
+        !isPowerConsistency(consistency) ||
+        (consistency === "inconsistent") !== (inconsistent === 1)
       ) {
         fail(`conector inválido en ${id}.`);
       }
@@ -173,6 +198,7 @@ export function parseChargingIndex(raw: unknown): ChargingIndex {
         powerKw,
         count,
         inconsistent: inconsistent === 1,
+        consistency,
       };
     });
     const siteName = nullableText(name);
@@ -199,6 +225,7 @@ export function parseChargingIndex(raw: unknown): ChargingIndex {
   });
 
   return {
+    schemaVersion,
     generation: raw.generation,
     retrievedAt: raw.retrieved_at,
     sites,
@@ -212,7 +239,10 @@ function decimal(value: unknown): number | null {
   return Number.isFinite(number) ? number : null;
 }
 
-function parseConnector(raw: unknown): ChargingConnectorDetail {
+function parseConnector(
+  raw: unknown,
+  schemaVersion: ChargingSchemaVersion,
+): ChargingConnectorDetail {
   if (!isRecord(raw) || typeof raw.id !== "string" || typeof raw.standard !== "string") {
     throw new DataContractError("Conector de recarga inválido.");
   }
@@ -224,6 +254,16 @@ function parseConnector(raw: unknown): ChargingConnectorDetail {
   ) {
     throw new DataContractError("Conector de recarga sin potencia o corriente.");
   }
+  const powerConsistency =
+    schemaVersion === "1.1.0"
+      ? legacyPowerConsistency(raw.power_inconsistent)
+      : raw.power_consistency;
+  if (
+    !isPowerConsistency(powerConsistency) ||
+    (powerConsistency === "inconsistent") !== raw.power_inconsistent
+  ) {
+    throw new DataContractError("Conector de recarga con estado de potencia inválido.");
+  }
   return {
     id: raw.id,
     standard: raw.standard,
@@ -233,10 +273,11 @@ function parseConnector(raw: unknown): ChargingConnectorDetail {
     maxVoltageV: typeof raw.max_voltage_v === "number" ? raw.max_voltage_v : null,
     maxAmperageA: decimal(raw.max_amperage_a),
     powerInconsistent: raw.power_inconsistent,
+    powerConsistency,
   };
 }
 
-function parseEvse(raw: unknown): ChargingEvseDetail {
+function parseEvse(raw: unknown, schemaVersion: ChargingSchemaVersion): ChargingEvseDetail {
   if (
     !isRecord(raw) ||
     typeof raw.id !== "string" ||
@@ -251,12 +292,12 @@ function parseEvse(raw: unknown): ChargingEvseDetail {
     capabilities: Array.isArray(raw.capabilities)
       ? raw.capabilities.filter((item): item is string => typeof item === "string")
       : [],
-    connectors: raw.connectors.map(parseConnector),
+    connectors: raw.connectors.map((connector) => parseConnector(connector, schemaVersion)),
     updatedAtLocal: raw.updated_at_local,
   };
 }
 
-function parseSite(raw: unknown): ChargingSiteDetail {
+function parseSite(raw: unknown, schemaVersion: ChargingSchemaVersion): ChargingSiteDetail {
   if (
     !isRecord(raw) ||
     typeof raw.id !== "string" ||
@@ -301,11 +342,12 @@ function parseSite(raw: unknown): ChargingSiteDetail {
           )
         : [],
     },
-    evses: raw.evses.map(parseEvse),
+    evses: raw.evses.map((evse) => parseEvse(evse, schemaVersion)),
   };
 }
 
 export interface ChargingProvinceDetails {
+  schemaVersion: ChargingSchemaVersion;
   generation: string;
   provinceId: string;
   sites: ReadonlyMap<string, ChargingSiteDetail>;
@@ -314,7 +356,7 @@ export interface ChargingProvinceDetails {
 export function parseChargingProvince(raw: unknown): ChargingProvinceDetails {
   if (
     !isRecord(raw) ||
-    raw.schema_version !== CHARGING_SCHEMA_VERSION ||
+    !isSchemaVersion(raw.schema_version) ||
     !isGeneration(raw.generation) ||
     !isRecord(raw.province) ||
     typeof raw.province.id !== "string" ||
@@ -322,12 +364,13 @@ export function parseChargingProvince(raw: unknown): ChargingProvinceDetails {
   ) {
     throw new DataContractError("Archivo provincial de recarga inválido.");
   }
+  const schemaVersion = raw.schema_version;
   const sites = new Map<string, ChargingSiteDetail>();
   for (const site of raw.sites) {
-    const parsed = parseSite(site);
+    const parsed = parseSite(site, schemaVersion);
     sites.set(parsed.id, parsed);
   }
-  return { generation: raw.generation, provinceId: raw.province.id, sites };
+  return { schemaVersion, generation: raw.generation, provinceId: raw.province.id, sites };
 }
 
 type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
@@ -380,7 +423,14 @@ interface Pending {
  * - caché de como mucho `capacity` provincias (la menos usada sale primero);
  * - peticiones iguales simultáneas se comparten;
  * - si todos los interesados cancelan, se aborta la descarga;
- * - un detalle de otra generación se rechaza con ChargingGenerationMismatchError.
+ * - un detalle de otra generación se rechaza con ChargingGenerationMismatchError;
+ * - uno de la misma generación pero de otra versión del contrato es un error
+ *   de datos: nunca se mezclan formas 1.1.0 y 1.2.0.
+ *
+ * Durante la migración dual (ADR 0011) un índice 1.1.0 y otro 1.2.0 pueden
+ * compartir generación, así que la versión forma parte de la clave de caché y
+ * de las peticiones pendientes. Además, cada resultado guardado o compartido
+ * se comprueba contra el índice de quien lo pide antes de devolverlo.
  */
 export function createChargingDetailStore({
   dataRoot = CHARGING_DATA_ROOT,
@@ -398,16 +448,43 @@ export function createChargingDetailStore({
     }
   }
 
+  type DetailIndex = Pick<
+    ChargingIndex,
+    "schemaVersion" | "generation" | "provinces"
+  >;
+
+  /** El detalle corresponde al índice de quien lo pide, o se rechaza. */
+  function compatible(
+    index: DetailIndex,
+    provinceId: string,
+    file: string,
+    details: ChargingProvinceDetails,
+  ): ChargingProvinceDetails {
+    if (details.generation !== index.generation) {
+      throw new ChargingGenerationMismatchError(index.generation, details.generation);
+    }
+    if (details.schemaVersion !== index.schemaVersion) {
+      throw new DataContractError(
+        `${file} no es de la misma versión de contrato que el índice.`,
+      );
+    }
+    if (details.provinceId !== provinceId) {
+      throw new DataContractError(`${file} no corresponde a la provincia ${provinceId}.`);
+    }
+    return details;
+  }
+
   async function load(
-    index: Pick<ChargingIndex, "generation" | "provinces">,
+    index: DetailIndex,
     provinceId: string,
     signal?: AbortSignal,
   ): Promise<ChargingProvinceDetails> {
     const province = index.provinces.get(provinceId);
     if (!province) throw new DataContractError(`Provincia ${provinceId} desconocida.`);
-    const key = `${index.generation}:${provinceId}`;
+    const key = `${index.schemaVersion}:${index.generation}:${provinceId}`;
     const cached = cache.get(key);
     if (cached) {
+      compatible(index, provinceId, province.file, cached);
       remember(key, cached);
       return cached;
     }
@@ -422,18 +499,12 @@ export function createChargingDetailStore({
         "no-cache",
       )
         .then((raw) => {
-          const details = parseChargingProvince(raw);
-          if (details.generation !== index.generation) {
-            throw new ChargingGenerationMismatchError(
-              index.generation,
-              details.generation,
-            );
-          }
-          if (details.provinceId !== provinceId) {
-            throw new DataContractError(
-              `${province.file} no corresponde a la provincia ${provinceId}.`,
-            );
-          }
+          const details = compatible(
+            index,
+            provinceId,
+            province.file,
+            parseChargingProvince(raw),
+          );
           remember(key, details);
           return details;
         })
@@ -448,18 +519,22 @@ export function createChargingDetailStore({
 
     const shared = entry;
     shared.consumers += 1;
-    if (!signal) return shared.promise;
-    if (signal.aborted) {
+    if (signal?.aborted) {
       release(shared);
       throw new DOMException("Cancelado", "AbortError");
     }
+    // Quien se suma a una petición ajena también comprueba su resultado.
+    const result = shared.promise.then((details) =>
+      compatible(index, provinceId, province.file, details),
+    );
+    if (!signal) return result;
     return new Promise<ChargingProvinceDetails>((resolve, reject) => {
       const onAbort = () => {
         release(shared);
         reject(new DOMException("Cancelado", "AbortError"));
       };
       signal.addEventListener("abort", onAbort, { once: true });
-      shared.promise.then(
+      result.then(
         (value) => {
           signal.removeEventListener("abort", onAbort);
           resolve(value);

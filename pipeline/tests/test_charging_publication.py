@@ -192,6 +192,29 @@ def test_published_catalogue_follows_the_contract(catalogue, tmp_path) -> None:
     assert read_previous_site_count(destination) == 2
 
 
+def test_producer_keeps_publishing_contract_1_1_0(catalogue, tmp_path) -> None:
+    """PR 1 del planificador: los lectores admiten 1.2.0, el productor no cambia."""
+    result, quality = catalogue
+    destination = tmp_path / "recarga"
+    publish_charging_dataset(result.sites, quality, PROVENANCE, destination)
+
+    assert publication.SCHEMA_VERSION == "1.1.0"
+    manifest = read(destination, "manifest.json")
+    documents = [manifest, read(destination, "index.json")] + [
+        read(destination, p["file"]) for p in manifest["provinces"]
+    ]
+    assert {document["schema_version"] for document in documents} == {"1.1.0"}
+    assert all(len(group) == 5 for row in documents[1]["sites"] for group in row[9])
+    connectors = [
+        connector
+        for province in documents[2:]
+        for site in province["sites"]
+        for evse in site["evses"]
+        for connector in evse["connectors"]
+    ]
+    assert connectors and all("power_consistency" not in c for c in connectors)
+
+
 def test_index_describes_every_site_with_the_same_generation(catalogue, tmp_path) -> None:
     result, quality = catalogue
     destination = tmp_path / "recarga"

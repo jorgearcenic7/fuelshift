@@ -117,7 +117,10 @@ confundir «desconocido» con «sin tarifa»:
 [`contracts/schemas/charging-manifest.schema.json`](../contracts/schemas/charging-manifest.schema.json),
 [`charging-index.schema.json`](../contracts/schemas/charging-index.schema.json) y
 [`charging-province.schema.json`](../contracts/schemas/charging-province.schema.json) (contrato
-1.1.0), con ejemplos sintéticos en `contracts/examples/recarga/`. Los tres comparten una
+1.1.0), con ejemplos sintéticos en `contracts/examples/recarga/`. Los lectores aceptan
+también el contrato 1.2.0 (esquemas `charging-*.v1.2`, ejemplo en
+`contracts/examples/recarga-1.2/`), que el productor todavía no publica. Véase el
+[README de contratos](../contracts/README.md#versionado). Los tres comparten una
 `generation` (20 caracteres de SHA-256 del contenido provincial); el pipeline rechaza la
 publicación si no coinciden o si el índice no sitúa cada emplazamiento en la provincia cuyo
 archivo tiene su detalle. El manifiesto incluye hashes SHA-256,

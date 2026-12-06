@@ -6,6 +6,10 @@
 // su esquema de contracts/ (fuente única del formato) y, después, lo que un
 // esquema no puede expresar: hashes, tamaños, recuentos, una sola generación
 // y que el índice describa exactamente el detalle provincial.
+//
+// Admite los contratos 1.1.0 y 1.2.0 (ADR 0011, D3). Cada conjunto se valida
+// con los esquemas exactos de la versión de su manifiesto; nunca con uno
+// permisivo común. Los bytes se copian tal cual: no se migra nada en disco.
 
 import { createHash } from "node:crypto";
 import {
@@ -24,6 +28,12 @@ import process from "node:process";
 import Ajv2020 from "ajv/dist/2020.js";
 
 const SCHEMAS = new URL("../contracts/schemas/", import.meta.url);
+// Versión → sufijo de sus esquemas. 1.1.0 conserva sus archivos originales.
+const SCHEMA_SUFFIX = { "1.1.0": "", "1.2.0": ".v1.2" };
+/** Versiones del contrato de recarga que aceptan los lectores. */
+export const CHARGING_SCHEMA_VERSIONS = Object.freeze(
+  Object.keys(SCHEMA_SUFFIX),
+);
 // Igual que INDEX_COORDINATE_DECIMALS del pipeline: el índice redondea a 5.
 const COORDINATE_TOLERANCE = 0.5e-5 + 1e-9;
 
@@ -93,8 +103,8 @@ async function assertRealDirectory(candidate, label) {
 
 let validators;
 
-async function contractValidators() {
-  if (validators) return validators;
+async function contractValidators(version) {
+  if (validators) return validators[version];
   const ajv = new Ajv2020({ allErrors: true });
   // Los esquemas declaran formatos; se comprueban los dos que usan.
   ajv.addFormat(
@@ -117,12 +127,65 @@ async function contractValidators() {
         await readFile(new URL(`${name}.schema.json`, SCHEMAS), "utf8"),
       ),
     );
-  validators = {
-    manifest: await compile("charging-manifest"),
-    index: await compile("charging-index"),
-    province: await compile("charging-province"),
-  };
-  return validators;
+  const compiled = {};
+  for (const [schemaVersion, suffix] of Object.entries(SCHEMA_SUFFIX)) {
+    compiled[schemaVersion] = {
+      manifest: await compile(`charging-manifest${suffix}`),
+      index: await compile(`charging-index${suffix}`),
+      province: await compile(`charging-province${suffix}`),
+    };
+  }
+  validators = compiled;
+  return validators[version];
+}
+
+/** Versión declarada por un documento, o fallo si no es una admitida. */
+function schemaVersionOf(document, label) {
+  const version = document?.schema_version;
+  // Solo textos: Object.hasOwn convertiría ["1.1.0"] en la clave "1.1.0".
+  if (typeof version !== "string" || !Object.hasOwn(SCHEMA_SUFFIX, version)) {
+    fail(
+      `${label} declara una versión de contrato no admitida: ${JSON.stringify(version ?? null)}.`,
+    );
+  }
+  return version;
+}
+
+function sameVersion(document, version, label) {
+  if (document?.schema_version !== version) {
+    fail(
+      `${label} no es de la misma versión de contrato que el manifiesto (${version}).`,
+    );
+  }
+}
+
+// Decimal exacto como fracción entera: "12.50" → { units: 1250n, scale: 2 }.
+function exactDecimal(text) {
+  const [whole, fraction = ""] = text.split(".");
+  return { units: BigInt(whole + fraction), scale: fraction.length };
+}
+
+/**
+ * Estado de coherencia que corresponde a un conector, con la regla del
+ * pipeline: en DC con tensión e intensidad, incoherente si
+ * P > 1,1 × V × A / 1000. Se compara con enteros para no depender de la coma
+ * flotante: 10000·P > 11·V·A, con P y A llevados a la misma escala.
+ *
+ * Una tensión o intensidad cero ("0", "0.00") no es una medida sino un hueco
+ * del registro: V × A = 0 haría incoherente cualquier potencia. Se trata como
+ * dato insuficiente (`unverified`), igual que un valor ausente.
+ */
+export function powerConsistencyOf(connector) {
+  const { power_type, max_voltage_v, max_amperage_a, max_power_kw } = connector;
+  if (power_type !== "DC" || max_voltage_v === null || max_amperage_a === null)
+    return "unverified";
+  const power = exactDecimal(max_power_kw);
+  const amperage = exactDecimal(max_amperage_a);
+  if (max_voltage_v === 0 || amperage.units === 0n) return "unverified";
+  const left = 10000n * power.units * 10n ** BigInt(amperage.scale);
+  const right =
+    11n * BigInt(max_voltage_v) * amperage.units * 10n ** BigInt(power.scale);
+  return left > right ? "inconsistent" : "consistent";
 }
 
 function checkSchema(validate, document, label) {
@@ -155,11 +218,13 @@ function checkFile(entry, bytes, label) {
   if (sha256(bytes) !== entry.sha256) fail(`No coincide el hash de ${label}.`);
 }
 
-const groupKey = (standard, powerType, kw, inconsistent) =>
-  `${standard}|${powerType}|${kw}|${inconsistent ? 1 : 0}`;
+// En 1.2.0 el estado forma parte de la clave: un grupo del índice describe
+// conectores que comparten los seis valores, no una mezcla de estados.
+const groupKey = (standard, powerType, kw, inconsistent, state = "") =>
+  `${standard}|${powerType}|${kw}|${inconsistent ? 1 : 0}|${state}`;
 
 /** Lo que el índice debe decir de un emplazamiento, sacado de su detalle. */
-function expectedRow(site, provinceId) {
+function expectedRow(site, provinceId, version) {
   const groups = new Map();
   for (const evse of site.evses) {
     for (const connector of evse.connectors) {
@@ -168,6 +233,7 @@ function expectedRow(site, provinceId) {
         connector.power_type,
         Number(connector.max_power_kw),
         connector.power_inconsistent,
+        version === "1.1.0" ? "" : connector.power_consistency,
       );
       groups.set(key, (groups.get(key) ?? 0) + 1);
     }
@@ -175,7 +241,7 @@ function expectedRow(site, provinceId) {
   return { provinceId, site, groups };
 }
 
-function checkRow(row, expected, index) {
+function checkRow(row, expected, index, version) {
   const [
     id,
     provinceId,
@@ -190,12 +256,13 @@ function checkRow(row, expected, index) {
   ] = row;
   const { site } = expected;
   const decoded = new Map();
-  for (const [standard, powerType, kw, count, inconsistent] of groups) {
+  for (const [standard, powerType, kw, count, inconsistent, state] of groups) {
     const key = groupKey(
       index.standards[standard],
       index.power_types[powerType],
       kw,
       inconsistent,
+      version === "1.1.0" ? "" : state,
     );
     if (decoded.has(key))
       fail(`Grupo de conectores repetido en el índice: ${id}.`);
@@ -220,11 +287,13 @@ function checkRow(row, expected, index) {
  * los bytes leídos para copiarlos tal cual, sin volver a leer el origen.
  */
 export async function validateChargingDataset(source) {
-  const schemas = await contractValidators();
   const { bytes: manifestBytes, value: manifest } = await readRegularFile(
     source,
     "manifest.json",
   );
+  // Versión desconocida: rechazo antes de elegir esquemas, sin ninguno común.
+  const schemaVersion = schemaVersionOf(manifest, "manifest.json");
+  const schemas = await contractValidators(schemaVersion);
   checkSchema(schemas.manifest, manifest, "manifest.json");
   const { generation } = manifest;
 
@@ -233,6 +302,7 @@ export async function validateChargingDataset(source) {
     manifest.index.file,
   );
   checkFile(manifest.index, indexBytes, "index.json");
+  sameVersion(index, schemaVersion, "index.json");
   checkSchema(schemas.index, index, "index.json");
   if (index.generation !== generation)
     fail("El índice no es de la misma generación que el manifiesto.");
@@ -256,6 +326,7 @@ export async function validateChargingDataset(source) {
   for (const entry of manifest.provinces) {
     const { bytes, value } = await readRegularFile(source, entry.file);
     checkFile(entry, bytes, entry.file);
+    sameVersion(value, schemaVersion, entry.file);
     checkSchema(schemas.province, value, entry.file);
     if (value.generation !== generation)
       fail(`${entry.file} no es de la misma generación.`);
@@ -267,10 +338,21 @@ export async function validateChargingDataset(source) {
     let provinceEvses = 0;
     for (const site of value.sites) {
       if (expected.has(site.id)) fail(`Emplazamiento repetido: ${site.id}.`);
-      expected.set(site.id, expectedRow(site, entry.id));
+      expected.set(site.id, expectedRow(site, entry.id, schemaVersion));
       for (const evse of site.evses) {
         if (evseIds.has(evse.id)) fail(`EVSE repetido: ${evse.id}.`);
         evseIds.add(evse.id);
+        // El esquema fija la forma; la comparación numérica exacta va aquí.
+        // 1.1.0 se acepta como antes: su booleano no se recalcula.
+        if (schemaVersion !== "1.1.0") {
+          for (const connector of evse.connectors) {
+            if (connector.power_consistency !== powerConsistencyOf(connector)) {
+              fail(
+                `${entry.file}: estado de potencia incorrecto en ${evse.id}/${connector.id}.`,
+              );
+            }
+          }
+        }
         connectorCount += evse.connectors.length;
       }
       provinceEvses += site.evses.length;
@@ -306,7 +388,7 @@ export async function validateChargingDataset(source) {
       fail(
         `El índice incluye ${row[0]}, que no está en ningún archivo provincial.`,
       );
-    checkRow(row, site, index);
+    checkRow(row, site, index, schemaVersion);
   }
 
   return {
@@ -315,6 +397,7 @@ export async function validateChargingDataset(source) {
     files,
     siteCount: manifest.site_count,
     generation,
+    schemaVersion,
   };
 }
 

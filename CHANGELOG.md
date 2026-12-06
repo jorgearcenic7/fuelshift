@@ -7,6 +7,21 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (contrato de recarga 1.2.0, solo lectores; ADR 0011, PR 1)
+
+- Esquemas `charging-*.v1.2` y ejemplo sintético `contracts/examples/recarga-1.2/`. Cada
+  conector lleva `power_consistency` (`consistent`, `inconsistent` o `unverified`) y cada
+  grupo del índice lo añade como sexto elemento. Los esquemas 1.1.0 no cambian.
+- El validador, el preparador, el publicador, los respaldos y la vigilancia aceptan 1.1.0 y
+  1.2.0, cada una con sus esquemas exactos. Se rechazan las versiones desconocidas, las
+  mezclas de versiones o generaciones y los estados que contradicen tensión × intensidad.
+  En 1.2.0 una intensidad cero es dato insuficiente y solo admite `unverified`.
+- La caché de detalles provinciales separa versiones de contrato con la misma generación y
+  comprueba cada resultado guardado o compartido contra el índice de quien lo pide.
+- La web lee ambas versiones. Los datos 1.1.0 se adaptan solo en memoria
+  (`true → inconsistent` y `false → unverified`) y no se reescriben bytes, hashes,
+  generaciones ni fechas. El productor sigue publicando 1.1.0 y el mapa no cambia.
+
 ### Añadido (automatización RIPREE, desactivada)
 
 - Ingesta diaria independiente a las 05:17 UTC, entrega validada al publicador único

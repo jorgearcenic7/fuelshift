@@ -21,6 +21,10 @@ hash los artefactos elegidos; no cambia los contratos de carburantes ni recarga.
 | `schemas/charging-index.schema.json`    | `data/recarga/index.json`                                             | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
 | `schemas/charging-province.schema.json` | `data/recarga/provinces/NN.json`                                      | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
 
+Los esquemas `charging-{manifest,index,province}.v1.2.schema.json` describen los mismos
+archivos con el contrato 1.2.0. Ya los aceptan los lectores (`scripts/charging-dataset.mjs`,
+`src/data/charging.ts` y la vigilancia), pero el productor sigue publicando 1.1.0.
+
 `examples/` contiene un documento válido por esquema. Sus datos son ficticios y lo declaran en
 `source.attribution`; no proceden de MITECO. El ejemplo mensual `historico-miteco/serie.json`
 es una fixture de prueba con un hueco intencionado, no una serie publicable. La base real
@@ -31,7 +35,15 @@ contrato. Manifiesto, índice y provincias de recarga comparten la misma `genera
 1.1.0, [ADR 0010](../docs/decisions/0010-mapa-energetico-unificado.md)). Cada conector lleva
 `power_inconsistent` y cada grupo del índice, un quinto elemento con la misma señal.
 `scripts/charging-dataset.mjs` valida los tres esquemas antes de preparar o publicar. Su `sha256` y `bytes` corresponden a la salida compacta del productor, antes del
-formato de Prettier, y las pruebas solo validan la forma. Véase
+formato de Prettier, y las pruebas solo validan la forma.
+
+`examples/recarga-1.2/` es el ejemplo sintético del contrato 1.2.0, sin REVE. Tiene un
+conector de cada caso: DC coherente, AC sin verificar, DC incoherente y DC sin tensión ni
+intensidad. Cada conector lleva `power_consistency` (`consistent`, `inconsistent` o
+`unverified`) junto al booleano `power_inconsistent`, que vale `true` solo con
+`inconsistent`. Cada grupo del índice añade el estado como sexto elemento. A diferencia de
+`recarga/`, sus `sha256`, `bytes` y `generation` corresponden a los archivos tal como están.
+Véase
 [docs/movilidad-electrica.md](../docs/movilidad-electrica.md).
 
 ## Cómo se comprueba
@@ -53,13 +65,35 @@ identificadores únicos, fechas crecientes) siguen comprobándose en el código 
 
 ## Versionado
 
-Carburantes e históricos usan `schema_version: "1.0.0"`; recarga usa `1.1.0`.
-Los lectores actuales comprueban versiones exactas. El contrato de recarga 1.2.0
-está aprobado para diseño en la [ADR 0011](../docs/decisions/0011-planificador-electrico-unificado.md),
-pero todavía no se implementa ni se publica. Su [migración por PR](../docs/planificador-electrico-plan.md)
-prepara primero todos los lectores, validadores, respaldos y vigilancia; después
-promueve el productor. El número de versión menor no implica que un lector
-antiguo pueda interpretar el formato nuevo.
+Carburantes e históricos usan `schema_version: "1.0.0"`; recarga publica `1.1.0`.
+Los lectores comprueban versiones exactas. En recarga aceptan `1.1.0` y `1.2.0`
+([ADR 0011](../docs/decisions/0011-planificador-electrico-unificado.md), PR 1 de la
+[migración](../docs/planificador-electrico-plan.md)):
+
+- La versión del manifiesto elige los esquemas exactos de esa versión. No hay un esquema
+  permisivo común.
+- Se rechaza una versión desconocida, un índice o una provincia de otra versión y una
+  mezcla de generaciones. En esos casos se conserva el último conjunto válido.
+- En 1.2.0 el validador también recalcula el estado de cada conector con la regla del
+  pipeline, en aritmética entera exacta: DC con tensión e intensidad es `inconsistent` si
+  P > 1,1 × V × A / 1000.
+- Una intensidad cero (`"0"`, `"0.00"`) es un dato insuficiente, no una medida: el conector
+  debe ser `unverified`, nunca `inconsistent` ni `consistent`. Lo exigen el esquema 1.2.0 y
+  el validador, y el índice debe repetir el estado del detalle. La tensión cero ya la
+  rechaza el esquema (mínimo 1 V).
+- Los datos 1.1.0 se adaptan solo en memoria: `true → inconsistent` y
+  `false → unverified`, nunca `consistent`.
+- Limitación preexistente de 1.1.0, que se mantiene: su esquema admite una intensidad
+  cero con cualquier valor de `power_inconsistent` y el validador no recalcula ese
+  booleano. Un dato legado así se acepta y se adapta como `inconsistent`. El productor
+  actual no emite intensidad cero (el modelo exige `> 0`). Los ejemplos de `recarga/` no
+  se modifican y no cubren ese caso; además, sus `sha256` y `bytes` se calcularon sobre la
+  salida compacta, por lo que las pruebas los recompactan antes de validarlos.
+
+Ni manifiestos, índices, provincias, recibos o snapshots se reescriben. Tampoco cambian
+sus bytes, hashes, generaciones ni fechas. El productor pasará a 1.2.0 en una PR
+posterior. El número de versión menor no implica que un lector antiguo pueda interpretar
+el formato nuevo.
 
 - Campo opcional nuevo o valor nuevo en un enumerado que los lectores ignoran: versión menor
   (`1.1.0`).
