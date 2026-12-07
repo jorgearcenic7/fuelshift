@@ -3,7 +3,7 @@ import type { Coordinates } from "@/domain/stations";
 import type {
   ItineraryRoute,
   TripRoutingProvider,
-} from "@/domain/trip-plan/planner";
+} from "@/domain/trip-plan/orchestration";
 
 export interface RoutingCacheOptions {
   ttlMs?: number;

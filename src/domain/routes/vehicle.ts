@@ -132,6 +132,11 @@ function knownFuel(value: unknown): RefuelFuel | null {
  * ausente, ajeno o fuera de rango descarta todo el registro. La versión 1
  * (motor de una parada) solo conservaba combustible, cantidad y consumo: se
  * mantienen combustible y consumo y el resto toma los valores por defecto.
+ *
+ * Los registros de las versiones 1 y 2 no llevan discriminante de energía y
+ * son siempre de combustión (ADR 0011). Un registro que declare otra energía
+ * no se reinterpreta como combustión: se ignora sin borrarlo, porque solo se
+ * escribe al guardar el formulario.
  */
 export function parseVehicle(raw: string | null): RouteVehicle | null {
   if (!raw) return null;
@@ -145,6 +150,7 @@ export function parseVehicle(raw: string | null): RouteVehicle | null {
     return null;
   }
   const record = value as Record<string, unknown>;
+  if (record.kind !== undefined && record.kind !== "combustion") return null;
   const fuel = knownFuel(record.fuel);
   if (!fuel || typeof record.consumptionPer100Km !== "number") return null;
 

@@ -15,12 +15,16 @@ Las fronteras se comprueban en [ESLint](../../eslint.config.mjs).
 rutas, preselección de candidatas, coste y ahorro neto frente a una referencia, y
 orquestación de «cerca de mí» (ida y vuelta) y «durante un viaje» (desvío incremental).
 
-`trip-plan/` contiene el optimizador de varias paradas para vehículos de combustión: modelo del
-vehículo, grafo de planificación, programación dinámica con frontera de Pareto (coste y
-tiempo), modelo de corredor para estimar tramos entre estaciones, estrategias (más rápida,
-equilibrada, más económica), presupuesto de créditos por plan y validación con legs reales.
-Los vehículos eléctricos necesitarán otro algoritmo (curva de carga no lineal); solo se
-reutilizarán el contrato de rutas, el grafo y la ficha del itinerario.
+`trip-plan/` contiene el planificador de varias paradas. La parte común a cualquier energía
+(ADR 0011) está en `orchestration.ts` (ruta base, matrices del corredor, ajuste al
+presupuesto de créditos, confirmación de itinerarios y su estado geométrico) y
+`coordinator.ts` (deduplicación, cancelación, respuestas tardías y cola de validaciones);
+`engines.ts` define la entrada discriminada por vehículo. El motor de combustión
+(`planner.ts`) conserva su API: modelo del vehículo, grafo de planificación, programación
+dinámica con frontera de Pareto (coste y tiempo), modelo de corredor para estimar tramos
+entre estaciones, estrategias (más rápida, equilibrada, más económica) y su contraste con
+legs reales. El motor eléctrico aún no existe: tendrá su propio algoritmo (curva de carga
+no lineal) y se conectará a la misma orquestación, sin otro presupuesto.
 
 `routes/` contiene modelos de presentación del viaje, conversión del vehículo,
 lugares y geometría de disposición de paneles; no sustituye al optimizador de
