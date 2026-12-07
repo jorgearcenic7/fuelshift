@@ -4,9 +4,10 @@ RIPREE **ya funciona en producción**, con 12.178 emplazamientos según el estad
 confirmado por el propietario al aprobar la ADR 0011 (5 de diciembre de 2026).
 No se ha realizado una comprobación remota durante esta actualización documental.
 `RIPREE_ENABLED` conserva el control operativo; REVE sigue desactivado y estos
-workflows no reciben su clave. No cambia el Worker de rutas. La futura
-[migración de contrato](planificador-electrico-plan.md) debe conservar esta entrega
-y sus respaldos mientras prepara lectores compatibles antes del productor 1.2.0.
+workflows no reciben su clave. No cambia el Worker de rutas. En la
+[migración de contrato](planificador-electrico-plan.md), los lectores compatibles
+(PR 1) ya están publicados y el productor sabe generar 1.2.0, pero la ingesta sigue
+exportando 1.1.0 hasta la [promoción autorizada](#promoción-del-contrato-120-y-rollback).
 
 ## Flujo y responsabilidades
 
@@ -152,6 +153,94 @@ reactivaciones autorizadas; no indican que RIPREE siga pendiente de activarse.
    restaurar una publicación anterior en Pages. Una repetición manual del publicador
    con `force_deploy` vuelve a comprobar toda la entrega.
 
+## Promoción del contrato 1.2.0 y rollback
+
+Estado: la CLI admite `--schema-version 1.2.0`, pero por defecto exporta `1.1.0`, y
+`update-ripree.yml` no pasa esa opción. Nada cambia en producción hasta que el
+propietario lo autorice. La 1.2.0 añade a cada conector `power_consistency`
+(`consistent`, `inconsistent` o `unverified`) y un sexto elemento a cada grupo del
+índice. Conserva los identificadores, las fechas, la procedencia y el campo
+`power_inconsistent`. La normalización y serialización heredadas de 1.1.0 se
+mantienen; 1.2.0 conserva la precisión decimal de potencia e intensidad desde el CSV.
+
+El propietario aprobó el 7 de diciembre de 2026 la
+[excepción semántica de D3](decisions/0011-planificador-electrico-unificado.md#d3-contrato-120-y-compatibilidad-operativa):
+el cálculo exacto de `power_inconsistent` también se utiliza en 1.1.0. Algunos
+valores límite, incluso con 28 cifras significativas o menos, pueden cambiar el
+booleano, los grupos del índice y los hashes frente al cálculo anterior con
+redondeos intermedios de `Decimal`. No se garantiza equivalencia semántica absoluta
+ni identidad universal byte a byte. Los esquemas y validadores permanecen intactos;
+los conjuntos publicados y sus respaldos no se reescriben. Esta aceptación no
+promueve 1.2.0 ni autoriza un despliegue.
+
+### Medición con la exportación real del 3 de diciembre de 2026
+
+Medición local, sin publicar, sobre una descarga oficial: 43.410 filas, 12.177
+emplazamientos, 36.198 EVSE y 43.409 conectores. Los históricos y el carburante
+proceden de la copia local de `public/data`. `estadisticas.json` es un sustituto
+mínimo; el real (unos 35 KB en la última build local) apenas cambia el total.
+
+| Conjunto                         | 1.1.0        | 1.2.0                 | Límite              |
+| -------------------------------- | ------------ | --------------------- | ------------------- |
+| `ripree-dataset` (53 archivos)   | 23.434.199 B | 25.125.778 B (+7,2 %) | 32 MiB (33.554.432) |
+| Índice nacional                  | 1.631.874 B  | 1.889.723 B           | 25 MiB por archivo  |
+| Mayor provincia                  | 3.207.607 B  | 3.437.376 B           | 25 MiB por archivo  |
+| `energy-snapshot` (349 archivos) | 31.497.392 B | 33.188.971 B          | 64 MiB (67.108.864) |
+| Grupos del índice                | 19.751       | 19.752                | —                   |
+
+Estados en 1.2.0: 33.818 `unverified` (28.665 AC y 5.153 DC sin tensión o intensidad),
+8.975 `consistent` y 616 `inconsistent`, todos en DC. En todos los conectores el
+booleano coincide con el estado. Un emplazamiento separa en dos grupos conectores
+que comparten estándar y potencia pero no estado.
+
+La reserva diaria sube como máximo unos 1,7 MB por artefacto. Con la retención de
+tres días y una entrega diaria de cada tipo, sigue lejos de los avisos de 240 MB y
+del bloqueo de 300 MB. No cambian los límites, las retenciones ni el máximo diario.
+
+### Promoción (propietario)
+
+1. Confirmar que los lectores de PR 1 están publicados en todos los consumidores
+   (web, preparador, publicador, respaldos y vigilancia), que esta PR está fusionada
+   y que la CI de `main` está en verde.
+2. En una PR propia y revisable, cambiar solo la línea de publicación de
+   `update-ripree.yml`:
+   `python -m fuelshift_data.charging publicar --output data/processed/recarga-candidate --schema-version 1.2.0`.
+   No se modifican el interruptor, los presupuestos, las retenciones ni el publicador.
+3. Tras fusionarla, esperar al cron o lanzar `update-ripree.yml` desde `main`.
+   Comprobar en el registro:
+   - que `validate-ripree` y el paso `storage` son correctos;
+   - el tamaño del artefacto, cercano a la tabla anterior;
+   - la ejecución encadenada del publicador.
+4. Comprobar en `/data/publication.json`:
+   - que `sources.recarga` tiene una generación nueva y que `retrieved_at` es la
+     fecha real de la descarga;
+   - que el manifiesto publicado es `1.2.0` y la vigilancia queda en verde.
+
+   La primera candidata 1.2.0 cambia la generación aunque los datos oficiales no
+   varíen, así que se publica como cambio con su fecha real. No rejuvenece ningún
+   conjunto anterior.
+
+5. Una pestaña abierta con JavaScript anterior a PR 1 exige `1.1.0` exacto
+   (`CHARGING_SCHEMA_VERSION`): rechaza el índice y las provincias 1.2.0 con un error
+   de contrato, sin mezclarlos. El propietario comprueba el aviso y que, al recargar
+   la página, se carga el código compatible. La PR 3 solo ha comprobado en local que
+   el validador de scripts anterior a PR 1 rechaza la salida 1.2.0.
+
+### Rollback
+
+- El código mínimo tras la promoción conserva los lectores duales de PR 1: no se
+  revierten aunque se vuelva a exportar 1.1.0. Los respaldos de ambas versiones
+  siguen siendo legibles.
+- Para volver a exportar 1.1.0, el propietario revierte la línea del paso 2 en una
+  PR. La siguiente ingesta descarga de nuevo RIPREE y publica 1.1.0 con la fecha
+  real de esa descarga. La selección no acepta candidatas anteriores a la publicada.
+- Para volver de inmediato, sin una descarga nueva, se usa la recuperación manual
+  aprobada de una publicación completa (sección siguiente) o la restauración de un
+  despliegue anterior en Pages.
+- Nunca se reetiqueta un snapshot 1.2.0: no se edita su `schema_version`, no se
+  retira `power_consistency` a mano y no se rejuvenecen fechas. Tampoco se
+  desactivan los guards ni se elevan límites para completar un rollback.
+
 ## Pruebas sin servicios reales
 
 `scripts/energy-delivery.test.mjs` utiliza ejemplos sintéticos y `fetch` simulado;
@@ -160,6 +249,16 @@ fechas, corrupción, caducidad, cambios concurrentes, procedencia, REVE rechazad
 presupuestos, recibos y protección de workflows. Complementa las pruebas existentes
 del preparador, histórico, monitorización y pipeline. No ejecutar las CLI de
 ingesta ni el publicador para validar esta PR localmente.
+
+`pipeline/tests/fixtures/recarga-productor/{1.1.0,1.2.0}/` guarda la salida exacta del
+productor para un catálogo sintético. Pytest exige que el productor la regenere byte a
+byte. Las pruebas de scripts recorren con ella la cadena real: validador,
+`validate-ripree`, preparador, recibo y snapshot, vigilancia, recuperación y selección.
+Así se contrastan la serialización de Python y los lexemas numéricos de la huella de
+generación. Prettier no la formatea, porque sus bytes son la prueba. Si un cambio
+aprobado del contrato la altera, se regenera con
+`FUELSHIFT_ACTUALIZAR_REFERENCIAS=1 python -m pytest pipeline/tests/test_charging_publication.py -k reference_output`
+y se revisa el diff.
 
 ## Si Pages pierde los datos publicados
 

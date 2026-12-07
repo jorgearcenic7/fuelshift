@@ -119,6 +119,18 @@ y añade `power_consistency` con valores `consistent`, `inconsistent`, `unverifi
 («coherente», «incoherente», «sin verificar»). Coherente significa que pasó la
 comprobación documentada, no que la potencia esté disponible en tiempo real.
 
+**Excepción semántica aprobada por el propietario el 7 de diciembre de 2026:**
+el campo `power_inconsistent` se conserva en 1.1.0, pero su cálculo utiliza la
+comparación matemática exacta también en esa versión. Sustituye el redondeo de
+las operaciones intermedias de `Decimal`. Se aceptan diferencias en el booleano,
+las agrupaciones del índice y los hashes de nuevas publicaciones 1.1.0 para
+determinados valores límite, incluso con 28 cifras significativas o menos.
+No se garantiza equivalencia semántica absoluta ni identidad universal byte a
+byte con el productor anterior. Los esquemas, la normalización y serialización
+heredadas de 1.1.0 y los controles de validación se mantienen; los conjuntos ya
+publicados y sus respaldos no se reescriben. Esta excepción no autoriza la
+promoción a 1.2.0.
+
 - En DC se conserva el contraste de la ADR 0010: potencia declarada mayor que
   `1,1 × V × A / 1000` es incoherente. Con los datos necesarios positivos y una
   comprobación aplicable que no detecte contradicción, es coherente.

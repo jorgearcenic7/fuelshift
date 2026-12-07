@@ -23,7 +23,12 @@ hash los artefactos elegidos; no cambia los contratos de carburantes ni recarga.
 
 Los esquemas `charging-{manifest,index,province}.v1.2.schema.json` describen los mismos
 archivos con el contrato 1.2.0. Ya los aceptan los lectores (`scripts/charging-dataset.mjs`,
-`src/data/charging.ts` y la vigilancia), pero el productor sigue publicando 1.1.0.
+`src/data/charging.ts` y la vigilancia). El productor sabe generarlo
+(`publicar --schema-version 1.2.0`), pero exporta 1.1.0 por defecto hasta la
+[promoción autorizada](../docs/ripree-automation.md#promoción-del-contrato-120-y-rollback).
+Su salida exacta para un catálogo sintético está en
+`pipeline/tests/fixtures/recarga-productor/`; no es un ejemplo del contrato, sino la
+prueba de que productor y lectores coinciden byte a byte.
 
 `examples/` contiene un documento válido por esquema. Sus datos son ficticios y lo declaran en
 `source.attribution`; no proceden de MITECO. El ejemplo mensual `historico-miteco/serie.json`
@@ -90,10 +95,28 @@ Los lectores comprueban versiones exactas. En recarga aceptan `1.1.0` y `1.2.0`
   se modifican y no cubren ese caso; además, sus `sha256` y `bytes` se calcularon sobre la
   salida compacta, por lo que las pruebas los recompactan antes de validarlos.
 
-Ni manifiestos, índices, provincias, recibos o snapshots se reescriben. Tampoco cambian
-sus bytes, hashes, generaciones ni fechas. El productor pasará a 1.2.0 en una PR
-posterior. El número de versión menor no implica que un lector antiguo pueda interpretar
-el formato nuevo.
+Los manifiestos, índices, provincias, recibos y snapshots ya publicados no se reescriben;
+se conservan sus bytes, hashes, generaciones y fechas. El productor calcula el estado con la misma
+regla y con aritmética exacta, y antes de publicar lo recalcula sobre los textos que ha
+escrito. La promoción a 1.2.0 la decide el propietario. El número de versión menor no
+implica que un lector antiguo pueda interpretar el formato nuevo.
+
+Al producir 1.2.0, la CLI selecciona `normalize_export(..., exact_decimals=True)`:
+potencia e intensidad conservan su valor decimal desde el CSV hasta los textos
+publicados, sin redondeo por el contexto Decimal. 1.1.0 conserva su normalización y
+serialización heredadas. Con entradas de alta precisión, los valores y estados
+pueden diferir entre versiones por ese redondeo heredado; no se convierten respaldos
+ni se cambian fechas o identidades para resolverlo.
+
+Además, el propietario aprobó el 7 de diciembre de 2026 la
+[excepción semántica de D3](../docs/decisions/0011-planificador-electrico-unificado.md#d3-contrato-120-y-compatibilidad-operativa):
+`power_inconsistent` utiliza la comparación matemática exacta también al producir
+1.1.0. Frente al cálculo anterior con operaciones intermedias de `Decimal`, algunos
+valores límite pueden cambiar el booleano, los grupos del índice y los hashes,
+incluso con 28 cifras significativas o menos. La compatibilidad de lectura y la
+serialización heredada se mantienen; no se afirma equivalencia semántica absoluta
+ni identidad universal byte a byte entre productores. Los esquemas y los controles
+de validación permanecen intactos.
 
 - Campo opcional nuevo o valor nuevo en un enumerado que los lectores ignoran: versión menor
   (`1.1.0`).

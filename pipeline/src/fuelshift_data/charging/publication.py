@@ -18,6 +18,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 from fuelshift_data.charging.models import (
     ChargingSite,
@@ -25,12 +26,14 @@ from fuelshift_data.charging.models import (
     ConnectorTariffs,
     Evse,
     EvseOperationalStatus,
+    PowerConsistency,
     Price,
     PriceComponent,
     ReveConnector,
     Tariff,
     TariffRestrictions,
     evse_match_key,
+    power_consistency_of,
 )
 from fuelshift_data.charging.reve import REVE_DOCS_URL, iso_utc
 from fuelshift_data.charging.ripree import (
@@ -41,7 +44,14 @@ from fuelshift_data.charging.ripree import (
 from fuelshift_data.exceptions import PublicationError
 from fuelshift_data.generation import LICENSE_URL, replace_directory, write_json
 
+# Versión que se exporta por defecto. 1.2.0 (ADR 0011, D3) añade power_consistency;
+# el productor la sabe generar, pero la exportación sigue en 1.1.0 hasta que el
+# propietario autorice la promoción (docs/ripree-automation.md).
 SCHEMA_VERSION = "1.1.0"
+SCHEMA_VERSIONS = ("1.1.0", "1.2.0")
+# Forma sin estado de tres valores. No depende de la versión por defecto: cambiar
+# SCHEMA_VERSION no altera lo que contiene cada formato.
+LEGACY_SCHEMA_VERSION = "1.1.0"
 INDEX_FILE = "index.json"
 # Coordenadas del índice con 5 decimales (≈1 m): suficiente para el mapa y la
 # lista; la ficha usa las del archivo provincial.
@@ -226,9 +236,12 @@ def publish_charging_dataset(
     destination: Path,
     *,
     reve: ReveSnapshot | None = None,
+    schema_version: str = SCHEMA_VERSION,
 ) -> ChargingPublicationSummary:
     """Generar y validar en un directorio provisional; sustituir el anterior si todo va bien."""
 
+    if schema_version not in SCHEMA_VERSIONS:
+        raise PublicationError(f"Versión de contrato de recarga no admitida: {schema_version}")
     if provenance.retrieved_at.tzinfo is None:
         raise PublicationError("retrieved_at debe incluir zona horaria")
     if destination.is_symlink():
@@ -238,8 +251,10 @@ def publish_charging_dataset(
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=f".{destination.name}-staging-", dir=destination.parent))
     try:
-        province_count = _write(sites, quality, provenance, reve, enrichment, staging)
-        _validate(staging)
+        province_count = _write(
+            sites, quality, provenance, reve, enrichment, staging, schema_version
+        )
+        _validate(staging, schema_version)
         total_bytes = sum(path.stat().st_size for path in staging.rglob("*.json"))
         replace_directory(staging, destination)
     except Exception:
@@ -273,6 +288,7 @@ def _write(
     reve: ReveSnapshot | None,
     enrichment: ReveEnrichment | None,
     staging: Path,
+    version: str,
 ) -> int:
     grouped: dict[str, list[ChargingSite]] = defaultdict(list)
     for site in sites:
@@ -291,8 +307,8 @@ def _write(
                 province_sites,
                 {
                     "province": {"id": province_id, "name": province_sites[0].province},
-                    "schema_version": SCHEMA_VERSION,
-                    "sites": [_site(site, enrichment) for site in province_sites],
+                    "schema_version": version,
+                    "sites": [_site(site, enrichment, version) for site in province_sites],
                 },
             )
         )
@@ -316,7 +332,7 @@ def _write(
 
     index_content = write_json(
         staging / INDEX_FILE,
-        _index(documents, generation, provenance, len(sites)),
+        _index(documents, generation, provenance, len(sites), version),
     )
 
     write_json(
@@ -346,7 +362,7 @@ def _write(
                 "source_row_count": quality.source_row_count,
             },
             "retrieved_at": _iso(provenance.retrieved_at),
-            "schema_version": SCHEMA_VERSION,
+            "schema_version": version,
             "site_count": len(sites),
             "sources": {
                 "reve": _reve_source(reve, enrichment),
@@ -390,6 +406,7 @@ def _index(
     generation: str,
     provenance: RipreeProvenance,
     site_count: int,
+    version: str,
 ) -> dict[str, object]:
     """Índice nacional ligero para el mapa: un registro por emplazamiento.
 
@@ -398,7 +415,9 @@ def _index(
     por su posición en un diccionario. Los conectores se agrupan por estándar,
     corriente, potencia y coherencia de la potencia (1 si supera V·A), de modo
     que un filtro exige las tres cosas en un mismo conector y la interfaz puede
-    avisar sin el detalle. El detalle completo sigue en el archivo provincial."""
+    avisar sin el detalle. En 1.2.0 el estado de tres valores es un sexto
+    elemento y forma parte de la clave: un grupo no mezcla conectores
+    comprobados y sin comprobar. El detalle completo sigue en el archivo provincial."""
 
     all_sites = [site for _, province_sites, _ in documents for site in province_sites]
     operators = sorted({site.operator.name for site in all_sites})
@@ -414,7 +433,7 @@ def _index(
     rows: list[list[object]] = []
     for province_id, province_sites, _ in documents:
         for site in province_sites:
-            groups: Counter[tuple[int, int, Decimal, int]] = Counter()
+            groups: Counter[tuple[int, int, Decimal, int, str]] = Counter()
             for evse in site.evses:
                 for connector in evse.connectors:
                     groups[
@@ -423,6 +442,10 @@ def _index(
                             power_type_at[connector.power_type.value],
                             connector.max_power_kw,
                             int(connector.power_inconsistent),
+                            # Vacío en 1.1.0: la clave y el orden son los de siempre.
+                            connector.power_consistency.value
+                            if version != LEGACY_SCHEMA_VERSION
+                            else "",
                         )
                     ] += 1
             rows.append(
@@ -438,7 +461,8 @@ def _index(
                     len(site.evses),
                     [
                         [standard, power_type, _kilowatts(power), count, inconsistent]
-                        for (standard, power_type, power, inconsistent), count in sorted(
+                        + ([state] if state else [])
+                        for (standard, power_type, power, inconsistent, state), count in sorted(
                             groups.items()
                         )
                     ],
@@ -459,7 +483,7 @@ def _index(
             for province_id, province_sites, _ in documents
         ],
         "retrieved_at": _iso(provenance.retrieved_at),
-        "schema_version": SCHEMA_VERSION,
+        "schema_version": version,
         "site_count": site_count,
         "sites": rows,
         "standards": standards,
@@ -489,10 +513,10 @@ def _reve_source(
     }
 
 
-def _site(site: ChargingSite, enrichment: ReveEnrichment | None) -> dict[str, object]:
+def _site(site: ChargingSite, enrichment: ReveEnrichment | None, version: str) -> dict[str, object]:
     return {
         "address": site.address,
-        "evses": [_evse(evse, enrichment) for evse in site.evses],
+        "evses": [_evse(evse, enrichment, version) for evse in site.evses],
         "facilities": list(site.facilities),
         "id": site.site_id,
         "location": {
@@ -514,11 +538,11 @@ def _site(site: ChargingSite, enrichment: ReveEnrichment | None) -> dict[str, ob
     }
 
 
-def _evse(evse: Evse, enrichment: ReveEnrichment | None) -> dict[str, object]:
+def _evse(evse: Evse, enrichment: ReveEnrichment | None, version: str) -> dict[str, object]:
     payload: dict[str, object] = {
         "accessible": evse.accessible,
         "capabilities": list(evse.capabilities),
-        "connectors": [_connector(connector) for connector in evse.connectors],
+        "connectors": [_connector(connector, version) for connector in evse.connectors],
         "id": evse.evse_id,
         "registry_code": evse.registry_code,
         "registry_status": evse.registry_status,
@@ -546,17 +570,22 @@ def _evse(evse: Evse, enrichment: ReveEnrichment | None) -> dict[str, object]:
     return payload
 
 
-def _connector(connector: Connector) -> dict[str, object]:
-    return {
+def _connector(connector: Connector, version: str) -> dict[str, object]:
+    payload: dict[str, object] = {
         "format": connector.format.value,
         "id": connector.connector_id,
-        "max_amperage_a": _decimal(connector.max_amperage_a),
-        "max_power_kw": _decimal(connector.max_power_kw),
+        "max_amperage_a": _decimal(
+            connector.max_amperage_a, exact=version != LEGACY_SCHEMA_VERSION
+        ),
+        "max_power_kw": _decimal(connector.max_power_kw, exact=version != LEGACY_SCHEMA_VERSION),
         "max_voltage_v": connector.max_voltage_v,
         "power_inconsistent": connector.power_inconsistent,
         "power_type": connector.power_type.value,
         "standard": connector.standard,
     }
+    if version != LEGACY_SCHEMA_VERSION:
+        payload["power_consistency"] = connector.power_consistency.value
+    return payload
 
 
 def _attachment(item: TariffAttachment, as_of: datetime) -> dict[str, object]:
@@ -654,11 +683,18 @@ def _unique_connector(
     return matches[0] if len(matches) == 1 else None
 
 
-def _decimal(value: Decimal | None) -> str | None:
+def _decimal(value: Decimal | None, *, exact: bool = False) -> str | None:
     if value is None:
         return None
     # Sin exponente ni «-0»: el contrato exige `^\d+(\.\d+)?$`.
-    return "0" if value == 0 else format(value.normalize(), "f")
+    if value == 0:
+        return "0"
+    if not exact:
+        return format(value.normalize(), "f")
+    # normalize() aplica el contexto Decimal. En 1.2.0 solo quitamos ceros
+    # fraccionarios: el texto debe conservar el valor usado para calcular el estado.
+    text = format(value, "f")
+    return text.rstrip("0").rstrip(".") if "." in text else text
 
 
 def _signature(connector: ReveConnector) -> tuple[str, str, str]:
@@ -669,12 +705,12 @@ def _iso(value: datetime) -> str:
     return iso_utc(value)
 
 
-def _validate(staging: Path) -> None:
+def _validate(staging: Path, version: str) -> None:
     try:
         manifest = json.loads((staging / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         raise PublicationError("El manifest.json provisional de recarga no es válido") from error
-    if manifest.get("schema_version") != SCHEMA_VERSION:
+    if manifest.get("schema_version") != version:
         raise PublicationError("Versión incorrecta en el manifiesto de recarga")
     generation = manifest.get("generation")
     if not isinstance(generation, str) or not re.fullmatch(r"[a-f0-9]{20}", generation):
@@ -692,7 +728,7 @@ def _validate(staging: Path) -> None:
         if hashlib.sha256(content).hexdigest() != province["sha256"]:
             raise PublicationError(f"No coincide el hash de {relative}")
         payload = json.loads(content)
-        if payload.get("schema_version") != SCHEMA_VERSION:
+        if payload.get("schema_version") != version:
             raise PublicationError(f"Versión incorrecta en {relative}")
         if payload.get("generation") != generation:
             raise PublicationError(f"{relative} no pertenece a la misma generación")
@@ -710,15 +746,40 @@ def _validate(staging: Path) -> None:
                 if key in evse_ids:
                     raise PublicationError(f"EVSE duplicado: {evse['id']}")
                 evse_ids.add(key)
+                if version != LEGACY_SCHEMA_VERSION:
+                    _validate_consistency(evse)
         sites += len(province_sites)
         evses += sum(len(site["evses"]) for site in province_sites)
     if sites != manifest.get("site_count") or evses != manifest.get("evse_count"):
         raise PublicationError("Los totales del manifiesto de recarga no coinciden")
-    _validate_index(staging, manifest, site_provinces)
+    _validate_index(staging, manifest, site_provinces, version)
+
+
+def _validate_consistency(evse: Mapping[str, Any]) -> None:
+    """Recalcula el estado sobre los textos publicados, como harán los lectores.
+
+    Así se comprueba también la serialización: un decimal que cambiase al
+    escribirse produciría otro estado y bloquearía la publicación."""
+
+    for connector in evse["connectors"]:
+        amperage = connector["max_amperage_a"]
+        expected = power_consistency_of(
+            connector["power_type"],
+            Decimal(connector["max_power_kw"]),
+            connector["max_voltage_v"],
+            None if amperage is None else Decimal(amperage),
+        )
+        if connector.get("power_consistency") != expected.value or connector.get(
+            "power_inconsistent"
+        ) is not (expected is PowerConsistency.INCONSISTENT):
+            raise PublicationError(f"Coherencia de potencia incorrecta en el EVSE {evse['id']}")
 
 
 def _validate_index(
-    staging: Path, manifest: Mapping[str, object], site_provinces: Mapping[str, str]
+    staging: Path,
+    manifest: Mapping[str, object],
+    site_provinces: Mapping[str, str],
+    version: str,
 ) -> None:
     """El índice describe exactamente los emplazamientos publicados, con la misma
     huella, y sitúa cada uno en la provincia cuyo archivo tiene su detalle."""
@@ -730,7 +791,7 @@ def _validate_index(
     if hashlib.sha256(content).hexdigest() != reference.get("sha256"):
         raise PublicationError("No coincide el hash del índice de recarga")
     index = json.loads(content)
-    if index.get("schema_version") != SCHEMA_VERSION:
+    if index.get("schema_version") != version:
         raise PublicationError("Versión incorrecta en el índice de recarga")
     if index.get("generation") != manifest.get("generation"):
         raise PublicationError("El índice de recarga no pertenece a la misma generación")
@@ -765,3 +826,15 @@ def _validate_index(
             )
         ):
             raise PublicationError(f"Referencia fuera de rango en el índice: {row[0]}")
+        if not all(_valid_group(group, version) for group in row[9]):
+            raise PublicationError(f"Grupo de conectores incorrecto en el índice: {row[0]}")
+
+
+def _valid_group(group: Sequence[object], version: str) -> bool:
+    """1.1.0: cinco elementos. 1.2.0: seis, con el booleano y el estado coherentes."""
+
+    if version == LEGACY_SCHEMA_VERSION:
+        return len(group) == 5
+    if len(group) != 6 or group[5] not in tuple(PowerConsistency):
+        return False
+    return group[4] == int(group[5] == PowerConsistency.INCONSISTENT)

@@ -7,6 +7,40 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (productor de recarga 1.2.0, sin promoción; ADR 0011, PR 3)
+
+- El pipeline sabe publicar el contrato 1.2.0 con `power_consistency` en cada conector:
+  - `consistent` o `inconsistent` solo en DC con tensión e intensidad;
+  - `unverified` en AC, sin datos o con un cero.
+
+  El estado forma parte de la clave de los grupos del índice. Valores oficiales,
+  identificadores, fechas y procedencia no cambian.
+
+- La regla se calcula con aritmética exacta, igual que los lectores. Antes de
+  publicar 1.2.0 se recalcula sobre los textos escritos y se comprueban los grupos
+  del índice.
+- La CLI `publicar` admite `--schema-version` y conserva `1.1.0` por defecto. El
+  workflow no la usa: la exportación sigue en 1.1.0 hasta que el propietario lo
+  autorice.
+- Salidas exactas del productor 1.1.0 y 1.2.0 en `pipeline/tests/fixtures/recarga-productor/`.
+  Pytest las regenera byte a byte y las pruebas de scripts recorren con ellas
+  validación, preparación, recibo, vigilancia y recuperación.
+- Procedimiento de promoción y rollback, con la medición sobre la exportación real
+  del 3 de diciembre: 25,1 MB en 1.2.0 frente a 23,4 MB en 1.1.0, y un snapshot de
+  33,2 MB, dentro de 32/64 MiB.
+
+### Corregido (productor de recarga)
+
+- `power_inconsistent` deja de depender de la precisión de 28 cifras de `Decimal`.
+  El propietario aprobó el 7 de diciembre de 2026 esta diferencia semántica también
+  en 1.1.0: determinados valores límite, incluso con 28 cifras significativas o menos,
+  pueden cambiar el booleano, los grupos del índice y los hashes al eliminar el
+  redondeo de operaciones intermedias. Se mantienen los esquemas, la serialización
+  heredada y los validadores; no se garantiza identidad universal byte a byte ni
+  equivalencia semántica absoluta con el productor anterior. La medición local de
+  la exportación del 3 de diciembre y las fixtures anteriores sí registraron igualdad
+  byte a byte para sus entradas concretas. No se reescriben publicaciones ni respaldos.
+
 ### Añadido (contrato de recarga 1.2.0, solo lectores; ADR 0011, PR 1)
 
 - Esquemas `charging-*.v1.2` y ejemplo sintético `contracts/examples/recarga-1.2/`. Cada

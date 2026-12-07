@@ -16,6 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from fuelshift_data.charging.publication import (
+    SCHEMA_VERSION,
+    SCHEMA_VERSIONS,
     ReveSnapshot,
     RipreeProvenance,
     publish_charging_dataset,
@@ -76,6 +78,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=48.0,
         help="Antigüedad máxima de la última sincronización de cada recurso (48 h).",
+    )
+    publish.add_argument(
+        "--schema-version",
+        choices=SCHEMA_VERSIONS,
+        default=SCHEMA_VERSION,
+        help=(
+            f"Versión del contrato que se exporta ({SCHEMA_VERSION} por defecto). 1.2.0 solo "
+            "tras la promoción autorizada; véase docs/ripree-automation.md."
+        ),
     )
     publish.add_argument("--minimum-sites", type=int, default=8_000)
     publish.add_argument("--max-rejection-ratio", type=_ratio, default=Decimal("0.02"))
@@ -155,7 +166,7 @@ def _publish(args: argparse.Namespace) -> dict[str, object]:
         content = export.content
         provenance = RipreeProvenance(export.retrieved_at, export.source_url, export.file_name)
 
-    result = normalize_export(parse_export(content))
+    result = normalize_export(parse_export(content), exact_decimals=args.schema_version == "1.2.0")
     quality = assess_quality(
         result,
         previous_site_count=read_previous_site_count(args.output),
@@ -171,7 +182,12 @@ def _publish(args: argparse.Namespace) -> dict[str, object]:
         else None
     )
     summary = publish_charging_dataset(
-        result.sites, quality, provenance, args.output, reve=snapshot
+        result.sites,
+        quality,
+        provenance,
+        args.output,
+        reve=snapshot,
+        schema_version=args.schema_version,
     )
     return {
         "connector_count": quality.connector_count,
@@ -182,6 +198,7 @@ def _publish(args: argparse.Namespace) -> dict[str, object]:
         "rejected_row_count": quality.rejected_row_count,
         "rejection_reasons": quality.rejection_reasons,
         "reve_included": summary.reve_included,
+        "schema_version": args.schema_version,
         "site_count": quality.site_count,
         "source_row_count": quality.source_row_count,
     }
