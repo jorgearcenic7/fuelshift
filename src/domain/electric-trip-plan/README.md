@@ -1,7 +1,8 @@
-# Dominio eléctrico puro — PR 4, ADR 0011
+# Dominio eléctrico puro — PR 4–5, ADR 0011
 
-No consulta fuentes, rutas, navegador ni almacenamiento. No es un optimizador ni
-activa el motor eléctrico de `trip-plan/engines.ts`. Las identidades de RIPREE
+Las reglas no consultan fuentes, navegador ni almacenamiento. El adaptador de
+planificación usa el proveedor de rutas inyectado y la orquestación de PR 2.
+El motor está disponible en dominio, sin integración visual. Las identidades de RIPREE
 permanecen separadas: no se fusionan emplazamientos, EVSE o conectores.
 
 ## Entradas, unidades y validación
@@ -97,5 +98,60 @@ con tolerancias numéricas y una cuadratura independiente de la integral.
 Las fixtures son sintéticas. Se cubren continuidad, extremos, límites de potencia,
 τ = 1 y próximo a 0/1, calibración inversa, balance 60 kWh/1800 s, monotonía,
 reserva, AC independiente, coherencia, prioridades, ambigüedad y datos ausentes.
-Los cuatro stops máximos, estrategias y límites de exploración se aplicarán en
-la orquestación de PR 5: este módulo no genera viajes ni consume créditos.
+
+## Optimización y validación de PR 5
+
+`selectElectricCandidates` reparte hasta quince instalaciones compatibles por
+ventanas del corredor; las celdas espaciales solo distribuyen el cupo. Conserva
+miembros e identidades, omisiones y motivos. Nunca utiliza accesos de una
+instalación para confirmar otra. Las matrices miden origen–sitio y sitio–destino;
+los enlaces entre sitios usan el corredor neutral y son estimaciones explícitas.
+
+`optimizeElectric` explora etiquetas de energía continua, tiempo, compras y hasta
+cuatro paradas. Discretiza **objetivos** de carga cada 0,01 SOC e incluye reserva,
+80 %, cruces de potencia y necesidades de los tramos; nunca redondea una llegada
+hacia arriba. `evaluateElectricPath` reproduce cada compra y consumo continuamente.
+El resultado declara preselección, discretización, poda y límites de exploración:
+no demuestra optimalidad global ni imposibilidad absoluta del viaje.
+Por defecto retiene hasta 32 etiquetas por nodo y 1000 en total, con hasta
+20.000 transiciones repartidas entre los nodos para conservar progreso. El
+contador de etiquetas generadas puede superar el de retenidas. La poda preserva
+diversidad de batería y paradas y se identifica como `frontier-limit`; no es una
+demostración de que los estados descartados no mejorarían el resultado.
+
+Rápida minimiza tiempo; equilibrada minimiza paradas dentro de rápida +900 s con
+desempates por tiempo e identidad. Económica exige tarifas suficientes para todas
+las opciones compatibles evaluadas. Los importes son compras, no coste completo
+del viaje; se informan inventario inicial consumido y SOC final. No se calcula ahorro.
+
+`createElectricTripPlanner` reutiliza `createPlanCoordinator` y los pasos de
+`orchestration.ts`; `createEnergyPlanner` permite elegir motor sin ejecutar ambos.
+Comparte peticiones pendientes idénticas, cancela cálculos sustituidos y encola
+validaciones sobre el último libro del plan. No persiste coordenadas ni itinerarios.
+Cada recálculo aceptado cambia la revisión de entradas. Una validación que termina
+con otra revisión devuelve `not-evaluated / inputs-changed`: conserva el plan
+vigente y añade únicamente el gasto de esa operación, sin recuperar datos o
+confirmaciones anteriores. La revisión también separa las promesas pendientes;
+las validaciones siguen ejecutándose de una en una sobre el presupuesto vigente.
+
+La validación es bajo demanda, una petición por acción, hasta dos y dentro del
+presupuesto preventivo de 70 créditos. No es una cota estricta de consumo real
+ante recargos del proveedor. Una parada conserva `via`; varias usan `routeThrough`.
+El cliente aplica el mismo `parseRouteBody` del Worker: separación de al menos
+100 m entre todos los puntos y límites de recorrido, sin mover coordenadas.
+Recalcula energía, compras, reservas y estrategias con los legs reales. Rechaza
+confirmación sin legs; una geometría que invalida las cantidades anteriores se
+informa como invalidada aunque se encuentre una nueva cantidad factible.
+
+Solo rutas con legs propios coincidentes conservan geometría confirmada. La
+comparación equilibrada usa el mismo estado de validación que rápida; un cambio
+de tarifa o salida borra las confirmaciones. Cambiar generación, vehículo o
+condiciones exige una planificación nueva y su selección propia.
+Carga, ocupación y tarifas personales siguen estimadas. Los horarios requieren
+intervalos absolutos acreditados y salida/zona conocidas; sin ellos quedan sin verificar.
+
+Las fórmulas compartidas estiman créditos antes de consultar y registran el coste
+devuelto o el mínimo si falla. Los recargos reales por distancia no tienen cota
+contractual previa: pueden superar la estimación en una respuesta. Si agotan el
+presupuesto no se envían nuevas consultas; el libro conserva el gasto real. Esto
+no amplía cuotas ni sustituye los controles y la garantía gratuita del Worker.

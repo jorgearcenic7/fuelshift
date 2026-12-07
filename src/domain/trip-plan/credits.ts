@@ -59,7 +59,7 @@ export function estimateLegsCredits(
 }
 
 export interface PlanBudgetLimits {
-  /** Créditos máximos de una planificación completa, validaciones incluidas. */
+  /** Presupuesto preventivo del plan; los recargos reales pueden exceder la estimación. */
   maxCredits: number;
   /** Rutas completas para validar itinerarios por planificación. */
   maxValidations: number;
@@ -100,4 +100,19 @@ export function record(
   entry: CreditRecord,
 ): CreditLedger {
   return { ...ledger, records: [...ledger.records, entry] };
+}
+
+/** Una validación descartada sigue gastando; el prefijo ya estaba en el plan. */
+export function mergeValidationCredits(
+  current: CreditLedger,
+  started: CreditLedger,
+  completed: CreditLedger,
+): CreditLedger {
+  return {
+    ...current,
+    records: [
+      ...current.records,
+      ...completed.records.slice(started.records.length),
+    ],
+  };
 }

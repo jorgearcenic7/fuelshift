@@ -75,6 +75,10 @@ function fakeEngine() {
         running -= 1;
       });
     },
+    supersededValidation: (_started, current, outcome) => ({
+      ...outcome,
+      plan: current,
+    }),
     replan: (plan, version) =>
       version < 0
         ? { status: "invalid" }
@@ -156,6 +160,48 @@ describe("planificaciones", () => {
 });
 
 describe("validaciones", () => {
+  it("una respuesta anterior no sustituye un recálculo y la nueva revisión no comparte su promesa", async () => {
+    const { coordinator, validations, maxRunning } = fakeEngine();
+    const stale = coordinator.validate(plan(), "a", {});
+    await flush();
+    coordinator.replan(plan(), 6);
+    coordinator.replan(plan(), 7);
+    const fresh = coordinator.validate(plan(), "a", {});
+    expect(fresh).not.toBe(stale);
+    validations[0].done.resolve({ plan: plan(1), key: "a" });
+    expect((await stale).plan.version).toBe(7);
+    await flush();
+    expect(validations[1].plan.version).toBe(7);
+    validations[1].done.resolve({ plan: plan(8), key: "a" });
+    expect((await fresh).plan.version).toBe(8);
+    expect(maxRunning()).toBe(1);
+  });
+
+  it("un recálculo rechazado no cambia la revisión de la validación pendiente", async () => {
+    const { coordinator, validations } = fakeEngine();
+    const pending = coordinator.validate(plan(), "a", {});
+    await flush();
+    expect(coordinator.replan(plan(), -1)).toEqual({ status: "invalid" });
+    expect(coordinator.validate(plan(), "a", {})).toBe(pending);
+    validations[0].done.resolve({ plan: plan(2), key: "a" });
+    expect((await pending).plan.version).toBe(2);
+  });
+
+  it("un rechazo pendiente conserva el recálculo y permite continuar la cola", async () => {
+    const { coordinator, validations } = fakeEngine();
+    const failing = coordinator.validate(plan(), "a", {});
+    await flush();
+    coordinator.replan(plan(), 9);
+    const next = coordinator.validate(plan(), "b", {});
+    const rejected = expect(failing).rejects.toThrow("fallo controlado");
+    validations[0].done.reject(new Error("fallo controlado"));
+    await rejected;
+    await flush();
+    expect(validations[1].plan.version).toBe(9);
+    validations[1].done.resolve({ plan: plan(10), key: "b" });
+    expect((await next).plan.version).toBe(10);
+  });
+
   it("serializa validaciones distintas y comparte las idénticas", async () => {
     const { coordinator, validations, maxRunning } = fakeEngine();
     const a1 = coordinator.validate(plan(), "a", {});
