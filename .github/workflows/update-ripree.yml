@@ -55,7 +55,7 @@ jobs:
           if [[ -d data/processed/recarga ]]; then
             cp -a data/processed/recarga data/processed/recarga-candidate
           fi
-          python -m fuelshift_data.charging publicar --output data/processed/recarga-candidate
+          python -m fuelshift_data.charging publicar --output data/processed/recarga-candidate --schema-version 1.2.0
           node scripts/energy-delivery.mjs validate-ripree data/processed/recarga-candidate
       - name: Comprobar el presupuesto compartido de artefactos
         env:

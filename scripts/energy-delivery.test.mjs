@@ -2083,6 +2083,32 @@ describe("salida del productor Python en la cadena de entrega", () => {
     },
   );
 
+  it("el rollback admite una descarga nueva 1.1.0 y conserva 1.2.0 si aquella es antigua o corrupta", async () => {
+    const prior = path.join(root, "published-1.2");
+    const candidate = path.join(root, "rollback-1.1");
+    const published = await dataset("recarga", prior, {
+      hours: -2,
+      version: "1.2.0",
+    });
+    await dataset("recarga", candidate, { hours: -1, version: "1.1.0" });
+    const accepted = await chooseCandidate("recarga", prior, candidate, {
+      now: NOW,
+    });
+    expect(accepted).toMatchObject({ changed: true, fallback: false });
+    expect(accepted.selected.schemaVersion).toBe("1.1.0");
+    expect(accepted.selected.manifest.retrieved_at).toBe(at(-1));
+
+    for (const options of [{ hours: -3 }, { hours: 0, corrupt: true }]) {
+      await dataset("recarga", candidate, { ...options, version: "1.1.0" });
+      const retained = await chooseCandidate("recarga", prior, candidate, {
+        now: NOW,
+      });
+      expect(retained.fallback).toBe(true);
+      expect(retained.selected.schemaVersion).toBe("1.2.0");
+      expect(retained.selected.manifest).toEqual(published);
+    }
+  });
+
   it("la promoción sustituye 1.1.0 por 1.2.0 de la misma descarga por su generación", async () => {
     const decision = await chooseCandidate(
       "recarga",
