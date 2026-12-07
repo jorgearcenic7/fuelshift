@@ -24,8 +24,10 @@ hash los artefactos elegidos; no cambia los contratos de carburantes ni recarga.
 Los esquemas `charging-{manifest,index,province}.v1.2.schema.json` describen los mismos
 archivos con el contrato 1.2.0. Ya los aceptan los lectores (`scripts/charging-dataset.mjs`,
 `src/data/charging.ts` y la vigilancia). El productor sabe generarlo
-(`publicar --schema-version 1.2.0`), pero exporta 1.1.0 por defecto hasta la
-[promoción autorizada](../docs/ripree-automation.md#promoción-del-contrato-120-y-rollback).
+(`publicar --schema-version 1.2.0`). La CLI conserva 1.1.0 por defecto y el workflow
+selecciona 1.2.0 para la [promoción controlada](../docs/ripree-automation.md#promoción-del-contrato-120-y-rollback).
+Esta configuración no acredita una publicación real: se confirma con el manifiesto
+y el recibo después de la ejecución autorizada.
 Su salida exacta para un catálogo sintético está en
 `pipeline/tests/fixtures/recarga-productor/`; no es un ejemplo del contrato, sino la
 prueba de que productor y lectores coinciden byte a byte.
@@ -70,7 +72,7 @@ identificadores únicos, fechas crecientes) siguen comprobándose en el código 
 
 ## Versionado
 
-Carburantes e históricos usan `schema_version: "1.0.0"`; recarga publica `1.1.0`.
+Carburantes e históricos usan `schema_version: "1.0.0"`; recarga admite `1.1.0` y `1.2.0`.
 Los lectores comprueban versiones exactas. En recarga aceptan `1.1.0` y `1.2.0`
 ([ADR 0011](../docs/decisions/0011-planificador-electrico-unificado.md), PR 1 de la
 [migración](../docs/planificador-electrico-plan.md)):

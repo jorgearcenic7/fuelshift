@@ -7,6 +7,16 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (preparación de la promoción RIPREE 1.2.0)
+
+- `update-ripree.yml` selecciona explícitamente `--schema-version 1.2.0` para la
+  siguiente ingesta autorizada tras incorporar esta PR a `main`. La CLI mantiene
+  su valor por defecto 1.1.0. No se ejecutan workflows ni se publica desde esta tarea.
+- Se mantienen validación, presupuestos, respaldos, recuperación y protección N1.
+  El rollback selecciona 1.1.0 con una descarga nueva válida y conserva los lectores
+  duales; la regresión comprueba que candidatas antiguas o corruptas no sustituyen
+  el conjunto 1.2.0 válido. Sin cambios en REVE, Worker, cuotas o coste operativo.
+
 ### Añadido (productor de recarga 1.2.0, sin promoción; ADR 0011, PR 3)
 
 - El pipeline sabe publicar el contrato 1.2.0 con `power_consistency` en cada conector:
@@ -19,9 +29,9 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - La regla se calcula con aritmética exacta, igual que los lectores. Antes de
   publicar 1.2.0 se recalcula sobre los textos escritos y se comprueban los grupos
   del índice.
-- La CLI `publicar` admite `--schema-version` y conserva `1.1.0` por defecto. El
-  workflow no la usa: la exportación sigue en 1.1.0 hasta que el propietario lo
-  autorice.
+- La CLI `publicar` admite `--schema-version` y conserva `1.1.0` por defecto.
+  En esa entrega el workflow aún no seleccionaba 1.2.0; la promoción quedaba para
+  una PR posterior autorizada por el propietario.
 - Salidas exactas del productor 1.1.0 y 1.2.0 en `pipeline/tests/fixtures/recarga-productor/`.
   Pytest las regenera byte a byte y las pruebas de scripts recorren con ellas
   validación, preparación, recibo, vigilancia y recuperación.
