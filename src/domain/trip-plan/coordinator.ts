@@ -29,6 +29,8 @@ export interface PlanCoordinatorEngine<
   aborted(result: Result): Result;
   planOf(result: Result): Plan | null;
   validate(plan: Plan, key: string, options: Options): Promise<Outcome>;
+  /** Descarta datos de otra revisión, conservando el gasto que comunica el motor. */
+  supersededValidation(started: Plan, current: Plan, outcome: Outcome): Outcome;
   replan(plan: Plan, changes: Changes): Result;
 }
 
@@ -55,9 +57,11 @@ export function createPlanCoordinator<
     promise: Promise<Result>;
   } | null = null;
   const latest = new Map<string, Plan>();
+  const revisions = new Map<string, number>();
   const pending = new Map<string, Promise<Outcome>>();
   let queue: Promise<void> = Promise.resolve();
   const newest = (plan: Plan) => latest.get(plan.session.planId) ?? plan;
+  const revisionOf = (plan: Plan) => revisions.get(plan.session.planId) ?? 0;
 
   return {
     /**
@@ -97,14 +101,22 @@ export function createPlanCoordinator<
      * se salten el presupuesto. Una validación idéntica en curso se comparte.
      */
     validate(plan: Plan, key: string, options: Options): Promise<Outcome> {
-      const id = `${plan.session.planId}|${key}|${options.strategy ?? ""}`;
+      const id = `${plan.session.planId}|${revisionOf(plan)}|${key}|${options.strategy ?? ""}`;
       const running = pending.get(id);
       if (running) return running;
       const tracked = queue
-        .then(() => engine.validate(newest(plan), key, options))
-        .then((outcome) => {
-          latest.set(plan.session.planId, outcome.plan);
-          return outcome;
+        .then(async () => {
+          const started = newest(plan);
+          const revision = revisionOf(started);
+          const outcome = await engine.validate(started, key, options);
+          // replan no espera a la red. Una respuesta anterior solo puede
+          // aportar su gasto, nunca recuperar sus entradas o confirmaciones.
+          const settled =
+            revisionOf(started) === revision
+              ? outcome
+              : engine.supersededValidation(started, newest(started), outcome);
+          latest.set(plan.session.planId, settled.plan);
+          return settled;
         })
         .finally(() => pending.delete(id));
       pending.set(id, tracked);
@@ -118,7 +130,10 @@ export function createPlanCoordinator<
     replan(plan: Plan, changes: Changes): Result {
       const result = engine.replan(newest(plan), changes);
       const next = engine.planOf(result);
-      if (next) latest.set(plan.session.planId, next);
+      if (next) {
+        latest.set(plan.session.planId, next);
+        revisions.set(plan.session.planId, revisionOf(plan) + 1);
+      }
       return result;
     },
   };

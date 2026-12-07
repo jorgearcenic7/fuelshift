@@ -11,7 +11,8 @@ Las fronteras se comprueban en [ESLint](../../eslint.config.mjs).
   explícita de un precio al comparador.
 - `map/`: reglas geográficas de navegación y territorios.
 - `electric-trip-plan/`: dominio eléctrico puro de batería, consumo, curvas AC/DC,
-  coherencia por conector y tarifas personales (ADR 0011, PR 4); sin optimizador.
+  coherencia por conector y tarifas personales; selección, optimización acotada y
+  validación energética de rutas (ADR 0011, PR 4–5), sin interfaz visual.
 
 `refuel/` contiene el motor de repostaje por carretera: contrato común de proveedores de
 rutas, preselección de candidatas, coste y ahorro neto frente a una referencia, y
@@ -25,8 +26,8 @@ presupuesto de créditos, confirmación de itinerarios y su estado geométrico) 
 (`planner.ts`) conserva su API: modelo del vehículo, grafo de planificación, programación
 dinámica con frontera de Pareto (coste y tiempo), modelo de corredor para estimar tramos
 entre estaciones, estrategias (más rápida, equilibrada, más económica) y su contraste con
-legs reales. El optimizador eléctrico aún no existe: utilizará el dominio de
-`electric-trip-plan/` y se conectará a la misma orquestación, sin otro presupuesto.
+legs reales. `energy-planner.ts` elige uno de los motores por petición; el eléctrico
+usa `electric-trip-plan/` y la misma orquestación, sin otro presupuesto.
 
 `routes/` contiene modelos de presentación del viaje, conversión del vehículo,
 lugares y geometría de disposición de paneles; no sustituye al optimizador de

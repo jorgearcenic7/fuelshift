@@ -68,6 +68,82 @@ function okPlan<T extends Station>(result: TripPlanResult<T>): TripPlan<T> {
 }
 
 describe("planTrip", () => {
+  it.each([false, true])(
+    "preserva entradas y gasto si una validación pendiente termina tras replan (fallo=%s)",
+    async (fail) => {
+      const road = fakeRoad(600);
+      const stations = road.register(corridorStations(600, 50));
+      let entered!: () => void,
+        finish!: () => void,
+        reject!: (error: unknown) => void;
+      const started = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const answer = new Promise<void>((resolve, no) => {
+        finish = resolve;
+        reject = no;
+      });
+      const provider: typeof road.provider = {
+        ...road.provider,
+        route: async (points, signal) => {
+          if (points.length > 2) {
+            entered();
+            await answer;
+          }
+          return road.provider.route(points, signal);
+        },
+      };
+      const planner = createTripPlanner(provider);
+      const initial = okPlan(
+        await planner.plan(
+          request(road, stations, { budget: { maxValidations: 1 } }),
+        ),
+      );
+      const target = initial.front.find((a) => a.itinerary.stops.length === 1)!;
+      expect(target).toBeDefined();
+      const pending = planner.validate(initial, target.itinerary.key);
+      await started;
+      const current = okPlan(
+        planner.replan(initial, {
+          conditions: { initialFuel: 25 },
+          extraSeconds: 123,
+          initialFuelPricePerUnit: 1.9,
+        }),
+      );
+      if (fail) reject(new RoutingError("unavailable", "fallo controlado"));
+      else finish();
+      const outcome = await pending;
+      expect(outcome).toMatchObject({
+        status: "not-evaluated",
+        reason: "inputs-changed",
+        validated: [],
+      });
+      expect(outcome.plan.session.conditions).toEqual({ initialFuel: 25 });
+      expect(outcome.plan.session.extraSeconds).toBe(123);
+      expect(outcome.plan.session.initialFuelPricePerUnit).toBe(1.9);
+      expect(outcome.plan.session.validations.size).toBe(0);
+      expect(outcome.plan.front).toEqual(current.front);
+      expect(outcome.plan.credits.records).toHaveLength(
+        initial.credits.records.length + 1,
+      );
+      expect(outcome.plan.credits.records.at(-1)?.operation).toBe("validation");
+      expect(spentCredits(outcome.plan.credits)).toBeGreaterThan(
+        spentCredits(initial.credits),
+      );
+      if (fail)
+        expect("error" in outcome && outcome.error?.kind).toBe("unavailable");
+      const latest = okPlan(planner.replan(initial, {}));
+      expect(latest.credits).toEqual(outcome.plan.credits);
+      expect(latest.session.conditions.initialFuel).toBe(25);
+      const again = await planner.validate(
+        initial,
+        latest.front[0].itinerary.key,
+      );
+      expect(again.status).toBe("budget-exhausted");
+      expect(again.plan.credits).toEqual(outcome.plan.credits);
+    },
+  );
+
   it("sin necesidad de repostar no pide matrices y devuelve la ruta directa validada", async () => {
     const road = fakeRoad(300);
     const plan = okPlan(

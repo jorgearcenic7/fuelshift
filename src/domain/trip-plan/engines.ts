@@ -20,9 +20,8 @@ export interface CombustionPlanInput {
 
 /**
  * Vehículo eléctrico con las entradas aprobadas en la ADR 0011 (D2). Es solo
- * el contrato de tipos: su validación, la curva y la compatibilidad de
- * conectores pertenecen al dominio eléctrico, y hasta entonces ningún cálculo
- * lo consume.
+ * el contrato de tipos: su validación, la curva, la compatibilidad y el
+ * optimizador pertenecen al dominio eléctrico. El puerto común no cambia unidades.
  */
 export interface ElectricVehicleInput {
   /** Capacidad útil de la batería, kWh. */
@@ -60,22 +59,17 @@ export interface ElectricPlanInput {
 
 export type PlanInput = CombustionPlanInput | ElectricPlanInput;
 
-export type EngineAvailability =
-  | { kind: "combustion"; status: "available" }
-  | { kind: "electric"; status: "unavailable"; reason: "engine-pending" };
+export type EngineAvailability = { kind: EnergyKind; status: "available" };
 
 /**
- * Punto de entrada de cada motor. Solo existe el de combustión
- * (`createTripPlanner`). El eléctrico se declara no disponible: no consulta
- * rutas, no gasta créditos y no devuelve itinerarios, ni siquiera estimados.
- * Su motor se conectará a la misma orquestación (`orchestration.ts` y
- * `coordinator.ts`) cuando exista; se elige uno por petición, nunca ambos.
+ * Ambos motores existen en dominio. `createEnergyPlanner` selecciona uno por
+ * petición sobre los mismos pasos de orquestación; la UI se integra en PR 6.
  */
 export function engineAvailability(kind: EnergyKind): EngineAvailability {
   switch (kind) {
     case "combustion":
       return { kind, status: "available" };
     case "electric":
-      return { kind, status: "unavailable", reason: "engine-pending" };
+      return { kind, status: "available" };
   }
 }

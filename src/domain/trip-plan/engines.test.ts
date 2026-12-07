@@ -40,15 +40,14 @@ const electric: ElectricPlanInput = {
 };
 
 describe("motores de planificación", () => {
-  it("solo ofrece el motor de combustión; el eléctrico no simula resultados", () => {
+  it("ofrece ambos motores de dominio sin activar una interfaz", () => {
     expect(engineAvailability("combustion")).toEqual({
       kind: "combustion",
       status: "available",
     });
     expect(engineAvailability("electric")).toEqual({
       kind: "electric",
-      status: "unavailable",
-      reason: "engine-pending",
+      status: "available",
     });
   });
 

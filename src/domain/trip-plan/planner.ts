@@ -17,6 +17,7 @@ import {
 } from "./corridor";
 import {
   DEFAULT_PLAN_BUDGET,
+  mergeValidationCredits,
   type CreditLedger,
   type PlanBudgetLimits,
 } from "./credits";
@@ -461,7 +462,8 @@ export type ValidationOutcome<T extends Station> =
         | "unknown-alternative"
         | "provider-error"
         | "credits"
-        | "validations";
+        | "validations"
+        | "inputs-changed";
       error?: RoutingError;
     };
 
@@ -702,6 +704,22 @@ export function createTripPlanner(provider: TripRoutingProvider) {
     planOf: (result) => (result.status === "ok" ? result.plan : null),
     validate: (plan, key, options) =>
       validateAlternative(provider, plan, key, options),
+    supersededValidation: (started, current, outcome) => {
+      const credits = mergeValidationCredits(
+        current.credits,
+        started.credits,
+        outcome.plan.credits,
+      );
+      return {
+        status: "not-evaluated",
+        reason: "inputs-changed",
+        validated: [],
+        plan: { ...current, credits, session: { ...current.session, credits } },
+        ...("error" in outcome && outcome.error
+          ? { error: outcome.error }
+          : {}),
+      };
+    },
     replan: (plan, changes) => replanLocally(plan.session, changes),
   });
   return {

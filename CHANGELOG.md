@@ -7,6 +7,17 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (optimizador eléctrico; ADR 0011, PR 5)
+
+- Selección compatible con cobertura espacial e identidades conservadas, grafo
+  de progreso y etiquetas Pareto con objetivos de carga del 1 % y balance continuo.
+- Estrategias rápida, equilibrada dentro de 900 s y económica condicionada a
+  tarifas suficientes; máximo cuatro paradas y quince candidatos evaluados.
+- Validación con el contrato de rutas existente y recálculo de energía con legs
+  reales, sin confundir carretera confirmada con carga o disponibilidad reales.
+- Reutilización del coordinador, cancelación y libro de créditos compartidos,
+  con 70 créditos y dos validaciones por plan. Sin interfaz ni servicios nuevos.
+
 ### Añadido (dominio eléctrico puro; ADR 0011, PR 4)
 
 - Modelo validado de batería útil, consumo desde batería, SOC y reserva, con curvas
