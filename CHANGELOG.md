@@ -7,6 +7,21 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (dominio eléctrico puro; ADR 0011, PR 4)
+
+- Modelo validado de batería útil, consumo desde batería, SOC y reserva, con curvas
+  AC/DC independientes. DC integra el descenso configurable y sus cruces con los
+  límites de potencia; calibra opcionalmente con el tiempo 10–80 % del usuario.
+- Sesiones estimadas con energía suministrada, almacenada, pérdidas y tiempos
+  separados, rendimiento del 90 % y 180 s por parada sin duplicidades.
+- Compatibilidad sobre el mismo conector, conservación de identidades y estados
+  1.1.0/1.2.0, exclusión de potencias incoherentes y AC desactivado por defecto
+  salvo vehículos declarados solo AC.
+- Tarifas personalizadas por conector, operador y generales, con tratamiento de
+  ambigüedades, impuestos y cargos desconocidos. Sin precio suficiente no se
+  certifica coste comparable. No se modifica RIPREE ni se activa REVE.
+- Sin optimizador, UI, nuevas APIs, dependencias, infraestructura o presupuesto.
+
 ### Cambiado (preparación de la promoción RIPREE 1.2.0)
 
 - `update-ripree.yml` selecciona explícitamente `--schema-version 1.2.0` para la
