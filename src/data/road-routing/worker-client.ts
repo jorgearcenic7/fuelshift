@@ -18,7 +18,7 @@ import {
   type RoutingApiErrorCode,
 } from "@/domain/refuel/routing-api";
 import type { Coordinates } from "@/domain/stations";
-import type { TripRoutingProvider } from "@/domain/trip-plan/planner";
+import type { TripRoutingProvider } from "@/domain/trip-plan/orchestration";
 
 import { DEFAULT_TIMEOUT_MS, isRecord } from "./http";
 import { parseLineGeometry } from "./geometry";

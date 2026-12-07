@@ -1,15 +1,12 @@
-import { isStale } from "@/domain/freshness";
-import { uniqueLocations } from "@/domain/refuel/candidates";
 import {
   coarsenCoordinates,
   isValidCoordinates,
   RoutingError,
-  type RoadLeg,
   type RoadRoute,
-  type RoadRoutingProvider,
   type RoutingProviderId,
 } from "@/domain/refuel/road-routing";
 import type { Coordinates, Station } from "@/domain/stations";
+import { createPlanCoordinator } from "./coordinator";
 import {
   buildCorridorModel,
   CORRIDOR_PRESELECTION,
@@ -19,18 +16,25 @@ import {
   type CorridorWindow,
 } from "./corridor";
 import {
-  canAfford,
   DEFAULT_PLAN_BUDGET,
-  estimateLegsCredits,
-  matrixCredits,
-  record,
-  routeCredits,
-  validationsUsed,
   type CreditLedger,
   type PlanBudgetLimits,
 } from "./credits";
 import { withConfirmedLegs } from "./graph";
-import type { ValidationStatus } from "./itinerary";
+import {
+  confirmItineraryRoute,
+  fitCandidatesToBudget,
+  freshnessOf,
+  geometryState,
+  requestBaseRoute,
+  requestCorridorLegs,
+  type ConfirmedRoute,
+  type CreditAccount,
+  type DataFreshness,
+  type GeometryConfirmation,
+  type PlanEnvelope,
+  type TripRoutingProvider,
+} from "./orchestration";
 import {
   fuelForDistance,
   optimizeRefuelling,
@@ -58,39 +62,22 @@ import {
 } from "./vehicle";
 
 /**
- * Orquestación de una planificación de varias paradas. Consultas al proveedor,
- * en este orden y siempre a través del contrato común:
+ * Motor de combustión sobre la orquestación común (`orchestration.ts` y
+ * `coordinator.ts`). Consultas al proveedor, en este orden:
  * 1. Ruta directa (1 crédito + recargo por distancia).
  * 2. Si el combustible no basta, una operación `legs` con las candidatas
  *    preseleccionadas en local, ajustadas al presupuesto del plan.
  * 3. Validación bajo demanda de la alternativa que el usuario quiera ver, con
  *    una ruta que pasa por todas sus paradas y sus legs reales.
  * Cambiar el combustible inicial o el margen de tiempo se recalcula en local
- * con `replanLocally`, sin consultas.
+ * con `replanLocally`, sin consultas. Lo propio de este motor es el modelo de
+ * litros o kilos, el optimizador y sus estrategias; su API no cambia.
  */
 
-export interface ItineraryRoute extends RoadRoute {
-  /** Un leg por tramo entre puntos consecutivos, en orden. */
-  legs: RoadLeg[];
-}
+export type { ItineraryRoute, TripRoutingProvider } from "./orchestration";
 
-export interface TripRoutingProvider extends RoadRoutingProvider {
-  /**
-   * Ruta con varias paradas intermedias y legs reales (ADR 0008). Opcional
-   * para proveedores que no la ofrecen.
-   */
-  routeThrough?(
-    waypoints: readonly Coordinates[],
-    signal?: AbortSignal,
-  ): Promise<ItineraryRoute>;
-  /** Paradas intermedias que admite `routeThrough`. */
-  readonly maxVias?: number;
-}
-
-export interface PriceFreshness {
-  retrievedAt: string;
-  stale: boolean;
-}
+/** Antigüedad de los precios oficiales usados en el plan. */
+export type PriceFreshness = DataFreshness;
 
 export interface TripPlanRequest<T extends Station> {
   stations: readonly T[];
@@ -110,34 +97,15 @@ export interface TripPlanRequest<T extends Station> {
 export interface AlternativeView<T extends Station> extends PlanAlternative<T> {
   /** Trazado real, solo si la alternativa está validada. */
   geometry: Coordinates[] | null;
-  /**
-   * - `none`: nunca se ha pedido su ruta completa;
-   * - `current`: sus métricas salen de los legs de su propia ruta validada;
-   * - `superseded`: se validó, pero una validación posterior cambió algún tramo
-   *   compartido. Ya no se presenta como confirmada.
-   */
-  confirmation: "none" | "current" | "superseded";
+  /** Véase `GeometryConfirmation`. */
+  confirmation: GeometryConfirmation;
 }
 
-export interface TripPlan<T extends Station> {
-  provider: RoutingProviderId;
-  freshness: PriceFreshness;
-  route: RoadRoute;
+export interface TripPlan<T extends Station> extends PlanEnvelope<T> {
   needsRefuel: boolean;
   alternatives: AlternativeView<T>[];
   front: AlternativeView<T>[];
   reference: StrategySelection<T>["reference"];
-  /** false si el optimizador recortó etiquetas por memoria. */
-  exhaustive: boolean;
-  /** Ámbito del cálculo: el óptimo es relativo a estas candidatas y tramos. */
-  scope: {
-    candidates: number;
-    unreachable: T[];
-    inconsistent: string[];
-    windows: CorridorWindow[];
-    estimatedLegs: boolean;
-  };
-  credits: CreditLedger;
   session: PlanSession<T>;
 }
 
@@ -162,10 +130,7 @@ export interface PlanSession<T extends Station> {
    * Solo registra datos del proveedor: la viabilidad se recalcula siempre con el
    * vehículo y el combustible vigentes.
    */
-  validations: ReadonlyMap<
-    string,
-    { legs: readonly RoadLeg[]; geometry: Coordinates[] }
-  >;
+  validations: ReadonlyMap<string, ConfirmedRoute>;
 }
 
 export type TripPlanResult<T extends Station> =
@@ -190,11 +155,6 @@ export type TripPlanResult<T extends Station> =
     }
   | { status: "error"; error: RoutingError; credits: CreditLedger };
 
-function freshnessOf(retrievedAt: string, now: number): PriceFreshness {
-  const readable = Number.isFinite(new Date(retrievedAt).getTime());
-  return { retrievedAt, stale: !readable || isStale(retrievedAt, now) };
-}
-
 function modelOf(vehicle: TripVehicle, conditions: TripConditions): FuelModel {
   return {
     tankCapacity: vehicle.tankCapacity,
@@ -206,19 +166,6 @@ function modelOf(vehicle: TripVehicle, conditions: TripConditions): FuelModel {
     maxStops: vehicle.maxStops,
   };
 }
-
-const sameProvider = (
-  expected: RoutingProviderId,
-  actual: RoutingProviderId,
-) => {
-  if (expected !== actual) {
-    throw new RoutingError(
-      "invalid-response",
-      "La respuesta procede de otro proveedor: las distancias no serían comparables.",
-      expected,
-    );
-  }
-};
 
 /** Calcula estrategias y frontera con el estado de la sesión, sin red. */
 function evaluate<T extends Station>(
@@ -249,32 +196,18 @@ function evaluate<T extends Station>(
     initialFuelPricePerUnit: session.initialFuelPricePerUnit,
   });
   const view = (alternative: PlanAlternative<T>): AlternativeView<T> => {
-    const known = session.validations.get(alternative.itinerary.key);
-    // Sin paradas, el itinerario es la propia ruta directa del proveedor.
-    const direct = alternative.itinerary.stops.length === 0;
-    // Solo está confirmada si cada tramo coincide con los de su propia ruta:
-    // otra validación puede haber sustituido un tramo compartido.
-    const confirmation: AlternativeView<T>["confirmation"] = !known
-      ? "none"
-      : sameLegs(alternative.itinerary.legs, known.legs)
-        ? "current"
-        : "superseded";
-    const status: ValidationStatus = direct
-      ? "validated"
-      : alternative.itinerary.validation === "infeasible"
-        ? "infeasible"
-        : confirmation === "current"
-          ? "validated"
-          : "estimated";
+    const state = geometryState({
+      direct: alternative.itinerary.stops.length === 0,
+      legs: alternative.itinerary.legs,
+      infeasible: alternative.itinerary.validation === "infeasible",
+      known: session.validations.get(alternative.itinerary.key),
+      directGeometry: session.route.geometry,
+    });
     return {
       ...alternative,
-      itinerary: { ...alternative.itinerary, validation: status },
-      geometry: direct
-        ? session.route.geometry
-        : status === "validated"
-          ? (known?.geometry ?? null)
-          : null,
-      confirmation: direct ? "current" : confirmation,
+      itinerary: { ...alternative.itinerary, validation: state.validation },
+      geometry: state.geometry,
+      confirmation: state.confirmation,
     };
   };
   return {
@@ -309,18 +242,6 @@ function emptyCorridor<T extends Station>(route: RoadRoute): CorridorModel<T> {
 
 let planCounter = 0;
 
-/**
- * El Worker rechaza estos casos antes de reservar y de llamar al proveedor
- * (límite por visitante, petición inválida o servicio apagado). Cualquier otro
- * fallo, incluidos cancelaciones y tiempos agotados, pudo cobrarse.
- */
-function reachedProvider(error: unknown): boolean {
-  return !(
-    error instanceof RoutingError &&
-    ["rate-limited", "invalid-request", "disabled"].includes(error.kind)
-  );
-}
-
 export async function planTrip<T extends Station>(
   provider: TripRoutingProvider,
   request: TripPlanRequest<T>,
@@ -352,32 +273,22 @@ export async function planTrip<T extends Station>(
     request.pricesRetrievedAt,
     request.now ?? Date.now(),
   );
-  let credits: CreditLedger = {
-    limits: { ...DEFAULT_PLAN_BUDGET, ...request.budget },
-    records: [],
+  const account: CreditAccount = {
+    ledger: {
+      limits: { ...DEFAULT_PLAN_BUDGET, ...request.budget },
+      records: [],
+    },
   };
   const model = modelOf(request.vehicle, request.conditions);
 
   try {
-    let route: RoadRoute;
-    try {
-      route = await provider.route([origin, destination], request.signal);
-    } catch (error) {
-      if (reachedProvider(error)) {
-        credits = record(credits, {
-          operation: "route",
-          credits: 1,
-          measured: false,
-        });
-      }
-      throw error;
-    }
-    sameProvider(provider.id, route.provider);
-    credits = record(credits, {
-      operation: "route",
-      credits: routeCredits(2, route.leg.distanceMeters),
-      measured: true,
-    });
+    const route = await requestBaseRoute(
+      provider,
+      origin,
+      destination,
+      account,
+      request.signal,
+    );
 
     const base: PlanSession<T> = {
       origin,
@@ -391,7 +302,7 @@ export async function planTrip<T extends Station>(
       route,
       corridor: null,
       windows: [],
-      credits,
+      credits: account.ledger,
       planId: `plan-${(planCounter += 1)}`,
       validations: new Map(),
     };
@@ -417,123 +328,49 @@ export async function planTrip<T extends Station>(
         reasons: ["no-candidates"],
         freshness,
         route,
-        credits,
+        credits: account.ledger,
       };
     }
 
-    // Ajuste al presupuesto: se retiran candidatas repartidas a lo largo del
-    // corredor hasta que la estimación quepa junto a una validación.
-    let candidates = preselection.candidates;
-    const estimate = (list: typeof candidates) => {
-      const unique = uniqueLocations(
-        list.map((c) => c.station.location),
-      ).locations;
-      const along = unique.map(
-        (point) =>
-          list.find((c) => c.station.location === point)!.alongKm * 1000,
-      );
-      return estimateLegsCredits(route.leg.distanceMeters, along);
-    };
-    while (
-      candidates.length > 1 &&
-      !canAfford(
-        credits,
-        estimate(candidates) + reservedForValidation(credits, route),
-      )
-    ) {
-      candidates = thin(candidates);
-    }
-    if (!canAfford(credits, estimate(candidates))) {
-      return {
-        status: "error",
-        error: new RoutingError(
-          "quota-exceeded",
-          "El presupuesto de créditos del plan no alcanza.",
-          provider.id,
-        ),
-        credits,
-      };
-    }
-
-    const { locations, indexOf } = uniqueLocations(
-      candidates.map((c) => c.station.location),
+    const candidates = fitCandidatesToBudget(
+      preselection.candidates,
+      (candidate) => ({
+        location: candidate.station.location,
+        alongKm: candidate.alongKm,
+      }),
+      route,
+      account.ledger,
+      provider.id,
     );
-    let legs;
-    try {
-      legs = await provider.legs(
-        { start: origin, end: destination, locations },
-        request.signal,
-      );
-    } catch (error) {
-      if (reachedProvider(error)) {
-        credits = record(credits, {
-          operation: "legs",
-          credits: 2 * locations.length,
-          measured: false,
-        });
-      }
-      throw error;
-    }
-    sameProvider(provider.id, legs.toStation.provider);
-    sameProvider(provider.id, legs.fromStation.provider);
-    const to = legs.toStation.cells[0];
-    const from = legs.fromStation.cells.map((row) => row[0]);
-    if (to?.length !== locations.length || from.length !== locations.length) {
-      throw new RoutingError(
-        "invalid-response",
-        "La matriz no tiene las dimensiones pedidas.",
-        provider.id,
-      );
-    }
-    credits = record(credits, {
-      operation: "legs",
-      credits:
-        matrixCredits(
-          1,
-          locations.length,
-          to.map((leg) => leg?.distanceMeters ?? null),
-        ) +
-        matrixCredits(
-          locations.length,
-          1,
-          from.map((leg) => leg?.distanceMeters ?? null),
-        ),
-      measured: true,
-    });
+    const legs = await requestCorridorLegs(
+      provider,
+      origin,
+      destination,
+      candidates.map((candidate) => candidate.station.location),
+      account,
+      request.signal,
+    );
 
     const corridor = buildCorridorModel(
       route,
       candidates.map((candidate, index) => ({
         station: candidate.station,
         price: candidate.price,
-        toStation: to[indexOf[index]],
-        fromStation: from[indexOf[index]],
+        toStation: legs.toSite[index],
+        fromStation: legs.fromSite[index],
       })),
     );
     return evaluate({
       ...base,
       corridor,
       windows: preselection.windows,
-      credits,
+      credits: account.ledger,
     });
   } catch (error) {
     if (error instanceof RoutingError)
-      return { status: "error", error, credits };
+      return { status: "error", error, credits: account.ledger };
     throw error;
   }
-}
-
-/** Lo que cuesta como mínimo una validación con dos paradas. */
-function reservedForValidation(ledger: CreditLedger, route: RoadRoute): number {
-  return ledger.limits.maxValidations > 0
-    ? routeCredits(4, route.leg.distanceMeters)
-    : 0;
-}
-
-/** Retira una de cada tres candidatas, empezando por el final de cada grupo. */
-function thin<C>(list: readonly C[]): C[] {
-  if (list.length <= 2) return list.slice(0, list.length - 1);
-  return list.filter((_, index) => index % 3 !== 2);
 }
 
 export interface LocalChanges {
@@ -628,27 +465,6 @@ export type ValidationOutcome<T extends Station> =
       error?: RoutingError;
     };
 
-const LEG_TOLERANCE = (meters: number) => Math.max(50, meters * 0.01);
-
-/**
- * Mismos tramos que la ruta validada, salvo el redondeo de la respuesta (1 m y
- * 1 s). Más holgura dejaría mostrar como confirmadas métricas que ya no salen
- * de la geometría de esa ruta.
- */
-function sameLegs(
-  legs: readonly RoadLeg[],
-  confirmed: readonly RoadLeg[],
-): boolean {
-  return (
-    legs.length === confirmed.length &&
-    legs.every(
-      (leg, i) =>
-        Math.abs(leg.distanceMeters - confirmed[i].distanceMeters) <= 1 &&
-        Math.abs(leg.durationSeconds - confirmed[i].durationSeconds) <= 1,
-    )
-  );
-}
-
 export interface ValidationOptions {
   /**
    * Estrategia que se sigue si la alternativa deja de ser la elegida al
@@ -714,133 +530,48 @@ export async function validateAlternative<T extends Station>(
       ...stops.map((stop) => stop.location),
       session.destination,
     ];
-    const estimateCredits = routeCredits(
-      waypoints.length,
-      target.itinerary.distanceMeters,
+    const confirmation = await confirmItineraryRoute(
+      provider,
+      {
+        waypoints,
+        estimatedMeters: target.itinerary.distanceMeters,
+        expectedLegs: target.itinerary.legs,
+      },
+      session.credits,
+      signal,
     );
-
-    if (
-      validationsUsed(session.credits) >= session.credits.limits.maxValidations
-    ) {
-      return {
-        status: "budget-exhausted",
-        plan: current,
-        validated,
-        reason: "validations",
-      };
-    }
-    if (!canAfford(session.credits, estimateCredits)) {
-      return {
-        status: "budget-exhausted",
-        plan: current,
-        validated,
-        reason: "credits",
-      };
-    }
-
-    let legs: RoadLeg[];
-    let geometry: Coordinates[];
-    let credits = session.credits;
-    try {
-      // Una parada usa siempre `via` (contrato anterior, también en Workers
-      // antiguos), que ya devuelve sus legs; `routeThrough`, desde dos.
-      if (
-        provider.routeThrough &&
-        stops.length >= 2 &&
-        stops.length <= (provider.maxVias ?? 0)
-      ) {
-        const route = await provider.routeThrough(waypoints, signal);
-        sameProvider(provider.id, route.provider);
-        if (
-          route.legs.length !== stops.length + 1 ||
-          !route.legs.every(
-            (leg) =>
-              Number.isFinite(leg.distanceMeters) &&
-              Number.isFinite(leg.durationSeconds) &&
-              leg.distanceMeters >= 0 &&
-              leg.durationSeconds >= 0,
-          )
-        ) {
-          throw new RoutingError(
-            "invalid-response",
-            "Los tramos de la ruta no son coherentes.",
-            provider.id,
-          );
-        }
-        legs = route.legs;
-        geometry = route.geometry;
-        credits = record(credits, {
-          operation: "validation",
-          credits: routeCredits(waypoints.length, route.leg.distanceMeters),
-          measured: true,
-        });
-      } else if (stops.length === 1) {
-        // Una parada con `via`. Si la respuesta no trae legs (Worker
-        // anterior a la ADR 0008), basta con que el total coincida con las dos
-        // matrices, que ya son datos del proveedor.
-        const route = await provider.route(waypoints, signal);
-        sameProvider(provider.id, route.provider);
-        credits = record(credits, {
-          operation: "validation",
-          credits: routeCredits(3, route.leg.distanceMeters),
-          measured: true,
-        });
-        const expected = target.itinerary.legs;
-        if (route.legs?.length === 2) {
-          // El Worker actual devuelve también los legs de la ruta con `via`.
-          legs = route.legs;
-          geometry = route.geometry;
-        } else {
-          const distance =
-            expected[0].distanceMeters + expected[1].distanceMeters;
-          const duration =
-            expected[0].durationSeconds + expected[1].durationSeconds;
-          if (
-            Math.abs(route.leg.distanceMeters - distance) >
-              LEG_TOLERANCE(distance) ||
-            Math.abs(route.leg.durationSeconds - duration) >
-              Math.max(60, duration * 0.01)
-          ) {
-            const nextSession = { ...session, credits };
-            return {
-              status: "not-evaluated",
-              plan: rebuild(nextSession, current),
-              validated,
-              reason: "route-mismatch",
-            };
-          }
-          legs = expected;
-          geometry = route.geometry;
-        }
-      } else {
+    switch (confirmation.status) {
+      case "budget-exhausted":
+        return {
+          status: "budget-exhausted",
+          plan: current,
+          validated,
+          reason: confirmation.reason,
+        };
+      case "unsupported":
         return {
           status: "not-evaluated",
           plan: current,
           validated,
-          reason: provider.routeThrough
-            ? "too-many-stops"
-            : "multi-stop-route-unavailable",
+          reason: confirmation.reason,
         };
-      }
-    } catch (error) {
-      if (!(error instanceof RoutingError)) throw error;
-      // Una llamada que pudo llegar al proveedor se cuenta como cobrada al
-      // menos por su mínimo; un rechazo previo del Worker no gasta nada.
-      const failed = reachedProvider(error)
-        ? record(session.credits, {
-            operation: "validation",
-            credits: waypoints.length - 1,
-            measured: false,
-          })
-        : session.credits;
-      return {
-        status: "not-evaluated",
-        plan: rebuild({ ...session, credits: failed }, current),
-        validated,
-        reason: "provider-error",
-        error,
-      };
+      case "route-mismatch":
+        return {
+          status: "not-evaluated",
+          plan: rebuild({ ...session, credits: confirmation.credits }, current),
+          validated,
+          reason: "route-mismatch",
+        };
+      case "provider-error":
+        return {
+          status: "not-evaluated",
+          plan: rebuild({ ...session, credits: confirmation.credits }, current),
+          validated,
+          reason: "provider-error",
+          error: confirmation.error,
+        };
     }
+    const { legs, geometry, credits } = confirmation;
 
     const graph = withConfirmedLegs(corridor.graph, nodes, legs);
     const model = modelOf(session.vehicle, session.conditions);
@@ -948,103 +679,57 @@ const ABORTED = () =>
   new RoutingError("aborted", "Cálculo sustituido por otro más reciente.");
 
 /**
- * Planificador con una sola planificación activa: una petición idéntica en
- * curso se comparte (no se paga dos veces) y una distinta cancela la anterior.
- * La promesa compartida sigue la señal del primer solicitante.
- * Cancelar no recupera créditos de lo ya enviado al proveedor, pero evita las
- * consultas siguientes, y una respuesta tardía de un cálculo sustituido se
- * descarta en lugar de mostrarse.
+ * Planificador de combustión con una sola planificación activa (véase
+ * `createPlanCoordinator`): una petición idéntica en curso se comparte, una
+ * distinta cancela la anterior y las validaciones se encolan sobre la versión
+ * más reciente del plan, dentro de su presupuesto.
  */
 export function createTripPlanner(provider: TripRoutingProvider) {
-  let active: {
-    key: string;
-    controller: AbortController;
-    promise: Promise<TripPlanResult<Station>>;
-  } | null = null;
-  const latest = new Map<string, TripPlan<Station>>();
-  const pending = new Map<string, Promise<ValidationOutcome<Station>>>();
-  let queue: Promise<void> = Promise.resolve();
+  const coordinator = createPlanCoordinator<
+    TripPlanRequest<Station>,
+    TripPlanResult<Station>,
+    TripPlan<Station>,
+    LocalChanges,
+    ValidationOptions,
+    ValidationOutcome<Station>
+  >({
+    key: planKey,
+    plan: (request) => planTrip(provider, request),
+    aborted: (result) =>
+      result.status === "error"
+        ? result
+        : { status: "error", error: ABORTED(), credits: creditsOf(result) },
+    planOf: (result) => (result.status === "ok" ? result.plan : null),
+    validate: (plan, key, options) =>
+      validateAlternative(provider, plan, key, options),
+    replan: (plan, changes) => replanLocally(plan.session, changes),
+  });
   return {
     plan<T extends Station>(
       request: TripPlanRequest<T>,
     ): Promise<TripPlanResult<T>> {
-      const key = planKey(request);
-      if (active && active.key === key && !active.controller.signal.aborted) {
-        return active.promise as Promise<TripPlanResult<T>>;
-      }
-      active?.controller.abort();
-      const controller = new AbortController();
-      const forward = () => controller.abort();
-      request.signal?.addEventListener("abort", forward, { once: true });
-      if (request.signal?.aborted) controller.abort();
-      const promise: Promise<TripPlanResult<T>> = planTrip(provider, {
-        ...request,
-        signal: controller.signal,
-      })
-        .then((result) =>
-          controller.signal.aborted && result.status !== "error"
-            ? {
-                status: "error" as const,
-                error: ABORTED(),
-                credits: creditsOf(result),
-              }
-            : result,
-        )
-        .finally(() => {
-          request.signal?.removeEventListener("abort", forward);
-          if (active?.controller === controller) active = null;
-        });
-      active = {
-        key,
-        controller,
-        promise: promise as Promise<TripPlanResult<Station>>,
-      };
-      return promise;
+      return coordinator.plan(request) as Promise<TripPlanResult<T>>;
     },
-    cancel() {
-      active?.controller.abort();
-    },
-    /**
-     * Valida siempre sobre la versión más reciente de la planificación y de una
-     * en una, para que dos clics seguidos o un plan antiguo no repitan rutas ni
-     * se salten el presupuesto. Una validación idéntica en curso se comparte.
-     */
+    cancel: coordinator.cancel,
     validate<T extends Station>(
       plan: TripPlan<T>,
       key: string,
       options: ValidationOptions = {},
     ): Promise<ValidationOutcome<T>> {
-      const id = `${plan.session.planId}|${key}|${options.strategy ?? ""}`;
-      const running = pending.get(id);
-      if (running) return running as Promise<ValidationOutcome<T>>;
-      const tracked = queue
-        .then(() => {
-          const base = (latest.get(plan.session.planId) ?? plan) as TripPlan<T>;
-          return validateAlternative(provider, base, key, options);
-        })
-        .then((outcome) => {
-          latest.set(plan.session.planId, outcome.plan as TripPlan<Station>);
-          return outcome;
-        })
-        .finally(() => pending.delete(id));
-      pending.set(id, tracked as Promise<ValidationOutcome<Station>>);
-      queue = tracked.then(
-        () => undefined,
-        () => undefined,
-      );
-      return tracked;
+      return coordinator.validate(
+        plan as TripPlan<Station>,
+        key,
+        options,
+      ) as Promise<ValidationOutcome<T>>;
     },
-    /** Recálculo local sobre la versión más reciente, con lo ya validado y gastado. */
     replan<T extends Station>(
       plan: TripPlan<T>,
       changes: LocalChanges,
     ): TripPlanResult<T> {
-      const base = (latest.get(plan.session.planId) ?? plan) as TripPlan<T>;
-      const result = replanLocally(base.session, changes);
-      if (result.status === "ok") {
-        latest.set(plan.session.planId, result.plan as TripPlan<Station>);
-      }
-      return result;
+      return coordinator.replan(
+        plan as TripPlan<Station>,
+        changes,
+      ) as TripPlanResult<T>;
     },
   };
 }

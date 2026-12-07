@@ -135,6 +135,42 @@ describe("vehículo guardado", () => {
     }
   });
 
+  it("mantiene el formato guardado y lee como combustión lo que no declara energía", () => {
+    // Los bytes guardados no cambian: una pestaña con la versión anterior
+    // sigue leyendo lo que escribe esta.
+    expect(serializeVehicle(DEFAULT_ROUTE_VEHICLE)).toBe(
+      '{"version":2,"fuel":"gasoline_95_e5","tankCapacity":50,' +
+        '"consumptionPer100Km":6.5,"reserve":5,"initialPercent":50,' +
+        '"avoidSmallStops":true}',
+    );
+    const stored = JSON.parse(serializeVehicle(DEFAULT_ROUTE_VEHICLE));
+    expect(stored).not.toHaveProperty("kind");
+    expect(parseVehicle(JSON.stringify(stored))).toEqual(DEFAULT_ROUTE_VEHICLE);
+    expect(
+      parseVehicle(JSON.stringify({ ...stored, kind: "combustion" })),
+    ).toEqual(DEFAULT_ROUTE_VEHICLE);
+  });
+
+  it("no reinterpreta como combustión un registro de otra energía", () => {
+    const stored = JSON.parse(serializeVehicle(DEFAULT_ROUTE_VEHICLE));
+    for (const kind of ["electric", "", null, 1]) {
+      // Aunque traiga campos de combustión válidos, no se convierten litros
+      // en batería ni al revés.
+      expect(parseVehicle(JSON.stringify({ ...stored, kind }))).toBeNull();
+    }
+    expect(
+      parseVehicle(
+        JSON.stringify({
+          version: 1,
+          kind: "electric",
+          fuel: "diesel_a",
+          usableCapacityKwh: 60,
+          consumptionPer100Km: 16,
+        }),
+      ),
+    ).toBeNull();
+  });
+
   it("señala la reserva igual o mayor que el depósito", () => {
     expect(
       findInvalidVehicleFields({ ...DEFAULT_ROUTE_VEHICLE, reserve: 50 }),

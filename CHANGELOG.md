@@ -33,6 +33,18 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Vigilancia de recarga y guía de activación, coste cero y recuperación en
   [automatización RIPREE](docs/ripree-automation.md).
 
+### Cambiado (orquestación compartida del planificador; ADR 0011, PR 2)
+
+- La ruta base, las matrices del corredor, el ajuste al presupuesto de créditos, la
+  confirmación de itinerarios, la cancelación y la cola de validaciones pasan a módulos
+  comunes de `src/domain/trip-plan/`. El motor de combustión los usa sin cambiar su API,
+  sus resultados ni las consultas y créditos de cada plan.
+- Entrada del planificador discriminada por vehículo, con unidades separadas para
+  combustión y electricidad. El motor eléctrico se declara no disponible: no consulta
+  rutas ni devuelve itinerarios, y la interfaz no cambia.
+- Los vehículos guardados sin tipo de energía siguen leyéndose como combustión y su
+  formato no cambia; un registro de otra energía no se reinterpreta.
+
 ### Añadido (mapa energético unificado, ADR 0010)
 
 - Gasolineras y puntos de recarga RIPREE en el mismo mapa, con una sola fuente agrupada: los

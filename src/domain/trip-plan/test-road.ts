@@ -5,7 +5,7 @@ import {
 } from "@/domain/refuel/road-routing";
 import { testStation } from "@/domain/refuel/test-stations";
 import type { Coordinates, Station } from "@/domain/stations";
-import type { ItineraryRoute, TripRoutingProvider } from "./planner";
+import type { ItineraryRoute, TripRoutingProvider } from "./orchestration";
 
 /**
  * Carretera simulada para pruebas, nunca usada en la web: un meridiano que

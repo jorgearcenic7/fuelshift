@@ -804,3 +804,142 @@ describe("createTripPlanner", () => {
     });
   });
 });
+
+describe("regresión de combustión sobre la orquestación común", () => {
+  it("conserva itinerarios, estrategias, importes y créditos de referencia", async () => {
+    const short = fakeRoad(600);
+    const one = okPlan(
+      await planTrip(
+        short.provider,
+        request(short, short.register(corridorStations(600, 50))),
+      ),
+    );
+    const long = fakeRoad(1100);
+    const many = okPlan(
+      await planTrip(
+        long.provider,
+        request(long, long.register(corridorStations(1100, 45))),
+      ),
+    );
+    // Valores obtenidos con el planificador anterior a la extracción.
+    const summary = (plan: TripPlan<Station>) =>
+      plan.alternatives.map(({ itinerary, strategies }) => ({
+        key: itinerary.key,
+        strategies,
+        purchases: itinerary.stops.map((s) => Number(s.purchase.toFixed(4))),
+        outlay: Number(itinerary.outlay.toFixed(6)),
+        totalSeconds: Math.round(itinerary.totalSeconds),
+        distanceMeters: Math.round(itinerary.distanceMeters),
+      }));
+    expect(summary(one)).toEqual([
+      {
+        key: "E3",
+        strategies: ["fastest"],
+        purchases: [27.0418],
+        outlay: 44.348547,
+        totalSeconds: 21936,
+        distanceMeters: 600597,
+      },
+      {
+        key: "E0>E5",
+        strategies: ["balanced", "cheapest"],
+        purchases: [23.521, 3.6748],
+        outlay: 39.470654,
+        totalSeconds: 22368,
+        distanceMeters: 602797,
+      },
+    ]);
+    expect(summary(many)).toEqual([
+      {
+        key: "E3>E13",
+        strategies: ["fastest"],
+        purchases: [32.621, 29.5188],
+        outlay: 102.499578,
+        totalSeconds: 40320,
+        distanceMeters: 1101997,
+      },
+      {
+        key: "E0>E5>E15",
+        strategies: ["balanced", "cheapest"],
+        purchases: [23.171, 15.848, 23.2188],
+        outlay: 91.099791,
+        totalSeconds: 40704,
+        distanceMeters: 1103397,
+      },
+    ]);
+    expect([one.front.length, one.scope.candidates]).toEqual([5, 11]);
+    expect([many.front.length, many.scope.candidates]).toEqual([4, 15]);
+    expect(one.credits.records).toEqual([
+      { operation: "route", credits: 2, measured: true },
+      { operation: "legs", credits: 26, measured: true },
+    ]);
+    expect(many.credits.records).toEqual([
+      { operation: "route", credits: 3, measured: true },
+      { operation: "legs", credits: 49, measured: true },
+    ]);
+  });
+
+  it("una cancelación durante las matrices conserva los créditos ya enviados", async () => {
+    const road = fakeRoad(600);
+    const stations = road.register(corridorStations(600, 50));
+    const controller = new AbortController();
+    const legs = road.provider.legs;
+    road.provider.legs = (input, signal) => {
+      // El usuario cancela mientras la operación `legs` está en vuelo.
+      controller.abort();
+      return legs(input, signal);
+    };
+    const result = await planTrip(
+      road.provider,
+      request(road, stations, { signal: controller.signal }),
+    );
+    expect(result).toMatchObject({
+      status: "error",
+      error: { kind: "aborted" },
+    });
+    if (result.status !== "error") throw new Error(result.status);
+    expect(
+      result.credits.records.map((r) => [r.operation, r.measured]),
+    ).toEqual([
+      ["route", true],
+      ["legs", false],
+    ]);
+    expect(spentCredits(result.credits)).toBeGreaterThan(2);
+  });
+
+  it("una validación cancelada cuenta en el presupuesto y no permite reintentos ilimitados", async () => {
+    const road = fakeRoad(1100);
+    const stations = road.register(corridorStations(1100, 45));
+    const planner = createTripPlanner(road.provider);
+    const plan = okPlan(
+      await planner.plan(
+        request(road, stations, {
+          budget: { maxCredits: 100, maxValidations: 1 },
+        }),
+      ),
+    );
+    const target = plan.front.find((a) => a.itinerary.stops.length >= 2)!;
+    const controller = new AbortController();
+    controller.abort();
+    const cancelled = await planner.validate(plan, target.itinerary.key, {
+      signal: controller.signal,
+    });
+    expect(cancelled).toMatchObject({
+      status: "not-evaluated",
+      reason: "provider-error",
+      error: { kind: "aborted" },
+    });
+    expect(cancelled.plan.credits.records.at(-1)).toEqual({
+      operation: "validation",
+      credits: target.itinerary.stops.length + 1,
+      measured: false,
+    });
+    // Ni el mismo plan antiguo ni un reintento obtienen otra validación.
+    const retry = await planner.validate(plan, target.itinerary.key);
+    expect(retry).toMatchObject({
+      status: "budget-exhausted",
+      reason: "validations",
+    });
+    expect(road.calls.routeThrough).toBe(1);
+  });
+});
