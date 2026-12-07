@@ -8,6 +8,7 @@ Las tarifas y el estado operativo proceden solo de REVE y se guardan aparte del 
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
+from fractions import Fraction
 
 from pydantic import Field, field_validator
 
@@ -85,6 +86,44 @@ def _known_standard(value: str) -> str:
 POWER_CONSISTENCY_MARGIN = Decimal("1.1")
 
 
+class PowerConsistency(StrEnum):
+    """Resultado de contrastar la potencia declarada con V·A (contrato 1.2.0, ADR 0011 D3).
+
+    No indica disponibilidad ni corrige nada: el valor oficial se publica tal cual."""
+
+    CONSISTENT = "consistent"
+    INCONSISTENT = "inconsistent"
+    UNVERIFIED = "unverified"
+
+
+def power_consistency_of(
+    power_type: str,
+    max_power_kw: Decimal,
+    max_voltage_v: int | None,
+    max_amperage_a: Decimal | None,
+) -> PowerConsistency:
+    """Coherencia de una potencia declarada, con la misma regla que los lectores JS.
+
+    Solo se comprueba en DC, donde V·A es la potencia sin ambigüedad; en AC los
+    operadores mezclan tensión de fase y de línea. Sin tensión o intensidad, o con
+    un cero (un hueco del registro, no una medida), no hay comprobación posible.
+    La comparación es exacta, con fracciones y no con la precisión de Decimal,
+    para que productor y lectores no discrepen en ningún caso límite."""
+
+    if (
+        power_type != PowerType.DC
+        or max_voltage_v is None
+        or max_amperage_a is None
+        or max_voltage_v == 0
+        or max_amperage_a == 0
+    ):
+        return PowerConsistency.UNVERIFIED
+    # 1000·P > 1,1·V·A: la regla sin divisiones.
+    declared = Fraction(max_power_kw) * 1000
+    measured = Fraction(POWER_CONSISTENCY_MARGIN) * max_voltage_v * Fraction(max_amperage_a)
+    return PowerConsistency.INCONSISTENT if declared > measured else PowerConsistency.CONSISTENT
+
+
 class Connector(StrictModel):
     """Conector físico del catálogo RIPREE."""
 
@@ -99,21 +138,21 @@ class Connector(StrictModel):
     max_amperage_a: Decimal | None = Field(default=None, gt=0, le=4000)
 
     @property
+    def power_consistency(self) -> PowerConsistency:
+        """Estado de tres valores que publica el contrato 1.2.0."""
+
+        return power_consistency_of(
+            self.power_type, self.max_power_kw, self.max_voltage_v, self.max_amperage_a
+        )
+
+    @property
     def power_inconsistent(self) -> bool:
         """La potencia declarada supera en más de un 10 % el producto V·A declarado.
 
-        Solo en DC, donde V·A es la potencia sin ambigüedad; en AC los operadores
-        mezclan tensión de fase y de línea, y sin tensión o intensidad no se puede
-        comprobar. Es una señal para avisar: el valor oficial se publica sin corregir."""
+        Booleano de 1.1.0, que 1.2.0 conserva: equivale al estado `inconsistent`, así
+        que un dato sin comprobar sigue siendo false. Es una señal para avisar."""
 
-        if (
-            self.power_type is not PowerType.DC
-            or self.max_voltage_v is None
-            or self.max_amperage_a is None
-        ):
-            return False
-        product_kw = Decimal(self.max_voltage_v) * self.max_amperage_a / 1000
-        return self.max_power_kw > product_kw * POWER_CONSISTENCY_MARGIN
+        return self.power_consistency is PowerConsistency.INCONSISTENT
 
     @field_validator("standard")
     @classmethod

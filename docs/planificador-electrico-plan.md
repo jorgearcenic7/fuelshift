@@ -145,6 +145,15 @@ Para volver a producir 1.1.0 se genera una descarga nueva válida con su fecha r
 o se usa la recuperación manual aprobada de una publicación completa; no se
 reetiqueta un snapshot 1.2.0, se rejuvenece un antiguo ni se desactivan los guard.
 
+El propietario aprobó el 7 de diciembre de 2026 la
+[excepción semántica de D3](decisions/0011-planificador-electrico-unificado.md#d3-contrato-120-y-compatibilidad-operativa):
+el cálculo exacto de `power_inconsistent` puede cambiar resultados, agrupaciones
+y hashes de nuevas publicaciones 1.1.0 frente al redondeo intermedio anterior,
+incluso con 28 cifras significativas o menos. Se conservan esquemas, normalización
+y serialización heredadas y controles de validación; no se exige equivalencia
+semántica absoluta ni identidad universal byte a byte. No autoriza promoción ni
+conversión de publicaciones o respaldos existentes.
+
 No se garantiza que un JavaScript antiguo que exige 1.1.0 pueda abrir 1.2.0:
 se comprueba el aviso de recarga de página y la protección frente a generaciones
 mezcladas. Retirar lectura antigua exigiría otra decisión, no una limpieza incidental.

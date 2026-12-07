@@ -41,6 +41,7 @@ import {
 } from "./publication-receipt.mjs";
 import {
   CHARGING_SCHEMA_VERSIONS,
+  powerConsistencyOf,
   replaceStaticDataset,
 } from "./charging-dataset.mjs";
 import { createDelivery } from "./energy-delivery.mjs";
@@ -1904,5 +1905,194 @@ describe("contrato de recarga 1.1.0 y 1.2.0 en entrega y vigilancia", () => {
     await expect(
       monitor(files, { enabled: false, now: later }),
     ).rejects.toThrow();
+  });
+});
+
+// Salidas exactas del productor Python (PR 3; ADR 0011, D3). Pytest exige que
+// el productor las regenere byte a byte (test_producer_matches_its_reference_output);
+// aquí recorren la cadena JS real sin rehacer sus bytes: huella de generación
+// con los lexemas de Python, procedencia, recibo, vigilancia y recuperación.
+describe("salida del productor Python en la cadena de entrega", () => {
+  const PRODUCER = fileURLToPath(
+    new URL("../pipeline/tests/fixtures/recarga-productor/", import.meta.url),
+  );
+  const PRODUCED_AT = "2026-11-30T20:31:37Z";
+  // Una hora después de la descarga: dentro de las 48 h de validate-ripree.
+  const AFTER = new Date(Date.parse(PRODUCED_AT) + 3_600_000);
+  const produced = (version, file = "") => path.join(PRODUCER, version, file);
+  const provinces = async (version) =>
+    Promise.all(
+      ["05", "28"].map(async (id) =>
+        JSON.parse(await readFile(produced(version, `provinces/${id}.json`))),
+      ),
+    );
+
+  it.each(CHARGING_SCHEMA_VERSIONS)(
+    "validate-ripree acepta %s tal como lo escribe el productor",
+    async (version) => {
+      const valid = await validateSource("recarga", produced(version), {
+        now: AFTER,
+        maxAgeHours: 48,
+      });
+      expect(valid.schemaVersion).toBe(version);
+      expect(valid.generation).toBe(valid.manifest.generation);
+      expect(valid.manifest.retrieved_at).toBe(PRODUCED_AT);
+      for (const { file, bytes: data } of valid.all)
+        expect(data).toEqual(await readFile(produced(version, file)));
+      // Lexemas de Python que la huella conserva: 7.4, 55.22 y 220.01 en el
+      // índice; enteros sin «.0».
+      const index = (
+        await readFile(produced(version, "index.json"))
+      ).toString();
+      for (const lexeme of [",7.4,", ",55.22,", ",220.01,", ",22,1,0", ",150,"])
+        expect(index).toContain(lexeme);
+      await expect(
+        validateSource("recarga", produced(version), {
+          now: new Date(Date.parse(PRODUCED_AT) + 49 * 3_600_000),
+          maxAgeHours: 48,
+        }),
+      ).rejects.toThrow("caducada");
+    },
+  );
+
+  it("1.2.0: el estado de cada conector es el que calculan los lectores", async () => {
+    const connectors = (await provinces("1.2.0")).flatMap((province) =>
+      province.sites.flatMap((site) =>
+        site.evses.flatMap((evse) => evse.connectors),
+      ),
+    );
+    expect(connectors).toHaveLength(9);
+    for (const connector of connectors) {
+      expect(connector.power_consistency).toBe(powerConsistencyOf(connector));
+      expect(connector.power_inconsistent).toBe(
+        connector.power_consistency === "inconsistent",
+      );
+    }
+    expect(connectors.map((c) => c.power_consistency).sort()).toEqual([
+      "consistent",
+      "consistent",
+      "consistent",
+      "inconsistent",
+      "inconsistent",
+      "unverified",
+      "unverified",
+      "unverified",
+      "unverified",
+    ]);
+    // 1.1.0 no recibe el campo nuevo.
+    for (const province of await provinces("1.1.0"))
+      expect(JSON.stringify(province)).not.toContain("power_consistency");
+  });
+
+  it("1.2.0: acepta la salida exacta del productor desde el CSV de más de 28 cifras", async () => {
+    // Pytest genera estos mismos bytes desde precision.csv y exige conservarlos.
+    const directory = produced("precision-1.2.0");
+    const valid = await validateSource("recarga", directory, {
+      now: AFTER,
+      maxAgeHours: 48,
+    });
+    expect(valid.schemaVersion).toBe("1.2.0");
+    for (const { file, bytes: data } of valid.all)
+      expect(data).toEqual(await readFile(path.join(directory, file)));
+    const province = JSON.parse(
+      await readFile(path.join(directory, "provinces/28.json")),
+    );
+    const connectors = province.sites[0].evses[0].connectors;
+    expect(connectors.map((c) => c.max_power_kw)).toEqual([
+      "220.00000000000000000000000001",
+      "150.12345678901234567890123456789",
+      "55.220000000000000000000000011",
+      "220",
+    ]);
+    expect(connectors.map((c) => c.max_amperage_a)).toEqual([
+      "200",
+      "200.00000000000000000000000000001",
+      "125.500000000000000000000000025",
+      "200",
+    ]);
+    expect(connectors.map((c) => c.power_consistency)).toEqual([
+      "inconsistent",
+      "consistent",
+      "consistent",
+      "consistent",
+    ]);
+    for (const connector of connectors)
+      expect(connector.power_consistency).toBe(powerConsistencyOf(connector));
+  });
+
+  it.each(CHARGING_SCHEMA_VERSIONS)(
+    "%s: snapshot, vigilancia y recuperación sin migrar bytes ni fechas",
+    async (version) => {
+      const directory = path.join(root, "snapshot");
+      await dataset("miteco", path.join(directory, "miteco"));
+      await cp(produced(version), path.join(directory, "recarga"), {
+        recursive: true,
+      });
+      await writeFile(
+        path.join(directory, "estadisticas.json"),
+        bytes({ retrieved_at: at(-1) }),
+      );
+      const receipt = await createReceipt(directory, {
+        now: NOW,
+        commit: "123456",
+        runId: "123",
+      });
+      expect(await checkSnapshot(directory, { now: NOW })).toEqual(receipt);
+      const manifestBytes = await readFile(produced(version, "manifest.json"));
+      const manifest = JSON.parse(manifestBytes);
+      expect(receipt.sources.recarga).toEqual({
+        manifest_sha256: sha(manifestBytes),
+        retrieved_at: PRODUCED_AT,
+        generation: manifest.generation,
+        status: "retained",
+      });
+
+      const files = new Map([["/data/publication.json", bytes(receipt)]]);
+      for (const entry of receipt.files)
+        files.set(
+          `/data/${entry.file}`,
+          await readFile(path.join(directory, entry.file)),
+        );
+      const monitored = await checkChargingPublication({
+        siteUrl: SITE,
+        enabled: true,
+        now: AFTER,
+        fetchImpl: service(files).fetchImpl,
+      });
+      expect(monitored.ok).toBe(true);
+
+      const restored = await recoverSource({
+        source: "recarga",
+        site: SITE,
+        workspace: root,
+        destination: path.join(root, "selected"),
+        fetchImpl: service(files).fetchImpl,
+        now: NOW,
+      });
+      expect(restored.origin).toBe("site");
+      expect(restored.valid.manifest.retrieved_at).toBe(PRODUCED_AT);
+      for (const file of [
+        "manifest.json",
+        "index.json",
+        "provinces/05.json",
+        "provinces/28.json",
+      ])
+        expect(await readFile(path.join(root, "selected", file))).toEqual(
+          await readFile(produced(version, file)),
+        );
+    },
+  );
+
+  it("la promoción sustituye 1.1.0 por 1.2.0 de la misma descarga por su generación", async () => {
+    const decision = await chooseCandidate(
+      "recarga",
+      produced("1.1.0"),
+      produced("1.2.0"),
+      { now: AFTER },
+    );
+    expect(decision).toMatchObject({ changed: true, fallback: false });
+    expect(decision.selected.schemaVersion).toBe("1.2.0");
+    // Misma descarga: la fecha no rejuvenece al cambiar de formato.
+    expect(decision.selected.manifest.retrieved_at).toBe(PRODUCED_AT);
   });
 });

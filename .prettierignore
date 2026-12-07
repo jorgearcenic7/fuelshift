@@ -12,3 +12,5 @@ data
 .pytest_cache
 .ruff_cache
 public/data/historico-miteco
+# Salida exacta del productor RIPREE: sus bytes y hashes son la prueba.
+pipeline/tests/fixtures/recarga-productor

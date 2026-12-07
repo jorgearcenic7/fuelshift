@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  cp,
   mkdir,
   mkdtemp,
   readdir,
@@ -736,4 +737,37 @@ describe("powerConsistencyOf: regla exacta del pipeline", () => {
   ])("%o → %s", (connector, expected) => {
     expect(powerConsistencyOf(connector)).toBe(expected);
   });
+});
+
+// Salida exacta del productor Python (pipeline/tests/fixtures/recarga-productor),
+// que Pytest regenera byte a byte: el preparador la copia sin tocarla.
+describe("prepare-charging-data: salida del productor", () => {
+  it.each(CHARGING_SCHEMA_VERSIONS)(
+    "prepara la salida %s del productor sin cambiar sus bytes",
+    async (version) => {
+      const produced = fileURLToPath(
+        new URL(
+          `../pipeline/tests/fixtures/recarga-productor/${version}/`,
+          import.meta.url,
+        ),
+      );
+      await mkdir(path.dirname(source()), { recursive: true });
+      await cp(produced, source(), { recursive: true });
+      const result = run();
+      expect(result.status, result.stderr).toBe(0);
+      const files = [
+        "manifest.json",
+        "index.json",
+        "provinces/05.json",
+        "provinces/28.json",
+      ];
+      for (const file of files)
+        expect(
+          await readFile(path.join(workspace, "public/data/recarga", file)),
+        ).toEqual(await readFile(path.join(produced, file)));
+      const validated = await validateChargingDataset(source());
+      expect(validated.schemaVersion).toBe(version);
+      expect(result.stdout).toContain(validated.generation);
+    },
+  );
 });

@@ -289,8 +289,13 @@ def parse_export(content: bytes) -> list[dict[str, str]]:
     return rows
 
 
-def normalize_export(rows: Sequence[Mapping[str, str]]) -> RipreeNormalization:
-    """Agrupar filas de conector en emplazamientos y EVSE sin fusiones ambiguas."""
+def normalize_export(
+    rows: Sequence[Mapping[str, str]], *, exact_decimals: bool = False
+) -> RipreeNormalization:
+    """Agrupar filas de conector en emplazamientos y EVSE sin fusiones ambiguas.
+
+    1.2.0 conserva los decimales originales antes de comprobar la potencia;
+    el valor por defecto mantiene la normalización heredada de 1.1.0."""
 
     rejections: list[Rejection] = []
     by_site: dict[str, list[Mapping[str, str]]] = defaultdict(list)
@@ -316,7 +321,9 @@ def normalize_export(rows: Sequence[Mapping[str, str]]) -> RipreeNormalization:
         # por fila para no contar dos veces la misma fila.
         site_rejections: list[Rejection] = []
         try:
-            site = _normalize_site(site_id, site_rows, site_rejections, shared_evses)
+            site = _normalize_site(
+                site_id, site_rows, site_rejections, shared_evses, exact_decimals=exact_decimals
+            )
         except _RowError as error:
             rejections.extend(Rejection(error.reason, f"{site_id}: {error}") for _ in site_rows)
             discarded += 1
@@ -381,6 +388,8 @@ def _normalize_site(
     rows: Sequence[Mapping[str, str]],
     rejections: list[Rejection],
     shared_evses: set[str],
+    *,
+    exact_decimals: bool = False,
 ) -> ChargingSite | None:
     _require_consistent(rows, SITE_FIELDS, "instalacion_inconsistente")
     first = rows[0]
@@ -402,7 +411,9 @@ def _normalize_site(
             continue
         evse_rejections: list[Rejection] = []
         try:
-            evse = _normalize_evse(evse_id, evse_rows, evse_rejections)
+            evse = _normalize_evse(
+                evse_id, evse_rows, evse_rejections, exact_decimals=exact_decimals
+            )
         except (_RowError, ValidationError) as error:
             reason = error.reason if isinstance(error, _RowError) else "evse_invalido"
             rejections.extend(Rejection(reason, f"{evse_id}: {error}") for _ in evse_rows)
@@ -434,7 +445,11 @@ def _normalize_site(
 
 
 def _normalize_evse(
-    evse_id: str, rows: Sequence[Mapping[str, str]], rejections: list[Rejection]
+    evse_id: str,
+    rows: Sequence[Mapping[str, str]],
+    rejections: list[Rejection],
+    *,
+    exact_decimals: bool = False,
 ) -> Evse | None:
     _require_consistent(rows, EVSE_FIELDS, "evse_inconsistente")
     first = rows[0]
@@ -447,7 +462,7 @@ def _normalize_evse(
             continue
         seen.add(connector_id)
         try:
-            connectors.append(_connector(row))
+            connectors.append(_connector(row, exact_decimals=exact_decimals))
         except (_RowError, ValidationError) as error:
             reason = error.reason if isinstance(error, _RowError) else "conector_invalido"
             rejections.append(Rejection(reason, f"{evse_id}/{connector_id}: {error}"))
@@ -464,12 +479,12 @@ def _normalize_evse(
     )
 
 
-def _connector(row: Mapping[str, str]) -> Connector:
-    power = _unit_decimal(row["POTENCIA MAXIMA"], "kW")
+def _connector(row: Mapping[str, str], *, exact_decimals: bool = False) -> Connector:
+    power = _unit_decimal(row["POTENCIA MAXIMA"], "kW", exact=exact_decimals)
     if power is None:
         raise _RowError("potencia_invalida", row["POTENCIA MAXIMA"] or "vacía")
-    voltage = _unit_decimal(row["VOLTAJE"], "V")
-    amperage = _unit_decimal(row["INTENSIDAD"], "A")
+    voltage = _unit_decimal(row["VOLTAJE"], "V", exact=exact_decimals)
+    amperage = _unit_decimal(row["INTENSIDAD"], "A", exact=exact_decimals)
     return Connector(
         connector_id=row["ID. CONECTOR"],
         standard=row["TIPO CONECTOR"],
@@ -535,14 +550,18 @@ def _postal_code(value: str, province_id: str) -> str | None:
     return None
 
 
-def _unit_decimal(value: str, unit: str) -> Decimal | None:
+def _unit_decimal(value: str, unit: str, *, exact: bool = False) -> Decimal | None:
     if not value:
         return None
     match = DECIMAL_UNIT_PATTERN.fullmatch(value)
     if match is None or match.group(2) != unit:
         raise _RowError("unidad_invalida", value)
     amount = Decimal(match.group(1).replace(",", "."))
-    return amount.normalize() if amount > 0 else None
+    if amount <= 0:
+        return None
+    # Construir Decimal desde el texto es exacto; normalize() aplica el contexto
+    # y solo se conserva en el camino heredado, nunca antes de la coherencia 1.2.0.
+    return amount if exact else amount.normalize()
 
 
 def _local_datetime(value: str) -> datetime:
