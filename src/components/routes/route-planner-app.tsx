@@ -27,6 +27,7 @@ import {
 import { SERVICE_DISABLED_NOTICE } from "@/domain/refuel/outcome";
 import { coarsenCoordinates } from "@/domain/refuel/road-routing";
 import { energyVocabulary } from "@/domain/routes/energy";
+import { electricPlanToGeoJSON } from "@/domain/routes/electric-view";
 import {
   computeMapPadding,
   samePadding,
@@ -75,11 +76,15 @@ import {
   TripNoticeBox,
   TripPlanDetails,
   TripPlanHeadline,
+  ElectricTripHeadline,
+  ElectricTripDetails,
+  ElectricPlanCoverage,
 } from "./trip-plan-panel";
-import { useRouteVehicle } from "./use-route-vehicle";
+import { usePlannerPreferences } from "./use-planner-preferences";
+import { useElectricPlan } from "./use-electric-plan";
 import { useSnapSheet } from "./use-snap-sheet";
 import { useTripPlan } from "./use-trip-plan";
-import { VehicleDialog } from "./vehicle-dialog";
+import { PlannerVehicleDialog } from "./planner-vehicle-dialog";
 
 const MOBILE_QUERY = "(max-width: 47.999rem)";
 const ZERO_INSETS: MapInsets = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -143,7 +148,10 @@ export function RoutePlannerApp() {
   }, []);
 
   // --- Viaje y vehículo ---
-  const [vehicle, saveVehicle] = useRouteVehicle();
+  const [preferences, savePreferences, preferencesLoaded] =
+    usePlannerPreferences();
+  const vehicle = preferences.combustion;
+  const isElectric = preferences.kind === "electric";
   const [vehicleDialog, setVehicleDialog] = useState({ open: false, key: 0 });
   const [origin, setOrigin] = useState<TripPlace | null>(null);
   const [destination, setDestination] = useState<TripPlace | null>(null);
@@ -155,6 +163,23 @@ export function RoutePlannerApp() {
   );
   const [selection, setSelection] = useState<TripSelection>(DEFAULT_SELECTION);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const [planMessage, setPlanMessage] = useState("");
+  const [electricStrategy, setElectricStrategy] = useState<
+    "fastest" | "balanced" | "economic"
+  >("fastest");
+  const electric = useElectricPlan(
+    JSON.stringify([preferences, origin?.location, destination?.location]),
+  );
+  const electricResult = isElectric ? electric.state.result : null;
+  const electricPlan =
+    electricResult && "plan" in electricResult ? electricResult.plan : null;
+  const resolvedElectricStrategy = electricPlan?.strategies[electricStrategy]
+    ? electricStrategy
+    : "fastest";
+  const electricSelected = electricPlan
+    ? electricPlan.strategies[resolvedElectricStrategy]
+    : null;
+  const activePhase = isElectric ? electric.state.phase : undefined;
 
   const pricesRetrievedAt = manifest?.retrieved_at ?? null;
   const trip = useTripPlan({
@@ -185,8 +210,12 @@ export function RoutePlannerApp() {
     }
   }, [origin, destination, state, reset]);
 
-  const dataReady = !dataLoading && !loadError && stations.length > 0;
-  const loading = state.phase === "loading";
+  const dataReady = isElectric
+    ? preferences.electric !== null
+    : !dataLoading && !loadError && stations.length > 0;
+  const loading = isElectric
+    ? activePhase === "loading"
+    : state.phase === "loading";
   const missing = !origin
     ? "Elige la salida o usa tu ubicación."
     : !destination
@@ -197,7 +226,7 @@ export function RoutePlannerApp() {
   const canSubmit = trip.enabled && dataReady && missing === null && !loading;
 
   // --- Plan mostrado ---
-  const view = trip.view;
+  const view = isElectric ? null : trip.view;
   const plan = view?.status === "ok" ? view.plan : null;
   const selected = plan ? resolveSelection(plan, selection) : null;
   const attempt = selected
@@ -212,29 +241,41 @@ export function RoutePlannerApp() {
   const smallPositions = advice?.positions;
 
   const collection = useMemo(
-    () => (plan ? tripPlanToGeoJSON(plan, selected, smallPositions) : null),
-    [plan, selected, smallPositions],
+    () =>
+      electricPlan && electricSelected
+        ? electricPlanToGeoJSON(electricPlan, electricSelected)
+        : plan
+          ? tripPlanToGeoJSON(plan, selected, smallPositions)
+          : null,
+    [electricPlan, electricSelected, plan, selected, smallPositions],
   );
   // Se encuadra con un plan nuevo o al mostrar el trazado confirmado de otra
   // alternativa; no al cambiar de estrategia sobre la misma ruta.
-  const fitKey = plan
-    ? [
-        plan.session.planId,
-        selected?.geometry && selected.itinerary.stops.length > 0
-          ? selected.itinerary.key
-          : "directa",
-      ].join("|")
-    : null;
+  const fitKey = electricPlan
+    ? `${electricPlan.session.planId}|${electricSelected?.geometry ? electricSelected.key : "directa"}`
+    : plan
+      ? [
+          plan.session.planId,
+          selected?.geometry && selected.itinerary.stops.length > 0
+            ? selected.itinerary.key
+            : "directa",
+        ].join("|")
+      : null;
 
   function submit() {
     if (!canSubmit || !origin || !destination) return;
+    setPlanMessage("");
     setSelection(DEFAULT_SELECTION);
     setFocusedId(null);
-    void trip.run({
-      origin: origin.location,
-      destination: destination.location,
-      vehicle,
-    });
+    if (isElectric && preferences.electric) {
+      setElectricStrategy("fastest");
+      electric.run(origin.location, destination.location, preferences.electric);
+    } else
+      void trip.run({
+        origin: origin.location,
+        destination: destination.location,
+        vehicle,
+      });
     if (isMobile) {
       setSnap("peek");
       // Al calcular se cierra el teclado del móvil.
@@ -279,7 +320,8 @@ export function RoutePlannerApp() {
                 };
   const needsNewPlan = view?.status === "requires-new-plan";
 
-  const hasDetails = loading || Boolean(plan && selected);
+  const hasDetails =
+    loading || Boolean(plan && selected) || Boolean(electricPlan);
   const coverageNotice = describeCoverage(failedProvinces);
 
   // --- Diseño: escritorio o móvil ---
@@ -289,14 +331,15 @@ export function RoutePlannerApp() {
   const [dockExpanded, setDockExpanded] = useState(false);
   // Sin detalle (un aviso, por ejemplo) la hoja solo muestra su cabecera.
   const sheetSnap: SheetSnap = hasDetails ? snap : "peek";
-  const panelVisible = state.phase !== "idle" || !trip.enabled;
+  const phase = isElectric ? electric.state.phase : state.phase;
+  const panelVisible = phase !== "idle" || !trip.enabled;
 
   // Con cada resultado nuevo: en escritorio se abre el detalle; en móvil el
   // buscador se reduce a una línea para dejar el mapa a la vista. Mientras se
   // calcula sigue entero, con su botón «Cancelar».
   const done = state.phase === "done" ? state : null;
   useEffect(() => {
-    if (!done) return;
+    if (!done && !(isElectric && electric.state.phase === "done")) return;
     /* eslint-disable react-hooks/set-state-in-effect */
     setDockExpanded(true);
     setSearchCollapsed(true);
@@ -309,7 +352,7 @@ export function RoutePlannerApp() {
     });
     // Solo con un cálculo nuevo, no al confirmar una alternativa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done?.request]);
+  }, [done?.request, isElectric, electric.state.phase]);
 
   // Cada petición de ubicación lleva un número: si entretanto se elige otra
   // salida, la respuesta tardía se descarta.
@@ -380,6 +423,14 @@ export function RoutePlannerApp() {
       focusStop(target.stationId);
       return;
     }
+    if (electricPlan) {
+      const strategy = (["fastest", "balanced", "economic"] as const).find(
+        (id) => electricPlan.strategies[id]?.key === target.alternativeKey,
+      );
+      if (strategy) setElectricStrategy(strategy);
+      focusStop(target.stationId);
+      return;
+    }
     // Una parada de otra estrategia elige esa estrategia (o, si no es la de
     // ninguna, esa alternativa concreta).
     const strategy = plan
@@ -399,18 +450,27 @@ export function RoutePlannerApp() {
 
   const hint = !trip.enabled
     ? "Disponible cuando se active el servicio de rutas."
-    : loadError
-      ? "Sin precios oficiales no se puede calcular."
-      : !dataReady
-        ? `Cargando precios oficiales: ${formatCount(loadedProvinces)}${manifest ? ` de ${manifest.province_count}` : ""} provincias…`
-        : (locating || !origin) && locationStatus
-          ? locationStatus
+    : isElectric
+      ? !preferences.electric
+        ? "Configura tu vehículo eléctrico para calcular."
+        : loading
+          ? electric.state.message
           : (missing ??
-            (loading
-              ? "Calculando…"
-              : failedProvinces.length > 0
-                ? `Listo para calcular, sin datos de ${formatCount(failedProvinces.length)} ${failedProvinces.length === 1 ? "provincia" : "provincias"}.`
-                : "Listo para calcular."));
+            (planMessage ||
+              "Listo para calcular con el catálogo oficial de recarga."))
+      : loadError
+        ? "Sin precios oficiales no se puede calcular."
+        : !dataReady
+          ? `Cargando precios oficiales: ${formatCount(loadedProvinces)}${manifest ? ` de ${manifest.province_count}` : ""} provincias…`
+          : (locating || !origin) && locationStatus
+            ? locationStatus
+            : (missing ??
+              (planMessage ||
+                (loading
+                  ? "Calculando…"
+                  : failedProvinces.length > 0
+                    ? `Listo para calcular, sin datos de ${formatCount(failedProvinces.length)} ${failedProvinces.length === 1 ? "provincia" : "provincias"}.`
+                    : "Listo para calcular.")));
 
   // --- Medidas para el encuadre ---
   const workspaceRef = useRef<HTMLElement>(null);
@@ -573,7 +633,28 @@ export function RoutePlannerApp() {
   }, [basePlan]);
 
   const headline = loading ? (
-    <TripLoadingHeadline />
+    <TripLoadingHeadline electric={isElectric} />
+  ) : electricSelected ? (
+    <ElectricTripHeadline alternative={electricSelected} />
+  ) : isElectric && electric.state.phase === "done" ? (
+    <TripNoticeBox
+      notice={{
+        tone: "warning",
+        title:
+          electricResult?.status === "not-found"
+            ? "Sin itinerario en la búsqueda evaluada"
+            : "No se pudo calcular",
+        message:
+          electric.state.message ||
+          (electricResult?.status === "not-found"
+            ? electricResult.plan.coverage.message
+            : electricResult?.status === "invalid-input"
+              ? electricResult.message
+              : electricResult?.status === "error"
+                ? electricResult.error.message
+                : "Revisa los datos o vuelve a intentarlo."),
+      }}
+    />
   ) : plan && selected && status ? (
     <TripPlanHeadline
       alternative={selected}
@@ -600,6 +681,23 @@ export function RoutePlannerApp() {
 
   const details = loading ? (
     <TripLoadingList />
+  ) : electricPlan && electricSelected ? (
+    <ElectricTripDetails
+      plan={electricPlan}
+      selected={electricSelected}
+      strategy={resolvedElectricStrategy}
+      labels={electric.state.labels}
+      focusedId={focusedId}
+      validating={electric.state.validating}
+      message={electric.state.message}
+      onStrategy={setElectricStrategy}
+      onValidate={() =>
+        electric.validate(electricSelected.key, resolvedElectricStrategy)
+      }
+      onFocusStop={focusStop}
+    />
+  ) : electricPlan ? (
+    <ElectricPlanCoverage plan={electricPlan} />
   ) : plan && selected && status ? (
     <TripPlanDetails
       plan={plan}
@@ -656,6 +754,9 @@ export function RoutePlannerApp() {
       className="route-workspace"
       data-mobile={isMobile}
       data-sheet-open={isMobile && panelVisible}
+      data-electric-elapsed-ms={
+        isElectric ? electric.state.elapsedMs : undefined
+      }
       style={
         {
           "--route-card-bottom": `${Math.round(cardBox.bottom)}px`,
@@ -663,7 +764,7 @@ export function RoutePlannerApp() {
         } as CSSProperties
       }
     >
-      <h1 className="sr-only">Planificar una ruta con repostaje</h1>
+      <h1 className="sr-only">Planificar una ruta con repostaje o recarga</h1>
       <RouteMap
         collection={collection}
         fitKey={fitKey}
@@ -671,7 +772,7 @@ export function RoutePlannerApp() {
         focusedId={focusedId}
         onSelect={selectOnMap}
         userLocation={userLocation}
-        holdInitialView={state.phase !== "idle"}
+        holdInitialView={phase !== "idle"}
         controlsClassName="route-controls-position"
       />
 
@@ -679,7 +780,7 @@ export function RoutePlannerApp() {
         <RouteSearchCard
           cardRef={cardRef}
           vehicleButtonRef={vehicleButtonRef}
-          collapsed={searchCollapsed && state.phase !== "idle"}
+          collapsed={searchCollapsed && phase !== "idle"}
           onExpand={() => {
             setSearchCollapsed(false);
             setSnap("peek");
@@ -694,6 +795,16 @@ export function RoutePlannerApp() {
           searchAddress={searchAddress}
           serviceEnabled={trip.enabled}
           vehicle={vehicle}
+          vehicleSummary={
+            isElectric
+              ? {
+                  title: "Eléctrico",
+                  figures: preferences.electric
+                    ? `${formatCount(preferences.electric.vehicle.usableCapacityKwh)} kWh · ${formatCount(preferences.electric.vehicle.consumptionKwhPer100Km)} kWh/100 km · sales al ${formatCount(Math.round(preferences.electric.conditions.initialStateOfCharge * 100))} %`
+                    : "Configura batería, consumo y conectores",
+                }
+              : undefined
+          }
           onEditVehicle={() =>
             setVehicleDialog((current) => ({
               open: true,
@@ -706,6 +817,10 @@ export function RoutePlannerApp() {
           onSubmit={submit}
           onCancel={() => {
             reset();
+            electric.reset();
+            setPlanMessage(
+              "Cálculo cancelado. No se mostrarán respuestas anteriores.",
+            );
             requestAnimationFrame(() =>
               document.getElementById("route-submit")?.focus(),
             );
@@ -713,7 +828,7 @@ export function RoutePlannerApp() {
         />
       </div>
 
-      {loadError ? (
+      {loadError && !isElectric ? (
         <div
           className="glass route-data-error absolute z-20 max-w-sm p-4 text-[0.875rem]"
           role="alert"
@@ -726,7 +841,12 @@ export function RoutePlannerApp() {
       ) : null}
 
       <p className="sr-only" role="status" aria-live="polite">
-        {announcement}
+        {isElectric
+          ? electric.state.message ||
+            (electricSelected
+              ? `Viaje eléctrico calculado, ${electricSelected.stops.length === 0 ? "sin recargas" : `${formatCount(electricSelected.stops.length)} ${electricSelected.stops.length === 1 ? "recarga" : "recargas"}`}. Batería estimada.`
+              : "")
+          : announcement}
       </p>
 
       {panelVisible ? (
@@ -834,12 +954,26 @@ export function RoutePlannerApp() {
         )
       ) : null}
 
-      <VehicleDialog
-        key={vehicleDialog.key}
+      {/* Al leer las preferencias guardadas se monta de nuevo: un diálogo
+          abierto durante la hidratación no puede guardar los perfiles
+          predeterminados encima de los del usuario. */}
+      <PlannerVehicleDialog
+        key={`${vehicleDialog.key}-${preferencesLoaded}`}
         open={vehicleDialog.open}
-        vehicle={vehicle}
+        preferences={preferences}
         onSave={(next) => {
-          saveVehicle(next);
+          // Combustión conserva su recálculo local y retira confirmaciones en
+          // su adaptador. Electricidad necesita preseleccionar de nuevo.
+          if (isElectric || next.kind === "electric") {
+            reset();
+            electric.reset();
+          }
+          savePreferences(next);
+          setPlanMessage(
+            next.kind === "electric"
+              ? "Parámetros guardados. Vuelve a calcular para obtener una estimación nueva."
+              : "",
+          );
           closeVehicleDialog();
         }}
         onClose={closeVehicleDialog}

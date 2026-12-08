@@ -1254,6 +1254,13 @@ body:has(.route-workspace) {
   justify-content: center;
 }
 
+/* El titular empieza justo bajo el asa: el anillo de foco se dibuja hacia
+   dentro para no tapar la duración en las posiciones media y completa. */
+.route-sheet-handle:focus-visible {
+  border-radius: 0.75rem;
+  outline-offset: -2px;
+}
+
 .route-sheet-handle > span {
   width: 2.5rem;
   height: 0.3125rem;
@@ -1261,11 +1268,14 @@ body:has(.route-workspace) {
   background: rgb(15 29 46 / 22%);
 }
 
+/* La posición recogida mide la cabecera más 2 px de margen de redondeo: el
+   detalle empieza tras esos 2 px para que no asome el borde de su primer
+   control. */
 .route-sheet-scroll {
   min-height: 0;
   flex: 1;
   overflow: hidden;
-  padding: 0 1rem 1.25rem;
+  padding: 0.125rem 1rem 1.25rem;
 }
 
 .route-sheet-scroll[data-scrollable="true"] {

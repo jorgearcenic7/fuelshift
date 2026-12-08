@@ -2,12 +2,23 @@
 // Next.js (`out/`) en 127.0.0.1. Tipos MIME explícitos para no depender del
 // registro del sistema (en Windows puede servir .mjs como texto y romper el
 // worker de MapLibre). Solo para desarrollo local y CI; nunca se despliega.
-import { createReadStream, statSync } from "node:fs";
+import { appendFileSync, createReadStream, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
 const ROOT = resolve(process.argv[2] ?? "out");
 const PORT = Number(process.argv[3] ?? 4173);
+// Diagnóstico local optativo: permite distinguir una respuesta enviada por el
+// servidor de una petición retenida en navegador o interceptación de pruebas.
+const HTTP_LOG = process.env.FUELSHIFT_E2E_HTTP_LOG;
+let requestId = 0;
+function recordHttp(entry) {
+  if (HTTP_LOG)
+    appendFileSync(
+      HTTP_LOG,
+      `${JSON.stringify({ at: Date.now(), pid: process.pid, ...entry })}\n`,
+    );
+}
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -42,6 +53,25 @@ function resolvePath(url) {
 }
 
 createServer((request, response) => {
+  const id = ++requestId;
+  const started = performance.now();
+  recordHttp({ id, event: "request", url: request.url });
+  response.on("finish", () =>
+    recordHttp({
+      id,
+      event: "finish",
+      status: response.statusCode,
+      elapsedMs: performance.now() - started,
+    }),
+  );
+  response.on("close", () =>
+    recordHttp({
+      id,
+      event: "close",
+      finished: response.writableFinished,
+      elapsedMs: performance.now() - started,
+    }),
+  );
   const file = resolvePath(request.url ?? "/");
   let found = null;
   try {
@@ -62,5 +92,6 @@ createServer((request, response) => {
   });
   createReadStream(found).pipe(response);
 }).listen(PORT, "127.0.0.1", () => {
+  recordHttp({ event: "listening", port: PORT, root: ROOT });
   console.log(`Sirviendo ${ROOT} en http://127.0.0.1:${PORT}`);
 });

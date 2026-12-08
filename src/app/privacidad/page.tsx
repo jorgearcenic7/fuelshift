@@ -16,7 +16,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/privacidad/",
 });
 
-const UPDATED_AT = "3 de diciembre de 2026";
+const UPDATED_AT = "8 de diciembre de 2026";
 
 /**
  * Identidad y contacto del responsable del tratamiento (art. 13.1.a RGPD).
@@ -87,7 +87,7 @@ const RETENTION: readonly (readonly [string, string, string])[] = [
     "Hasta cerrar o recargar la página. No se guardan en el dispositivo",
   ],
   [
-    "Vehículo de Rutas (combustible, depósito, consumo, reserva, nivel al salir y aviso de repostajes pequeños)",
+    "Perfiles de Rutas: combustible, depósito o batería, consumo, reserva, nivel al salir, conectores, curva de carga y tarifas personalizadas",
     "Tu navegador (almacenamiento local)",
     "Hasta que lo cambies o borres los datos del sitio. No se envía a ningún servicio",
   ],
@@ -165,9 +165,9 @@ export default function PrivacidadPage() {
             «Confirmar con la ruta real» o buscas una dirección, tu navegador
             envía al servicio de rutas de FuelShift (un Worker de Cloudflare) el
             punto de salida redondeado a unos 11 m, el destino si lo hay y las
-            coordenadas de hasta 15 gasolineras (al confirmar un itinerario, las
-            de sus paradas, hasta 4), o el texto de la dirección. El servicio
-            los reenvía a{" "}
+            coordenadas de hasta 15 gasolineras o instalaciones de recarga (al
+            confirmar un itinerario, las de sus paradas, hasta 4), o el texto de
+            la dirección. El servicio los reenvía a{" "}
             <External href="https://www.geoapify.com/privacy-policy/">
               Geoapify
             </External>{" "}
@@ -184,11 +184,15 @@ export default function PrivacidadPage() {
             IP.
           </p>
           <p>
-            Los datos de tu vehículo en Rutas (combustible, depósito, consumo,
-            reserva y nivel al salir) se guardan solo en tu navegador
+            Los perfiles de tu vehículo en Rutas (combustible, depósito o
+            batería, consumo, reserva, nivel al salir, conectores, curva y
+            tarifas personalizadas) se guardan solo en tu navegador
             (almacenamiento local) para no tener que repetirlos; puedes
-            borrarlos con los datos del sitio. Cambiarlos se recalcula en tu
-            navegador, sin enviar nada.
+            borrarlos con los datos del sitio. Guardar cambios no envía esos
+            datos a ningún servicio. En el perfil eléctrico retira la estimación
+            anterior y volver a calcular consulta las rutas con las coordenadas
+            indicadas arriba; en el de combustión, el viaje ya calculado se
+            actualiza en tu navegador sin nuevas consultas.
           </p>
           <p>
             Los enlaces de navegación de un itinerario abren otra aplicación con

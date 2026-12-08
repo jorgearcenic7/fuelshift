@@ -7,6 +7,20 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (planificador único; ADR 0011, PR 6)
+
+- Selector de combustión o electricidad en Rutas, conservando ambos perfiles
+  locales y las preferencias heredadas sin convertir unidades.
+- Configuración eléctrica sencilla y avanzada, autonomía hasta reserva, carga AC
+  voluntaria (inicialmente apagada salvo vehículo exclusivamente AC), curva DC y
+  tarifas personales por conector, operador o ámbito general.
+- Estrategias, recargas numeradas y gráfico SVG de batería dentro del mapa,
+  columna y hoja móvil existentes. Geometría confirmada separada de batería,
+  carga y costes estimados; precio y disponibilidad desconocidos explícitos.
+- Catálogo RIPREE bajo demanda con generación y procedencia conservadas.
+  Cálculo eléctrico en un hilo de navegador, sin nuevos servicios ni dependencias.
+  Los cambios de parámetros retiran resultados y confirmaciones anteriores.
+
 ### Añadido (optimizador eléctrico; ADR 0011, PR 5)
 
 - Selección compatible con cobertura espacial e identidades conservadas, grafo

@@ -12,6 +12,10 @@ import {
 } from "./helpers";
 import type { RoutingScenario } from "./routing-mock";
 
+// El planificador no verifica cartografía: fondo sintético y sin red externa,
+// salvo la prueba de atribución, que necesita el estilo real.
+test.use({ syntheticMap: true });
+
 // Planificador de varias paradas con el servicio simulado. Cada prueba parte
 // de una página nueva: sin vehículo guardado ni contexto del mapa.
 
@@ -297,6 +301,8 @@ test.describe("planificador de rutas", () => {
     await vehicle.click();
     const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Tipo de vehículo")).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(dialog.getByLabel("Combustible")).toBeFocused();
 
     const consumption = dialog.getByLabel(/Consumo medio/);
@@ -769,7 +775,11 @@ test.describe("móvil", () => {
   });
 
   test.describe("375 × 667", () => {
-    test.use({ viewport: { width: 375, height: 667 } });
+    // Verifica la atribución del mapa real: el estilo sintético no declara
+    // fuentes, MapLibre ocultaría su control y la comprobación de que la hoja
+    // lo sustituye pasaría sin probar nada. El Worker y Geoapify siguen
+    // bloqueados por el fixture común.
+    test.use({ viewport: { width: 375, height: 667 }, syntheticMap: false });
 
     test("los créditos del mapa son visibles y accesibles en las tres posiciones", async ({
       page,

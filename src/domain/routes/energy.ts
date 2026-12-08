@@ -7,17 +7,14 @@ import { FUEL_LABELS } from "@/domain/stations";
  * palabras y unidades, de modo que el mismo diseño sirva más adelante para un
  * vehículo eléctrico con su propio optimizador.
  *
- * Hoy solo existe la combustión: el optimizador eléctrico (curva de carga no
- * lineal, potencia del punto, conectores) es otro algoritmo y no se mezcla con
- * el de repostaje. Añadirlo exigirá ampliar `EnergySource` y este módulo, no
- * reescribir los componentes.
+ * Electricidad conserva su propio algoritmo; aquí solo comparte vocabulario.
  */
-export type EnergySource = "combustion";
+export type EnergySource = "combustion" | "electric";
 
 export interface EnergyVocabulary {
   source: EnergySource;
   /** Unidad de la cantidad: litros o kilos de combustible. */
-  unit: "L" | "kg";
+  unit: "L" | "kg" | "kWh";
   /** Nombre del producto («Gasolina 95 E5»). */
   productName: string;
   /** «depósito» (combustión). */
@@ -31,7 +28,20 @@ export interface EnergyVocabulary {
   stopVerb: string;
 }
 
-export function energyVocabulary(fuel: RefuelFuel): EnergyVocabulary {
+export function energyVocabulary(
+  fuel: RefuelFuel | "electric",
+): EnergyVocabulary {
+  if (fuel === "electric")
+    return {
+      source: "electric",
+      unit: "kWh",
+      productName: "Electricidad",
+      storageName: "batería",
+      stopName: "recarga",
+      stopNamePlural: "recargas",
+      pointName: "cargador",
+      stopVerb: "recargar",
+    };
   return {
     source: "combustion",
     unit: quantityUnit(fuel),

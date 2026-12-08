@@ -2,8 +2,11 @@
 
 Las reglas no consultan fuentes, navegador ni almacenamiento. El adaptador de
 planificación usa el proveedor de rutas inyectado y la orquestación de PR 2.
-El motor está disponible en dominio, sin integración visual. Las identidades de RIPREE
-permanecen separadas: no se fusionan emplazamientos, EVSE o conectores.
+El motor está disponible en dominio y PR 6 lo integra en el planificador único
+de `/rutas/`. El cálculo eléctrico y la carga del catálogo se ejecutan en un
+Web Worker del navegador: no es otro servicio ni cambia el Worker de rutas.
+Las identidades de RIPREE permanecen separadas: no se fusionan emplazamientos,
+EVSE o conectores.
 
 ## Entradas, unidades y validación
 

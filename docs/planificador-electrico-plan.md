@@ -257,12 +257,19 @@ servicios ni llamar a la clave o cuota real para medirlo.
 
 ## PR 6. Integración visual única
 
+Estado en esta rama: integración implementada; pendiente de revisión independiente y
+publicación por el propietario. El cálculo y la lectura del catálogo se ejecutan en un
+Web Worker del navegador, sin añadir servicios ni cambiar el Worker de rutas. La sesión
+completa permanece en ese hilo; la interfaz recibe las alternativas, cobertura y
+procedencia necesarias para presentar el resultado. No se persisten rutas ni coordenadas.
+
 **Título propuesto:** `feat(rutas): integrar el vehículo eléctrico en el planificador único`.
 
 Puntos de entrada: `src/components/routes/{route-planner-app,vehicle-dialog,
 trip-plan-panel,energy-level-chart,use-trip-plan,use-route-vehicle}` y vocabulario
 de `src/domain/routes/energy.ts`. Son entradas existentes; se añaden adaptadores
-de presentación necesarios, no una segunda página de planificación.
+de presentación necesarios, no una segunda página de planificación. `use-route-vehicle`
+queda sustituido por `use-planner-preferences`, que conserva ambos perfiles.
 
 - Selector de vehículo dentro del flujo actual. La configuración sencilla pide
   los datos imprescindibles; avanzada recoge 10–80 %, τ, inclusión de AC y
