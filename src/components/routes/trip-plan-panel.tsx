@@ -2,7 +2,11 @@ import type { ReactNode } from "react";
 
 import { AlertIcon, ClockIcon, RouteIcon } from "@/components/map/icons";
 import { GeoapifyAttribution } from "@/components/refuel/geoapify-attribution";
-import { formatQuantity, type EnergyVocabulary } from "@/domain/routes/energy";
+import {
+  energyVocabulary,
+  formatQuantity,
+  type EnergyVocabulary,
+} from "@/domain/routes/energy";
 import {
   canValidate,
   describeSaving,
@@ -34,6 +38,18 @@ import {
 } from "@/lib/format";
 
 import { EnergyLevelChart } from "./energy-level-chart";
+import type {
+  ElectricAlternative,
+  ElectricPlan,
+} from "@/domain/electric-trip-plan/planner";
+import {
+  batteryProfile,
+  ELECTRIC_COVERAGE_COPY,
+} from "@/domain/routes/electric-view";
+import { standardLabel } from "@/domain/charging";
+import { NO_DC_TIME_NOTICE } from "@/domain/electric-trip-plan/charging";
+import { spentCredits, validationsUsed } from "@/domain/trip-plan/credits";
+import type { ElectricLabels } from "./use-electric-plan";
 
 // Contenido del panel del viaje con el planificador de varias paradas,
 // compartido por el panel flotante de escritorio y la hoja inferior de móvil.
@@ -45,6 +61,381 @@ const NOTICE_TONES: Record<TripNotice["tone"], string> = {
   warning: "bg-amber-50 text-amber-950",
   error: "bg-rose-50 text-rose-900",
 };
+
+/** Estructura visual compartida; cada motor aporta sus magnitudes y estado. */
+function JourneyHeadline({
+  seconds,
+  meters,
+  status,
+  children,
+}: {
+  seconds: number;
+  meters: number;
+  status: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="min-w-0" data-trip-headline>
+      <p className="num flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-ink text-[1.375rem] leading-none font-extrabold tracking-[-0.02em]">
+          {formatDuration(seconds)}
+        </span>
+        <span className="text-ink-2 text-[0.9375rem] font-bold">
+          {formatKilometres(meters)}
+        </span>
+        {status}
+      </p>
+      {children}
+    </div>
+  );
+}
+
+export function ElectricTripHeadline({
+  alternative,
+}: {
+  alternative: ElectricAlternative;
+}) {
+  const vocabulary = energyVocabulary("electric");
+  return (
+    <JourneyHeadline
+      seconds={alternative.durationSeconds}
+      meters={alternative.distanceMeters}
+      status={
+        <span
+          className="trip-status"
+          data-status={
+            alternative.validation === "validated" ? "confirmed" : "estimated"
+          }
+        >
+          {alternative.validation === "validated"
+            ? "Ruta confirmada"
+            : "Ruta estimada"}
+        </span>
+      }
+    >
+      <p className="text-ink-2 mt-1.5 flex flex-wrap gap-x-3 text-sm">
+        <strong>
+          {alternative.stops.length
+            ? `${alternative.stops.length} ${alternative.stops.length === 1 ? vocabulary.stopName : vocabulary.stopNamePlural}`
+            : `Sin ${vocabulary.stopNamePlural}`}
+        </strong>
+        <span>
+          Compras:{" "}
+          {alternative.purchasedCostEuros === null
+            ? "coste desconocido"
+            : `${formatEuros(alternative.purchasedCostEuros)} estimados`}
+        </span>
+      </p>
+      <p className="text-muted mt-1 text-xs">
+        Batería y carga estimadas; disponibilidad sin verificar.
+      </p>
+    </JourneyHeadline>
+  );
+}
+
+export function ElectricTripDetails({
+  plan,
+  selected,
+  strategy,
+  labels,
+  focusedId,
+  validating,
+  message,
+  onStrategy,
+  onValidate,
+  onFocusStop,
+}: {
+  plan: ElectricPlan;
+  selected: ElectricAlternative;
+  strategy: "fastest" | "balanced" | "economic";
+  labels: ElectricLabels;
+  focusedId: string | null;
+  validating: boolean;
+  message: string;
+  onStrategy: (strategy: "fastest" | "balanced" | "economic") => void;
+  onValidate: () => void;
+  onFocusStop: (id: string) => void;
+}) {
+  const { vehicle } = plan.session.input;
+  const exhausted =
+    spentCredits(plan.credits) >= plan.credits.limits.maxCredits ||
+    validationsUsed(plan.credits) >= plan.credits.limits.maxValidations;
+  const options = [
+    ["fastest", "Más rápida"],
+    ["balanced", "Equilibrada"],
+    ["economic", "Más económica"],
+  ] as const;
+  return (
+    <div className="space-y-5">
+      <fieldset className="trip-strategies">
+        <legend className="sr-only">Estrategia de recarga</legend>
+        {options.map(([id, label]) => (
+          <label
+            key={id}
+            className="trip-strategy press"
+            data-checked={strategy === id}
+            aria-disabled={!plan.strategies[id]}
+          >
+            <input
+              type="radio"
+              name="electric-strategy"
+              className="sr-only"
+              checked={strategy === id}
+              disabled={!plan.strategies[id]}
+              aria-describedby={
+                id === "economic" && !plan.strategies.economic
+                  ? "electric-economic-reason"
+                  : undefined
+              }
+              onChange={() => onStrategy(id)}
+            />
+            <strong className="text-ink-2 block text-xs">{label}</strong>
+            <span className="num block text-sm font-bold">
+              {plan.strategies[id]
+                ? formatDuration(plan.strategies[id]!.durationSeconds)
+                : "No evaluada"}
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <p className="text-muted text-xs">
+        Equilibrada: menos paradas dentro de los 15 minutos adicionales a la
+        rápida, con el mismo estado de validación.
+      </p>
+      {!plan.strategies.economic ? (
+        <p id="electric-economic-reason" className="text-muted text-sm">
+          La económica no puede evaluarse: faltan tarifas finales suficientes y
+          aplicables a todas las opciones comparadas, o no hay una alternativa
+          comparable con el mismo estado de validación.
+        </p>
+      ) : null}
+      <TripNoticeBox
+        notice={{
+          tone: "info",
+          title: "Estimación energética",
+          message:
+            "Rendimiento supuesto del 90 % y 3 minutos operativos por parada. La curva de FuelShift no es una curva de fabricante. No incluye colas, temperatura ni reparto de potencia.",
+        }}
+      />
+      {!vehicle.acOnly && vehicle.chargeSeconds10To80 === null ? (
+        <p className="text-muted text-sm">{NO_DC_TIME_NOTICE}.</p>
+      ) : null}
+      {vehicle.chargeSeconds10To80 !== null ? (
+        <p className="text-muted text-xs">
+          10–80 %: {formatDuration(vehicle.chargeSeconds10To80)}. Fuente del
+          usuario: {vehicle.chargeTimeSource}.
+        </p>
+      ) : null}
+      {selected.stops.some((s) =>
+        s.session.warnings.includes("10-80-exceeds-vehicle-limit"),
+      ) ? (
+        <TripNoticeBox
+          notice={{
+            tone: "warning",
+            title: "Tiempo 10–80 % incompatible",
+            message:
+              "El tiempo aportado exige superar el máximo indicado. Se respeta el límite del vehículo; el tiempo estimado aumenta.",
+          }}
+        />
+      ) : null}
+      {vehicle.powerReferenceSide === "unknown" ? (
+        <p className="text-muted text-sm">
+          Lado de referencia de potencia del vehículo desconocido; cálculo
+          limitado por ese supuesto.
+        </p>
+      ) : null}
+      {/* Visible, pero sin role="status": el planificador ya lo anuncia en
+          su región viva y repetirlo duplicaría la lectura. */}
+      {message ? <p className="text-ink-2 text-sm">{message}</p> : null}
+      {selected.validation !== "validated" ? (
+        <button
+          className="btn btn-primary w-full"
+          type="button"
+          disabled={validating || exhausted}
+          onClick={onValidate}
+        >
+          {validating ? "Confirmando geometría…" : "Confirmar con la ruta real"}
+        </button>
+      ) : null}
+      {exhausted ? (
+        <p role="status" className="text-muted text-sm">
+          Presupuesto de confirmaciones agotado. Las alternativas restantes
+          conservan su estado estimado.
+        </p>
+      ) : null}
+      <p className="text-muted text-xs">
+        La confirmación solo acredita geometría y tramos de carretera. Recargas,
+        batería y precios personalizados siguen estimados.
+      </p>
+      <section aria-label="Itinerario">
+        <h2 className="text-ink mb-3 font-extrabold">Itinerario</h2>
+        <ol className="space-y-3">
+          {selected.stops.map((stop, i) => {
+            const label = labels[stop.connector.siteId];
+            return (
+              <li
+                key={`${stop.connector.siteId}-${stop.connector.connectorId}`}
+                data-trip-stop={stop.connector.siteId}
+                className={`rounded-xl border p-3 ${focusedId === stop.connector.siteId ? "border-accent bg-accent-soft" : "border-line"}`}
+              >
+                <button
+                  type="button"
+                  className="text-ink min-h-11 w-full text-left font-extrabold"
+                  onClick={() => onFocusStop(stop.connector.siteId)}
+                >
+                  <span className="text-accent mr-2">{i + 1}</span>
+                  {label?.name ?? stop.connector.siteId}
+                </button>
+                <p className="text-muted text-xs">
+                  {label?.municipality} {label?.address}
+                </p>
+                <p className="text-ink-2 mt-2 text-sm">
+                  {standardLabel(stop.connector.standard)} ·{" "}
+                  {stop.session.assessment.current} ·{" "}
+                  {stop.connector.maxPowerKw === null
+                    ? "potencia no declarada"
+                    : `${formatCount(stop.connector.maxPowerKw)} kW declarados`}
+                </p>
+                <p className="text-muted text-xs">
+                  Potencia{" "}
+                  {stop.session.assessment.consistency === "consistent"
+                    ? "coherente con tensión e intensidad declaradas"
+                    : "sin verificar"}
+                  . No acredita potencia sostenida.
+                </p>
+                <dl className="text-ink-2 mt-3 grid grid-cols-2 gap-2 text-sm">
+                  <div>
+                    <dt className="text-muted text-xs">
+                      Batería llegada → salida
+                    </dt>
+                    <dd className="num font-bold">
+                      {formatQuantity(stop.session.fromSoc * 100, "%")} →{" "}
+                      {formatQuantity(stop.session.toSoc * 100, "%")}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted text-xs">Carga y operación</dt>
+                    <dd className="num font-bold">
+                      {formatDuration(stop.session.totalSeconds)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted text-xs">Energía suministrada</dt>
+                    <dd>{formatQuantity(stop.session.suppliedKwh, "kWh")}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-muted text-xs">
+                      Almacenada en batería
+                    </dt>
+                    <dd>{formatQuantity(stop.session.storedKwh, "kWh")}</dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-muted text-xs">
+                      Coste de compra estimado
+                    </dt>
+                    <dd>
+                      {stop.quote.status === "priced"
+                        ? formatEuros(stop.quote.totalEuros)
+                        : "Desconocido: tarifa ausente, ambigua o insuficiente"}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="text-muted mt-2 text-xs">
+                  Disponibilidad y horario de llegada sin verificar.{" "}
+                  {stop.connector.siteId} / {stop.connector.evseId} /{" "}
+                  {stop.connector.connectorId}
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+        {!selected.stops.length ? (
+          <p className="text-muted text-sm">
+            Llegas sin comprar energía. La energía inicial consumida no se
+            considera gratuita.
+          </p>
+        ) : null}
+      </section>
+      <section>
+        <EnergyLevelChart
+          profile={batteryProfile(plan, selected)}
+          capacity={100}
+          reserve={vehicle.reserveStateOfCharge * 100}
+          unit="%"
+          storageName="batería"
+        />
+        <p className="text-muted text-sm">
+          Inventario inicial utilizado:{" "}
+          <span className="whitespace-nowrap">
+            {formatQuantity(selected.initialEnergyUsedKwh, "kWh")}
+          </span>
+          . Batería final:{" "}
+          <span className="whitespace-nowrap">
+            {formatQuantity(selected.finalSoc * 100, "%")}
+          </span>
+          . Las compras no representan el coste energético completo del viaje;
+          no se atribuye ahorro.
+        </p>
+      </section>
+      <ElectricPlanCoverage plan={plan} />
+    </div>
+  );
+}
+
+export function ElectricPlanCoverage({ plan }: { plan: ElectricPlan }) {
+  const { vehicle, conditions, tariffs, generation, retrievedAt } =
+    plan.session.input;
+  return (
+    <details className="text-muted text-sm">
+      <summary className="min-h-11 cursor-pointer font-bold">
+        Cobertura y origen de datos
+      </summary>
+      <p>{plan.coverage.message}</p>
+      {plan.coverage.selection ? (
+        <p>
+          {plan.coverage.selection.selectedSiteIds.length} candidatas de{" "}
+          {plan.coverage.selection.totalSites} instalaciones.{" "}
+          {plan.coverage.selection.omitted.length} omitidas por compatibilidad,
+          corredor o preselección espacial.
+        </p>
+      ) : null}
+      <ul className="list-inside list-disc">
+        {plan.coverage.exploration.reasons.map((reason) => (
+          <li key={reason}>
+            {ELECTRIC_COVERAGE_COPY[reason] ?? `Límite del modelo: ${reason}`}
+          </li>
+        ))}
+      </ul>
+      <p>
+        Accesos no alcanzables: {plan.coverage.unreachable.length}.
+        Inconsistentes: {plan.coverage.inconsistent.length}. Omitidos por
+        presupuesto: {plan.coverage.budgetOmitted.length}.
+      </p>
+      <p>
+        RIPREE (MITECO), {formatRetrievedAt(retrievedAt)}. Generación:{" "}
+        <span className="break-all">{generation}</span>.
+      </p>
+      <p>
+        Vehículo y tarifas aportados por el usuario. AC{" "}
+        {conditions.includeAc || vehicle.acOnly ? "incluido" : "desactivado"}. τ
+        = {formatCount(vehicle.taperAtFull)}.
+      </p>
+      {tariffs.map((t) => (
+        <p key={t.id}>
+          Tarifa personal: {t.source}. Ámbito:{" "}
+          {t.scope.kind === "general"
+            ? "general (simulación, no precio real de cada estación)"
+            : t.scope.kind === "operator"
+              ? `operador ${t.scope.operatorId}`
+              : `conector ${t.scope.siteId}/${t.scope.evseId}/${t.scope.connectorId}`}
+          .
+        </p>
+      ))}
+      <p>Las tarifas no son precios oficiales ni disponibilidad confirmada.</p>
+      <GeoapifyAttribution />
+    </details>
+  );
+}
 
 export function TripNoticeBox({
   notice,
@@ -94,7 +485,11 @@ export function StatusChip({ status }: { status: DisplayStatus }) {
   );
 }
 
-export function TripLoadingHeadline() {
+export function TripLoadingHeadline({
+  electric = false,
+}: {
+  electric?: boolean;
+}) {
   return (
     <div className="flex items-center gap-3" aria-hidden="true">
       <span className="border-accent size-5 shrink-0 animate-spin rounded-full border-[2.5px] border-t-transparent" />
@@ -103,7 +498,9 @@ export function TripLoadingHeadline() {
           Calculando el viaje…
         </p>
         <p className="text-muted text-[0.8125rem]">
-          Ruta por carretera y gasolineras del recorrido.
+          {electric
+            ? "Catálogo oficial, carretera y recargas del recorrido."
+            : "Ruta por carretera y gasolineras del recorrido."}
         </p>
       </div>
     </div>
@@ -171,16 +568,11 @@ export function TripPlanHeadline({
   const { itinerary } = alternative;
   const stops = itinerary.stops.length;
   return (
-    <div className="min-w-0" data-trip-headline>
-      <p className="num flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-ink text-[1.375rem] leading-none font-extrabold tracking-[-0.02em]">
-          {formatDuration(itinerary.totalSeconds)}
-        </span>
-        <span className="text-ink-2 text-[0.9375rem] font-bold">
-          {formatKilometres(itinerary.distanceMeters)}
-        </span>
-        <StatusChip status={status} />
-      </p>
+    <JourneyHeadline
+      seconds={itinerary.totalSeconds}
+      meters={itinerary.distanceMeters}
+      status={<StatusChip status={status} />}
+    >
       <p className="text-ink-2 mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[0.875rem] leading-5">
         <span className="font-bold">
           {stops === 0
@@ -206,7 +598,7 @@ export function TripPlanHeadline({
           </span>
         )}
       </p>
-    </div>
+    </JourneyHeadline>
   );
 }
 

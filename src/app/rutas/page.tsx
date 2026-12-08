@@ -9,9 +9,9 @@ import { SkipLink } from "@/components/layout/skip-link";
 import { RoutePlannerApp } from "@/components/routes/route-planner-app";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Planificador de rutas con repostaje | FuelShift",
+  title: "Planificador de rutas con repostaje o recarga | FuelShift",
   description:
-    "Calcula una ruta por carretera en España y compara dónde compensa repostar con precios oficiales de MITECO.",
+    "Planifica rutas de combustión o eléctricas en España: precios oficiales de carburantes, catálogo RIPREE y estimaciones de batería y recarga.",
   path: "/rutas/",
 });
 

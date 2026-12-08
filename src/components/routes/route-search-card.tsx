@@ -78,6 +78,7 @@ export function RouteSearchCard({
   searchAddress,
   serviceEnabled,
   vehicle,
+  vehicleSummary,
   onEditVehicle,
   canSubmit,
   loading,
@@ -100,6 +101,7 @@ export function RouteSearchCard({
   searchAddress: ((text: string) => Promise<AddressSuggestion[]>) | null;
   serviceEnabled: boolean;
   vehicle: RouteVehicle;
+  vehicleSummary?: { title: string; figures: string };
   onEditVehicle: () => void;
   canSubmit: boolean;
   loading: boolean;
@@ -160,7 +162,8 @@ export function RouteSearchCard({
         >
           <CarIcon />
           <span className="sr-only">
-            Vehículo: {FUEL_LABELS[vehicle.fuel]}, {vehicleFigures(vehicle)}
+            Vehículo: {vehicleSummary?.title ?? FUEL_LABELS[vehicle.fuel]},{" "}
+            {vehicleSummary?.figures ?? vehicleFigures(vehicle)}
           </span>
         </button>
       </form>
@@ -246,10 +249,10 @@ export function RouteSearchCard({
           <span className="min-w-0 flex-1">
             <span className="sr-only">Vehículo: </span>
             <span className="text-ink block truncate text-[0.8125rem] leading-4 font-bold">
-              {FUEL_LABELS[vehicle.fuel]}
+              {vehicleSummary?.title ?? FUEL_LABELS[vehicle.fuel]}
             </span>
             <span className="text-muted num block truncate text-[0.6875rem] leading-4 font-semibold">
-              {vehicleFigures(vehicle)}
+              {vehicleSummary?.figures ?? vehicleFigures(vehicle)}
             </span>
           </span>
         </button>
@@ -291,8 +294,8 @@ export function RouteSearchCard({
         className="text-muted px-1 text-[0.6875rem] leading-[0.95rem]"
       >
         Al calcular, la salida (redondeada a unos 11 m), el destino y hasta{" "}
-        {ROUTING_API_LIMITS.maxLocations} gasolineras se envían a FuelShift y a
-        Geoapify; al confirmar un itinerario, sus paradas; al buscar, el texto
+        {ROUTING_API_LIMITS.maxLocations} instalaciones se envían a FuelShift y
+        a Geoapify; al confirmar un itinerario, sus paradas; al buscar, el texto
         de la dirección.{" "}
         <a
           className="text-ink-2 font-semibold underline underline-offset-[3px]"

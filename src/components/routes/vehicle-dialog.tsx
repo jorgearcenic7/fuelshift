@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { CloseIcon } from "@/components/map/icons";
 import { quantityUnit, type RefuelFuel } from "@/domain/refuel/economics";
@@ -41,11 +41,13 @@ export function VehicleDialog({
   vehicle,
   onSave,
   onClose,
+  energySelector,
 }: {
   open: boolean;
   vehicle: RouteVehicle;
   onSave: (vehicle: RouteVehicle) => void;
   onClose: () => void;
+  energySelector?: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -180,6 +182,7 @@ export function VehicleDialog({
           </button>
         </div>
 
+        {energySelector}
         <div>
           <label
             htmlFor={`${titleId}-fuel`}

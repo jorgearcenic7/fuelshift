@@ -108,6 +108,13 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
 - **Energía:** los textos salen de `energyVocabulary` (`src/domain/routes/energy.ts`), para que
   el planificador eléctrico reutilice los componentes con «recarga», «kWh» y «batería» sin
   mezclar su algoritmo con el de combustión.
+- **Vehículo eléctrico:** selector dentro del mismo diálogo; capacidad útil, consumo,
+  batería inicial, reserva y compatibilidad en sencillo. Curva DC, inclusión voluntaria de
+  AC y tarifas personales en avanzada. Autonomía y supuestos visibles con avanzada cerrada.
+- **Resultados eléctricos:** mismas cabeceras, mapa y gráfico SVG (batería en porcentaje).
+  Paradas numeradas con conector, potencia declarada, SOC, energía y tiempo estimados.
+  «Ruta confirmada» acredita solo geometría; carga y batería siguen estimadas. La económica
+  permanece visible y deshabilitada con explicación si faltan tarifas suficientes.
 
 ## Auditoría con Hallmark
 

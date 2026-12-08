@@ -12,6 +12,8 @@ import { formatKilometres } from "@/lib/format";
 const HEIGHT = 128;
 // Texto de 11 px como mínimo (DESIGN.md): margen izquierdo para «60 L».
 const PAD = { top: 14, right: 10, bottom: 22, left: 38 };
+// Ancho aproximado de «reserva» a 11 px seminegrita, con holgura.
+const RESERVE_LABEL_WIDTH = 46;
 
 export function EnergyLevelChart({
   profile,
@@ -79,7 +81,44 @@ export function EnergyLevelChart({
   };
   const hoverLevel = hover === null ? null : levelAt(hover);
 
-  const summary = `Nivel del ${storageName}: sales con ${formatQuantity(profile[0].fuel, unit)}, el mínimo es ${formatQuantity(minimum, unit)} (reserva ${formatQuantity(reserve, unit)}) y llegas con ${formatQuantity(profile.at(-1)!.fuel, unit)}.`;
+  // La etiqueta «reserva» no debe quedar cruzada por la línea. Un plan
+  // eléctrico suele llegar justo a la reserva, así que el extremo derecho se
+  // ocupa a menudo: se comprueba qué alturas recorre la línea bajo la etiqueta
+  // (es continua, incluidos los saltos de las paradas) y se elige el lado libre.
+  const reserveLabel = (() => {
+    const span = RESERVE_LABEL_WIDTH + 4;
+    const top = y(reserve) - 5 - 10;
+    const bottom = y(reserve) - 5 + 2;
+    const metersAt = (px: number) =>
+      Math.max(0, Math.min(total, ((px - PAD.left) / plotWidth) * total));
+    const clear = (fromPx: number, toPx: number) => {
+      const from = metersAt(fromPx);
+      const to = metersAt(toPx);
+      const levels = [
+        levelAt(from),
+        levelAt(to),
+        ...profile
+          .filter(
+            (point) =>
+              point.distanceMeters >= from && point.distanceMeters <= to,
+          )
+          .map((point) => point.fuel),
+      ];
+      // y() decrece con el nivel: el nivel máximo da la altura superior.
+      const lineTop = y(Math.max(...levels));
+      const lineBottom = y(Math.min(...levels));
+      return lineBottom < top || lineTop > bottom;
+    };
+    const right = width - PAD.right;
+    if (clear(right - span, right))
+      return { x: right, anchor: "end" as const, halo: false };
+    if (clear(PAD.left, PAD.left + span))
+      return { x: PAD.left + 4, anchor: "start" as const, halo: false };
+    return { x: right, anchor: "end" as const, halo: true };
+  })();
+
+  const levelLabel = `Nivel ${storageName === "batería" ? "de la" : "del"} ${storageName}`;
+  const summary = `${levelLabel}: sales con ${formatQuantity(profile[0].fuel, unit)}, el mínimo es ${formatQuantity(minimum, unit)} (reserva ${formatQuantity(reserve, unit)}) y llegas con ${formatQuantity(profile.at(-1)!.fuel, unit)}.`;
 
   return (
     <figure className="flex flex-col gap-1.5">
@@ -87,7 +126,7 @@ export function EnergyLevelChart({
         id={titleId}
         className="text-ink-2 flex items-baseline justify-between gap-3 text-[0.8125rem] font-bold"
       >
-        <span>Nivel del {storageName}</span>
+        <span>{levelLabel}</span>
         <span className="text-muted num text-[0.75rem] font-semibold">
           {hover !== null && hoverLevel !== null
             ? `${formatKilometres(hover)} · ${formatQuantity(hoverLevel, unit)}`
@@ -142,14 +181,6 @@ export function EnergyLevelChart({
             strokeWidth={1.5}
             strokeDasharray="4 4"
           />
-          <text
-            x={width - PAD.right}
-            y={y(reserve) - 5}
-            textAnchor="end"
-            className="fill-[var(--muted)] text-[11px] font-semibold"
-          >
-            reserva
-          </text>
           <path
             d={line}
             fill="none"
@@ -157,6 +188,23 @@ export function EnergyLevelChart({
             strokeWidth={2}
             strokeLinejoin="round"
           />
+          {/* Tras la línea: si no hay lado libre, el halo la mantiene legible. */}
+          <text
+            x={reserveLabel.x}
+            y={y(reserve) - 5}
+            textAnchor={reserveLabel.anchor}
+            data-reserve-label={reserveLabel.anchor}
+            className="fill-[var(--muted)] text-[11px] font-semibold"
+            {...(reserveLabel.halo
+              ? {
+                  stroke: "var(--surface)",
+                  strokeWidth: 3,
+                  paintOrder: "stroke",
+                }
+              : {})}
+          >
+            reserva
+          </text>
           {departures.map((point) => (
             <g key={point.stop}>
               <circle

@@ -26,16 +26,17 @@ eléctrico). El mapa energético ya está implementado con los puntos de recarga
 RIPREE. Su [automatización](docs/ripree-automation.md) ya funciona en producción:
 12.178 emplazamientos según el estado confirmado por el
 propietario al aprobar la [ADR 0011](docs/decisions/0011-planificador-electrico-unificado.md).
-El diseño eléctrico está aprobado; su [implementación por PR](docs/planificador-electrico-plan.md)
-sigue pendiente. REVE permanece desactivado.
+La integración eléctrica del [plan por PR](docs/planificador-electrico-plan.md)
+está implementada en esta rama, pendiente de revisión y publicación. REVE permanece
+desactivado.
 
 ## Estado de las funcionalidades
 
 | Estado                                                  | Funcionalidad                                                                                                                                                                                                                                                                                                                                                                                                               |
 | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Publicado** en producción                             | Mapa de gasolineras con filtros, ranking, mapa de calor y fichas · Repostar cerca de mí y durante un viaje (ahorro neto por carretera) · Sección **Rutas** con una parada recomendada · Comparador de gasto energético · Estadísticas, histórico diario desde octubre de 2026 y mensual oficial desde 2007 · Página de privacidad · Catálogo RIPREE publicado (12.178 emplazamientos, estado comunicado por el propietario) |
-| **Implementado**, pendiente de despliegue o integración | **Planificador de varias paradas en Rutas**: estrategias, itinerario, confirmación con la ruta real y navegación libre del mapa (se publica con el siguiente despliegue) · Cliente REVE (desactivado) · **Mapa energético único** con gasolineras y cargadores                                                                                                                                                              |
-| **Planificado**                                         | Planificador eléctrico unificado (diseño aprobado, ADR 0011) · Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                                                                                                                      |
+| **Implementado**, pendiente de despliegue o integración | **Planificador de varias paradas en Rutas**: estrategias, itinerario, confirmación con la ruta real y navegación libre del mapa (se publica con el siguiente despliegue) · Cliente REVE (desactivado) · **Mapa energético único** con gasolineras y cargadores · **Planificador eléctrico unificado** (PR 6, pendiente de validación final y revisión)                                                                      |
+| **Planificado**                                         | Comparador y estadísticas con precios de recarga reales                                                                                                                                                                                                                                                                                                                                                                     |
 
 Los cambios aún no etiquetados están en «Sin publicar» del [CHANGELOG](CHANGELOG.md). La última
 versión etiquetada es la **1.1.0** (16 de noviembre de 2026).
@@ -69,7 +70,9 @@ repostaje, que todavía no tienen captura; los precios corresponden a ese día.
   el ahorro en el depósito menos el coste del desvío, con distancias y tiempos reales por
   carretera. Solo consulta al pulsar.
 - **Rutas** (`/rutas/`): mapa a pantalla completa con salida y destino, vehículo guardado solo
-  en el navegador, trazado de la ruta y gasolineras numeradas por ahorro neto para una parada.
+  en el navegador y un único mapa para combustión o electricidad. La integración eléctrica
+  de esta rama añade recargas numeradas, estrategias y evolución de batería estimada;
+  aún está pendiente de revisión y publicación.
 - **Comparador** del gasto en energía (no del coste total de propiedad) de gasolina, diésel y
   eléctrico, con cifras editables y proyección a varios años. Los valores iniciales son ejemplos
   editables, no tarifas oficiales.
