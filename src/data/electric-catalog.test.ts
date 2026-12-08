@@ -118,6 +118,67 @@ describe("catálogo del planificador eléctrico", () => {
     await expect(loadElectricCatalog()).rejects.toThrow("no corresponde");
   });
 
+  // El índice redondea a 5 decimales y el detalle conserva las coordenadas
+  // completas. Pares reales de la generación 3c95d00a874ffbdb4307 (RIPREE).
+  function mockCoordinates(
+    index: [number, number],
+    detail: [number, number],
+  ) {
+    const indexJson = example("index.json");
+    const province = example("provinces/28.json");
+    [indexJson.sites[0][2], indexJson.sites[0][3]] = index;
+    province.sites[0].location = { latitude: detail[0], longitude: detail[1] };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(url.endsWith("index.json") ? indexJson : province),
+      ),
+    );
+  }
+
+  it.each([
+    ["sin redondeo", [42.87734, -2.71268], [42.87734, -2.712676]],
+    ["ambas redondeadas", [42.84511, -2.67856], [42.845112, -2.678557]],
+    // Empates de la sexta cifra: la diferencia en coma flotante supera
+    // ligeramente 5e-6, y en 42,872245 Python redondea hacia abajo y
+    // Math.round hacia arriba.
+    ["empate hacia arriba", [42.8556, -2.71041], [42.855595, -2.710413]],
+    ["empate hacia abajo", [42.87224, -2.66881], [42.872245, -2.66881]],
+  ] as const)(
+    "acepta coordenadas reales redondeadas en el índice (%s) y conserva las del detalle",
+    async (_, index, detail) => {
+      mockCoordinates([...index], [...detail]);
+      const catalog = await loadElectricCatalog();
+      expect(catalog.sites[0].location).toEqual({
+        latitude: detail[0],
+        longitude: detail[1],
+      });
+    },
+  );
+
+  it.each([
+    ["media unidad en latitud", [40.12346, -3.7038], [40.123455, -3.7038]],
+    ["media unidad en longitud", [40.4168, -3.70001], [40.4168, -3.700005]],
+  ] as const)(
+    "acepta el límite exacto del redondeo (%s)",
+    async (_, index, detail) => {
+      mockCoordinates([...index], [...detail]);
+      await expect(loadElectricCatalog()).resolves.toMatchObject({
+        sites: [{ location: { latitude: detail[0], longitude: detail[1] } }],
+      });
+    },
+  );
+
+  it.each([
+    ["latitud fuera del redondeo", [40.12346, -3.7038], [40.1234549, -3.7038]],
+    ["longitud fuera del redondeo", [40.4168, -3.70001], [40.4168, -3.7000049]],
+    ["un decimal del índice de diferencia", [42.87224, -2.66881], [42.87225, -2.66881]],
+    ["otra instalación cercana", [42.87734, -2.71268], [42.8774, -2.71268]],
+  ] as const)("rechaza una discrepancia real (%s)", async (_, index, detail) => {
+    mockCoordinates([...index], [...detail]);
+    await expect(loadElectricCatalog()).rejects.toThrow("no corresponde");
+  });
+
   it("utiliza el nombre del operador si falta el del emplazamiento", async () => {
     mockCatalog("recarga-1.2", (province) => {
       province.sites[0].name = null;
