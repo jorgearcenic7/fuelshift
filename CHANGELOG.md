@@ -7,6 +7,14 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Corregido
+
+- El planificador eléctrico rechazaba el catálogo RIPREE publicado («El detalle
+  eléctrico no corresponde al índice»): comparaba con igualdad exacta las
+  coordenadas del índice, redondeadas a 5 decimales, con las completas del
+  detalle provincial. Ahora admite media unidad de la última cifra del índice y
+  sigue usando las coordenadas del detalle para las rutas.
+
 ### Añadido (planificador único; ADR 0011, PR 6)
 
 - Selector de combustión o electricidad en Rutas, conservando ambos perfiles

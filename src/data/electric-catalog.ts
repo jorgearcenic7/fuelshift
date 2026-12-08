@@ -14,6 +14,20 @@ export interface ElectricCatalog {
   source: string;
 }
 
+// El índice publica las coordenadas redondeadas a 5 decimales (≈1 m,
+// INDEX_COORDINATE_DECIMALS del productor); el detalle provincial, las
+// completas. Una misma instalación puede diferir hasta media unidad de la
+// última cifra del índice. El margen añadido cubre el error de coma flotante
+// (en el catálogo real, empates como 42,872245 → 42,87224 dan 5,0000000016e-6)
+// y sigue muy por debajo de la precisión publicada. No se vuelve a redondear en
+// el navegador: Math.round y el round de Python resuelven distinto los empates.
+const INDEX_COORDINATE_DECIMALS = 5;
+const INDEX_COORDINATE_TOLERANCE = 0.5 * 10 ** -INDEX_COORDINATE_DECIMALS + 1e-9;
+
+function matchesIndexCoordinate(indexValue: number, detailValue: number) {
+  return Math.abs(indexValue - detailValue) <= INDEX_COORDINATE_TOLERANCE;
+}
+
 /**
  * Solo se llama al calcular un viaje eléctrico. El índice agrupado no tiene
  * identidades de conectores: se cargan detalles antes de ofrecer candidatos.
@@ -59,8 +73,14 @@ export async function loadElectricCatalog(
           if (
             !summary ||
             summary.provinceId !== province.id ||
-            summary.location.latitude !== site.location.latitude ||
-            summary.location.longitude !== site.location.longitude ||
+            !matchesIndexCoordinate(
+              summary.location.latitude,
+              site.location.latitude,
+            ) ||
+            !matchesIndexCoordinate(
+              summary.location.longitude,
+              site.location.longitude,
+            ) ||
             !site.operator.code.trim()
           ) {
             throw new DataContractError(
