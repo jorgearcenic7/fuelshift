@@ -7,6 +7,78 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (sugerencias, fase 1; ADR 0013 aceptada parcialmente)
+
+- Formulario de sugerencias reutilizable en un diálogo modal accesible (foco
+  atrapado, Esc, foco devuelto al acceso): tipo, mensaje de 10 a 2000
+  caracteres, correo opcional y contexto visible y opcional (vista, filtros por
+  nombre y estación; nunca la ubicación ni el texto buscado). Estados de envío,
+  éxito y error. Envía el mismo texto normalizado que valida el Worker (Unicode
+  en NFC y contado por puntos de código) y un contexto ya recortado a sus límites,
+  así que el servidor no rechaza por tamaño lo que el formulario acepta. Si
+  Turnstile no carga o falla, lo explica y ofrece reintentar sin perder lo
+  escrito.
+- Accesos en la cabecera («Sugerencias»; en móvil, icono con nombre accesible),
+  al pie del panel y en la ficha de cada gasolinera, con su identificador.
+  **Ocultos** mientras el build no reciba la URL del servicio y la clave de
+  Turnstile.
+- Worker independiente `workers/feedback` (desactivado, sin desplegar ni
+  recursos creados): validación con el contrato compartido, Turnstile
+  verificado en el servidor (acción, dominio y tiempo máximo) antes de tocar D1,
+  campo trampa, límite de envíos atómico en D1 que no se supera con envíos
+  simultáneos, y purga horaria: sugerencias 365 días, correo 180 días y registro
+  seudónimo 24 h, cada uno borrado como mucho una hora después de su plazo (más
+  7 días de Time Travel). Los intentos rechazados no consultan D1. No modifica
+  el Worker de rutas ni sus cuotas; comparte con él la cuota diaria de
+  peticiones de la cuenta (riesgo descrito en la ADR).
+- `AGENTS.md` admite D1 exclusivamente para las sugerencias. La ADR 0013 recoge
+  la consulta y la eliminación desde Cloudflare sin panel propio, y el texto de
+  privacidad propuesto, que se publicará al activar el servicio.
+
+### Añadido (pantalla de carga del mapa)
+
+- Pantalla de carga en la portada, incluida en el HTML estático con su CSS
+  crítico. El indicador es el propio icono de FuelShift: el trazo del símbolo es
+  la barra de progreso. Debajo, el logotipo, una línea de estado por fase
+  («Cargando precios de carburantes», «Cargando puntos de recarga», «Preparando
+  el mapa», «Todo listo») y los pasos Gasolineras · Cargadores · Mapa.
+- Progreso real, sin temporizadores ni cifras en pantalla. El trazo avanza solo
+  cuando termina algo: cada provincia de carburantes (de las del manifiesto), el
+  índice de recarga o el mapa base. Mientras el paso en curso no es medible, se
+  queda quieto; la actividad la indican el destino que late y el paso activo.
+  Antes de hidratar, un tramo recorre la ruta solo con CSS.
+- Espera a la base mínima de la primera vista (gasolineras de todas las
+  provincias, índice de recarga y mapa base). Si todo cargó bien y la pantalla
+  llegó a verse, cierra con el punto verde (rebote y onda) y funde 400 ms
+  después. Con provincias fallidas o algún paso no disponible no hay «Todo
+  listo» ni punto verde: indica «Carga incompleta» y marca el paso como
+  incompleto.
+- Solo aparece si la carga supera 300 ms y, una vez visible, dura al menos
+  700 ms, cierre incluido. A los 8 s avisa de la espera y ofrece entrar; a los
+  20 s entra igualmente y lo pendiente sigue cargando con su aviso. Sin
+  carburantes ni cargadores ofrece «Reintentar»; con cargadores disponibles, el
+  fallo de carburantes sigue siendo un aviso que no tapa el mapa. Fallos de
+  recarga o del mapa base no bloquean; su paso se marca como no disponible.
+  Los plazos cuentan desde el primer pintado, no desde la hidratación. Si
+  JavaScript no llega a hidratar, el CSS de la pantalla la retira a los 20 s.
+- Accesible: avance en `aria-valuenow` solo cuando es medible, estado
+  anunciado y pasos con su estado para lectores de pantalla. Con movimiento
+  reducido, sin latido, onda ni rebote. Oculta sin JavaScript.
+- Marcas de rendimiento `fuelshift:base-lista`, `fuelshift:pantalla-retirada`
+  (al empezar el fundido por cualquier motivo, cuando la aplicación deja de
+  estar inerte) y `fuelshift:mapa-utilizable` (retirada y con la base lista; no
+  llega si se entra sin esperar y la base no termina), registradas por
+  `e2e/rendimiento.spec.ts`.
+
+### Cambiado (contadores del mapa energético)
+
+- El panel distingue el avance de carga de gasolineras («Gasolineras: X de 52
+  provincias») del total nacional, que solo se muestra con la carga completa
+  («N gasolineras en España»). Una carga con provincias fallidas se rotula
+  como datos parciales. Los cargadores se cuentan como emplazamientos del índice
+  nacional («N emplazamientos de recarga en España»); las cifras salen del
+  dato publicado.
+
 ### Documentación
 
 - README centrado en producto, demo, arquitectura y retos técnicos; instalación y

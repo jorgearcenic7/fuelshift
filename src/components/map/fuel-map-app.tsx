@@ -14,6 +14,8 @@ import {
   type PointerEvent,
 } from "react";
 
+import { useFeedbackFilters } from "@/components/feedback/feedback-provider";
+import { FeedbackLink } from "@/components/feedback/feedback-triggers";
 import { PriceUnitLabel } from "@/components/price-unit";
 import { RefuelMapLegend } from "@/components/refuel/refuel-results";
 import { RefuelPanel } from "@/components/refuel/refuel-panel";
@@ -62,8 +64,17 @@ import {
   type StationSort,
 } from "@/domain/stations";
 import { formatPrice, formatRetrievedAt } from "@/lib/format";
+import type {
+  BootStatus,
+  BootStepStatus,
+} from "@/components/splash/splash-controller";
 
 import { BrandMark } from "./brand-mark";
+import {
+  describeChargingStatus,
+  describeFuelStatus,
+  type DataStatusTone,
+} from "./data-status";
 import { ChargingDetail } from "./charging-detail";
 import {
   ChargingFilterFields,
@@ -137,35 +148,16 @@ function placeLabel(station: Station): string {
     : station.municipality;
 }
 
-// Texto de estado de la carga que se anuncia también a lectores de pantalla.
-function describeDataStatus({
-  loading,
-  loadError,
-  loadedProvinces,
-  manifest,
-  stationCount,
-}: {
-  loading: boolean;
-  loadError: string | null;
-  loadedProvinces: number;
-  manifest: MitecoManifest | null;
-  stationCount: number;
-}): string {
-  if (loading) {
-    const total = manifest ? ` de ${manifest.province_count}` : "";
-    return `Cargando ${loadedProvinces}${total} provincias…`;
+/** Clases de cada tono de estado (punto y fondo de la etiqueta). */
+function statusStyle(tone: DataStatusTone): { tone: string; dot: string } {
+  switch (tone) {
+    case "idle":
+      return { tone: "bg-mist text-ink-2", dot: "bg-[var(--muted)]" };
+    case "partial":
+      return { tone: "bg-amber-50 text-amber-900", dot: "bg-amber-500" };
+    default:
+      return STATUS_STYLES[tone];
   }
-  if (loadError) return loadError;
-  return `${stationCount.toLocaleString("es-ES")} estaciones cargadas`;
-}
-
-function dataStatusStyle(
-  loading: boolean,
-  loadError: string | null,
-): (typeof STATUS_STYLES)[keyof typeof STATUS_STYLES] {
-  if (loadError) return STATUS_STYLES.error;
-  if (loading) return STATUS_STYLES.loading;
-  return STATUS_STYLES.ready;
 }
 
 function describeRanking({
@@ -191,33 +183,6 @@ function describeRanking({
       : `No hay estaciones con precio de ${FUEL_LABELS[fuel]} para estos filtros.`;
   }
   return `Las ${ranking.entries.length} más baratas de ${ranking.total.toLocaleString("es-ES")} estaciones ${RANKING_SCOPE_CONTEXT[rankingScope]}${filtersActive ? ", con los filtros activos" : ""}.`;
-}
-
-/** Estado de los datos de recarga, independiente del de carburantes. */
-function describeChargingStatus(
-  state: ReturnType<typeof useChargingData>["state"],
-  siteCount: number,
-): { text: string; tone: string; dot: string } {
-  switch (state.status) {
-    case "loading":
-      return { text: "Cargando puntos de recarga…", ...STATUS_STYLES.loading };
-    case "ready":
-      return {
-        text: `${siteCount.toLocaleString("es-ES")} puntos de recarga`,
-        ...STATUS_STYLES.ready,
-      };
-    case "unavailable":
-      return {
-        text: "Puntos de recarga: datos aún no publicados",
-        tone: "bg-mist text-ink-2",
-        dot: "bg-[var(--muted)]",
-      };
-    case "error":
-      return {
-        text: "Puntos de recarga no disponibles",
-        ...STATUS_STYLES.error,
-      };
-  }
 }
 
 function RankBadge({
@@ -261,7 +226,12 @@ const ChevronRight = () => (
   </svg>
 );
 
-export function FuelMapApp() {
+export function FuelMapApp({
+  onBootStatus,
+}: {
+  /** Estado de la base mínima de la primera vista (pantalla de carga). */
+  onBootStatus?: (status: BootStatus) => void;
+} = {}) {
   const [manifest, setManifest] = useState<MitecoManifest | null>(null);
   const [stations, setStations] = useState<Station[]>([]);
   const [loadedProvinces, setLoadedProvinces] = useState(0);
@@ -338,6 +308,7 @@ export function FuelMapApp() {
     nonce: number;
   } | null>(null);
   const charging = useChargingData();
+  const [baseMapStatus, setBaseMapStatus] = useState<BootStepStatus>("loading");
   const chargingIndex =
     charging.state.status === "ready" ? charging.state.index : null;
 
@@ -376,6 +347,52 @@ export function FuelMapApp() {
     void load();
     return () => controller.abort();
   }, []);
+
+  // Base mínima de la primera vista para la pantalla de carga. Sin ninguna
+  // provincia cargada no hay precios que mostrar: cuenta como fallo crítico.
+  // Recarga sin publicar cuenta como sin cargadores que mostrar.
+  const fuelBoot: BootStepStatus =
+    loadError !== null || (!loading && loadedProvinces === 0)
+      ? "failed"
+      : loading
+        ? "loading"
+        : "ready";
+  const fuelBootError =
+    fuelBoot !== "failed"
+      ? null
+      : (loadError ?? "No se pudo cargar ninguna provincia.");
+  const chargingBoot: BootStepStatus =
+    charging.state.status === "loading"
+      ? "loading"
+      : charging.state.status === "ready"
+        ? "ready"
+        : "failed";
+  const provinceTotal = manifest?.province_count ?? null;
+  const onBootStatusRef = useRef(onBootStatus);
+  useEffect(() => {
+    onBootStatusRef.current = onBootStatus;
+  }, [onBootStatus]);
+  useEffect(() => {
+    onBootStatusRef.current?.({
+      fuel: fuelBoot,
+      fuelError: fuelBootError,
+      fuelProvinces: {
+        loaded: loadedProvinces,
+        failed: failedProvinces.length,
+        total: provinceTotal,
+      },
+      charging: chargingBoot,
+      map: baseMapStatus,
+    });
+  }, [
+    fuelBoot,
+    fuelBootError,
+    loadedProvinces,
+    failedProvinces.length,
+    provinceTotal,
+    chargingBoot,
+    baseMapStatus,
+  ]);
 
   const brands = useMemo(() => getBrands(stations, fuel), [stations, fuel]);
   const results = useMemo(
@@ -467,6 +484,29 @@ export function FuelMapApp() {
   // Solo filtros de carburantes: ranking y mapa de calor no dependen de los
   // de recarga.
   const filtersActive = search.trim() !== "" || fuelFilterCount > 0;
+  // Contexto de las sugerencias: filtros por nombre, nunca el texto buscado ni
+  // la ubicación (podrían identificar un lugar concreto).
+  useFeedbackFilters(
+    [
+      `Combustible: ${FUEL_LABELS[fuel]}`,
+      brand ? `Marca: ${brand}` : null,
+      minPrice || maxPrice
+        ? `Precio: ${minPrice || "…"}–${maxPrice || "…"}`
+        : null,
+      search.trim() ? "Búsqueda activa" : null,
+      showFuel ? null : "Gasolineras ocultas",
+      showCharging ? null : "Cargadores ocultos",
+      chargingFilters.operator ? `Operador: ${chargingFilters.operator}` : null,
+      chargingFilters.standard ? `Conector: ${chargingFilters.standard}` : null,
+      chargingFilters.current !== "any"
+        ? `Corriente: ${chargingFilters.current}`
+        : null,
+      chargingFilters.minPowerKw !== null
+        ? `Potencia mínima: ${chargingFilters.minPowerKw} kW`
+        : null,
+      mapView === "heat" ? "Vista: mapa de calor" : null,
+    ].filter((item): item is string => item !== null),
+  );
 
   // Escala del mapa de calor: P5–P95 de la superficie nacional del combustible.
   // Solo depende de las estaciones cargadas y del combustible, así que no
@@ -669,18 +709,25 @@ export function FuelMapApp() {
     );
   }
 
-  const dataStatus = describeDataStatus({
+  const fuelStatus = describeFuelStatus({
     loading,
     loadError,
     loadedProvinces,
-    manifest,
+    provinceCount: manifest?.province_count ?? null,
+    failedProvinces: failedProvinces.length,
     stationCount: stations.length,
   });
-  const statusStyle = dataStatusStyle(loading, loadError);
-  const chargingStatus = describeChargingStatus(
-    charging.state,
-    chargingIndex?.sites.length ?? 0,
+  const dataStatus = fuelStatus.text;
+  const fuelStatusStyle = statusStyle(fuelStatus.tone);
+  const chargingStatusText = describeChargingStatus(
+    charging.state.status === "ready"
+      ? { status: "ready", siteCount: charging.state.index.sites.length }
+      : { status: charging.state.status },
   );
+  const chargingStatus = {
+    text: chargingStatusText.text,
+    ...statusStyle(chargingStatusText.tone),
+  };
   const showDetail = selectedStation !== null || selectedCharger !== null;
   const showOverlap = overlapKeys !== null && !showDetail;
   const overlapItems: OverlapItem[] = (overlapKeys ?? []).flatMap(
@@ -804,10 +851,11 @@ export function FuelMapApp() {
                 </div>
                 <div className="flex flex-col gap-1.5" aria-live="polite">
                   <span
-                    className={`num optical inline-flex items-center gap-2 self-start rounded-full px-2.5 py-1 text-[0.8125rem] font-extrabold ${statusStyle.tone}`}
+                    className={`num optical inline-flex items-center gap-2 self-start rounded-full px-2.5 py-1 text-[0.8125rem] font-extrabold ${fuelStatusStyle.tone}`}
+                    data-fuel-status={fuelStatus.tone}
                   >
                     <span
-                      className={`-mt-0.5 size-1.5 rounded-full ${statusStyle.dot}`}
+                      className={`-mt-0.5 size-1.5 rounded-full ${fuelStatusStyle.dot}`}
                       aria-hidden="true"
                     />
                     {dataStatus}
@@ -1424,6 +1472,10 @@ export function FuelMapApp() {
               </section>
 
               <MapAttribution manifest={manifest} />
+              {/* Pie del panel: acceso discreto a las sugerencias. */}
+              <div className="flex justify-center px-5 pb-4">
+                <FeedbackLink>¿Ideas o fallos? Cuéntanoslo</FeedbackLink>
+              </div>
             </div>
           </section>
 
@@ -1540,6 +1592,7 @@ export function FuelMapApp() {
           onSelect={selectStation}
           onHoverChange={setHoveredId}
           onBoundsChange={setMapBounds}
+          onBaseMapStatus={setBaseMapStatus}
           view={mapView}
           heatmap={heatmap}
           colorScale={nationalHeatmap?.scale ?? null}

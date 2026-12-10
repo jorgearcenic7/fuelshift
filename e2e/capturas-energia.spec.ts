@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 
 import { expect, test, type Page } from "./fixtures";
+import { waitForMapApp } from "./helpers";
 
 // Capturas del mapa energético con los datos reales del build (MITECO y
 // RIPREE preparado en out/data/recarga). Solo con CAPTURAS=1; no comparan
@@ -39,10 +40,13 @@ test("mapa energético con datos reales", async ({ page }, testInfo) => {
   };
 
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText(/estaciones cargadas/)).toBeVisible({
+  await waitForMapApp(page);
+  await expect(page.getByText(/gasolineras en España/)).toBeVisible({
     timeout: 90_000,
   });
-  await expect(page.getByText(/\d+ puntos de recarga/)).toBeVisible({
+  await expect(
+    page.getByText(/\d+ emplazamientos de recarga en España/),
+  ).toBeVisible({
     timeout: 60_000,
   });
   await page.waitForFunction(

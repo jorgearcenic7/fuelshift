@@ -1,0 +1,33 @@
+# Worker de sugerencias de FuelShift (ADR docs/decisions/0013-sugerencias.md).
+# No se despliega desde la CI ni hay workflow que lo haga. Desactivado por defecto: el
+# interruptor solo lo cambia el propietario tras crear los recursos y aprobar la
+# política de privacidad. Plan Workers Free: superar un límite produce errores, no
+# cargos (verificado en la documentación oficial; véase la ADR).
+name = "fuelshift-sugerencias"
+main = "src/index.ts"
+# Misma fecha que el Worker de rutas, soportada por el Wrangler del repositorio.
+compatibility_date = "2026-10-13"
+workers_dev = true
+preview_urls = false
+
+[vars]
+FEEDBACK_ENABLED = "false"
+ALLOWED_ORIGINS = "https://fuelshift.pages.dev"
+# Secretos (wrangler secret put): TURNSTILE_SECRET_KEY, VISITOR_SALT.
+
+# Sin Workers Logs: los mensajes y correos no deben quedar en registros de Cloudflare.
+[observability]
+enabled = false
+
+# Base de datos aún no creada. Al aprobarse: npx wrangler d1 create fuelshift-sugerencias
+# y sustituir el identificador. Con este valor el despliegue falla, de forma intencionada.
+[[d1_databases]]
+binding = "FEEDBACK_DB"
+database_name = "fuelshift-sugerencias"
+database_id = "pendiente-de-crear"
+migrations_dir = "migrations"
+
+# Purga horaria de la política de conservación (FEEDBACK_POLICY.purgeEveryHours).
+# Usa 1 de los 5 Cron Triggers por cuenta de Free; 24 ejecuciones al día.
+[triggers]
+crons = ["17 * * * *"]

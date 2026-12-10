@@ -1496,7 +1496,8 @@ body:has(.route-workspace) {
 }
 
 /* Configuración del vehículo. */
-.vehicle-dialog {
+.vehicle-dialog,
+.feedback-dialog {
   width: min(28rem, calc(100% - 2rem));
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
@@ -1510,7 +1511,8 @@ body:has(.route-workspace) {
   box-shadow: 0 24px 60px -20px rgb(15 29 46 / 45%);
 }
 
-.vehicle-dialog::backdrop {
+.vehicle-dialog::backdrop,
+.feedback-dialog::backdrop {
   background: rgb(15 29 46 / 38%);
 }
 

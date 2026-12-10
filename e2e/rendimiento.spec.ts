@@ -45,10 +45,12 @@ test("volumen nacional: índice, filtros, navegación y memoria", async ({
   });
 
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText(/estaciones cargadas/)).toBeVisible({
+  await expect(page.getByText(/gasolineras en España/)).toBeVisible({
     timeout: 90_000,
   });
-  await expect(page.getByText(/\d+ puntos de recarga/)).toBeVisible({
+  await expect(
+    page.getByText(/\d+ emplazamientos de recarga en España/),
+  ).toBeVisible({
     timeout: 60_000,
   });
   await page.waitForFunction(
@@ -59,6 +61,23 @@ test("volumen nacional: índice, filtros, navegación y memoria", async ({
     null,
     { timeout: 90_000 },
   );
+  // Tiempo real desde la navegación hasta la base mínima y hasta que la
+  // pantalla de carga se retira y el mapa queda utilizable.
+  await expect(page.locator("[data-boot]")).toHaveAttribute(
+    "data-boot",
+    "done",
+    { timeout: 30_000 },
+  );
+  const bootMs = await page.evaluate(() => {
+    const measure = (name: string) =>
+      performance
+        .getEntriesByName(name, "measure")
+        .map((entry) => Math.round(entry.duration))[0] ?? null;
+    return {
+      baseReady: measure("fuelshift:base-lista"),
+      usable: measure("fuelshift:mapa-utilizable"),
+    };
+  });
   const provincesBeforeDetail = provinceRequests.length;
   const features = await page.evaluate(() => {
     const map = (
@@ -287,6 +306,7 @@ test("volumen nacional: índice, filtros, navegación y memoria", async ({
       idleP95: percentile(idleTimings, 95),
       slowest: [...timings].sort((a, b) => b.ms - a.ms).slice(0, 3),
     },
+    bootMs,
     navigationFps: fps,
     detailMs,
     heapMB: {

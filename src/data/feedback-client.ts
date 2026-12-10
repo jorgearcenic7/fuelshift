@@ -1,0 +1,101 @@
+// Cliente del Worker de sugerencias (workers/feedback).
+//
+// El servicio solo se activa si el build recibe a la vez la URL del Worker
+// (`NEXT_PUBLIC_FEEDBACK_URL`, HTTPS) y la clave pública del widget Turnstile
+// (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`). Sin ellas, la web no muestra ningún acceso
+// a las sugerencias: no se presenta un formulario que no pueda enviarse.
+// Activarlo exige además ampliar la CSP de `public/_headers` (ADR 0013).
+
+import {
+  type FeedbackErrorCode,
+  type FeedbackSubmission,
+} from "@/domain/feedback";
+
+export interface FeedbackServiceConfig {
+  url: string;
+  turnstileSiteKey: string;
+}
+
+export function feedbackServiceConfig(
+  url: string | undefined = process.env.NEXT_PUBLIC_FEEDBACK_URL,
+  siteKey: string | undefined = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+): FeedbackServiceConfig | null {
+  if (!url || !siteKey || !/^[\w-]{1,100}$/.test(siteKey)) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.search || parsed.hash) {
+      return null;
+    }
+    return {
+      url: parsed.toString().replace(/\/$/, ""),
+      turnstileSiteKey: siteKey,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export class FeedbackSendError extends Error {
+  constructor(
+    readonly code: FeedbackErrorCode,
+    /** Errores por campo devueltos por el Worker (solo en "invalid"). */
+    readonly fields: Record<string, string> = {},
+  ) {
+    super(code);
+    this.name = "FeedbackSendError";
+  }
+}
+
+const TIMEOUT_MS = 15_000;
+
+function codeForStatus(status: number): FeedbackErrorCode {
+  if (status === 400) return "invalid";
+  if (status === 403) return "verification-failed";
+  if (status === 429) return "rate-limited";
+  if (status === 503) return "disabled";
+  return "unavailable";
+}
+
+/** Envía la sugerencia; resuelve si el Worker la guardó (HTTP 201). */
+export async function sendFeedback(
+  config: FeedbackServiceConfig,
+  submission: FeedbackSubmission,
+  fetcher: typeof fetch = (input, init) => fetch(input, init),
+): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetcher(`${config.url}/sugerencias`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(submission),
+      signal: controller.signal,
+      // Sin cookies ni credenciales: el Worker no las necesita.
+      credentials: "omit",
+    });
+  } catch {
+    throw new FeedbackSendError("unavailable");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (response.status === 201) return;
+  let fields: Record<string, string> = {};
+  if (response.status === 400) {
+    const body: unknown = await response.json().catch(() => null);
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "fields" in body &&
+      typeof body.fields === "object" &&
+      body.fields !== null
+    ) {
+      fields = Object.fromEntries(
+        Object.entries(body.fields).filter(
+          (entry): entry is [string, string] => typeof entry[1] === "string",
+        ),
+      );
+    }
+  }
+  throw new FeedbackSendError(codeForStatus(response.status), fields);
+}

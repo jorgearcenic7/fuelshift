@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures";
 
-import { isMobileProject } from "./helpers";
+import { isMobileProject, waitForMapApp } from "./helpers";
 import { mockRouting } from "./routing-mock";
 
 // Regresiones de las secciones existentes tras añadir Rutas.
@@ -11,6 +11,7 @@ test("el mapa conserva «Cerca de mí» y lleva los viajes a Rutas", async ({
   const mobile = isMobileProject(testInfo.project.name);
   const log = await mockRouting(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  await waitForMapApp(page);
   await expect(page.locator("[data-station-row]").first()).toBeVisible({
     timeout: 45_000,
   });
@@ -29,6 +30,7 @@ test("el mapa conserva «Cerca de mí» y lleva los viajes a Rutas", async ({
   expect(log).toEqual({ route: 0, legs: 0, autocomplete: 0, itinerary: 0 });
 
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  await waitForMapApp(page);
   if (mobile) {
     await page.locator("[data-sheet-toggle]").click();
   }
@@ -40,6 +42,7 @@ test("el mapa principal se navega libremente y vuelve a España", async ({
   page,
 }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  await waitForMapApp(page);
   // Con el estilo cargado: los controles y la cámara ya responden.
   await expect
     .poll(

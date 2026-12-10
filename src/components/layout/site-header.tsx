@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { FeedbackHeaderButton } from "@/components/feedback/feedback-triggers";
+
 // brand/ es la fuente única del logotipo y queda fuera del alias @/ (src/).
 // eslint-disable-next-line no-restricted-imports -- recurso de marca, no una capa
 import logo from "../../../brand/fuelshift-logo.svg";
@@ -119,9 +121,12 @@ export function SiteHeader({
               </a>
             ))}
           </nav>
-          <span className="header-country text-muted hidden justify-self-end text-sm font-semibold md:block">
-            España
-          </span>
+          <div className="flex items-center gap-2 justify-self-end">
+            <FeedbackHeaderButton />
+            <span className="header-country text-muted hidden text-sm font-semibold md:block">
+              España
+            </span>
+          </div>
         </div>
       </header>
 

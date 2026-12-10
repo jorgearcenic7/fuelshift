@@ -8,6 +8,7 @@ import {
   planTrip,
   setVehicle,
   SMALL_TANK,
+  waitForMapApp,
 } from "./helpers";
 
 // Capturas reales de Mapa y Rutas en las resoluciones de referencia. Solo se
@@ -130,7 +131,8 @@ for (const viewport of VIEWPORTS) {
     }, testInfo) => {
       const prefix = prefixFor(testInfo.project.name);
       await page.goto("/", { waitUntil: "domcontentloaded" });
-      await expect(page.getByText(/estaciones cargadas/)).toBeVisible({
+      await waitForMapApp(page);
+      await expect(page.getByText(/gasolineras en España/)).toBeVisible({
         timeout: 30_000,
       });
       await settle(page);
