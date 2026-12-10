@@ -27,7 +27,11 @@ import {
 import { SERVICE_DISABLED_NOTICE } from "@/domain/refuel/outcome";
 import { coarsenCoordinates } from "@/domain/refuel/road-routing";
 import { energyVocabulary } from "@/domain/routes/energy";
-import { electricPlanToGeoJSON } from "@/domain/routes/electric-view";
+import {
+  describeElectricFailure,
+  describeElectricValidation,
+  electricPlanToGeoJSON,
+} from "@/domain/routes/electric-view";
 import {
   computeMapPadding,
   samePadding,
@@ -638,22 +642,31 @@ export function RoutePlannerApp() {
     <ElectricTripHeadline alternative={electricSelected} />
   ) : isElectric && electric.state.phase === "done" ? (
     <TripNoticeBox
-      notice={{
-        tone: "warning",
-        title:
-          electricResult?.status === "not-found"
-            ? "Sin itinerario en la búsqueda evaluada"
-            : "No se pudo calcular",
-        message:
-          electric.state.message ||
-          (electricResult?.status === "not-found"
-            ? electricResult.plan.coverage.message
-            : electricResult?.status === "invalid-input"
-              ? electricResult.message
-              : electricResult?.status === "error"
-                ? electricResult.error.message
-                : "Revisa los datos o vuelve a intentarlo."),
-      }}
+      notice={
+        electricResult?.status === "not-found"
+          ? {
+              tone: "warning",
+              title: "Sin itinerario entre las estaciones evaluadas",
+              message:
+                electric.state.message || electricResult.plan.coverage.message,
+            }
+          : {
+              tone: "warning",
+              // Cuota diaria, límite temporal y presupuesto del cálculo
+              // tienen título propio; el resto conserva su mensaje.
+              ...describeElectricFailure(
+                electricResult?.status === "error"
+                  ? electric.state.errorKind
+                  : undefined,
+                electric.state.message ||
+                  (electricResult?.status === "invalid-input"
+                    ? electricResult.message
+                    : electricResult?.status === "error"
+                      ? electricResult.error.message
+                      : "Revisa los datos o vuelve a intentarlo."),
+              ),
+            }
+      }
     />
   ) : plan && selected && status ? (
     <TripPlanHeadline
@@ -690,6 +703,7 @@ export function RoutePlannerApp() {
       focusedId={focusedId}
       validating={electric.state.validating}
       message={electric.state.message}
+      attempt={electric.state.attempt}
       onStrategy={setElectricStrategy}
       onValidate={() =>
         electric.validate(electricSelected.key, resolvedElectricStrategy)
@@ -844,7 +858,12 @@ export function RoutePlannerApp() {
         {isElectric
           ? electric.state.message ||
             (electricSelected
-              ? `Viaje eléctrico calculado, ${electricSelected.stops.length === 0 ? "sin recargas" : `${formatCount(electricSelected.stops.length)} ${electricSelected.stops.length === 1 ? "recarga" : "recargas"}`}. Batería estimada.`
+              ? (describeElectricValidation(
+                  electric.state.attempt,
+                  electricSelected,
+                  resolvedElectricStrategy,
+                ) ??
+                `Viaje eléctrico calculado, ${electricSelected.stops.length === 0 ? "sin recargas" : `${formatCount(electricSelected.stops.length)} ${electricSelected.stops.length === 1 ? "recarga" : "recargas"}`}. ${electricSelected.validation === "validated" ? "Ruta confirmada" : "Ruta estimada"}; batería estimada.`)
               : "")
           : announcement}
       </p>

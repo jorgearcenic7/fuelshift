@@ -47,6 +47,7 @@ describe("panel eléctrico compartido", () => {
         focusedId={null}
         validating={false}
         message=""
+        attempt={null}
         onStrategy={() => {}}
         onValidate={() => {}}
         onFocusStop={() => {}}
@@ -58,7 +59,9 @@ describe("panel eléctrico compartido", () => {
     expect(html).toContain("Económica".toLowerCase());
     expect(html).toContain("disabled");
     expect(html).toContain("Nivel de la batería");
-    expect(html).toContain("no se atribuye ahorro");
+    expect(html).toContain("no se calcula ahorro");
+    expect(html).toContain("La económica no se puede calcular");
+    expect(html).not.toContain("Más económica");
   });
   it("no confunde compra cero con energía gratuita", async () => {
     const { plan, selected } = await electricViewFixture(true);
@@ -71,12 +74,44 @@ describe("panel eléctrico compartido", () => {
         focusedId={null}
         validating={false}
         message=""
+        attempt={null}
         onStrategy={() => {}}
         onValidate={() => {}}
         onFocusStop={() => {}}
       />,
     );
-    expect(html).toContain("no se considera gratuita");
+    expect(html).toContain("también tiene un");
     expect(html).not.toContain("Confirmar con la ruta real");
+  });
+  it("no muestra la confirmación de otra alternativa al cambiar de estrategia", async () => {
+    const { plan, selected } = await electricViewFixture();
+    const render = (attempt: {
+      key: string;
+      strategy: "fastest" | "economic";
+    }) =>
+      renderToStaticMarkup(
+        <ElectricTripDetails
+          plan={plan}
+          selected={selected}
+          strategy="economic"
+          labels={{}}
+          focusedId={null}
+          validating={false}
+          message=""
+          attempt={{ ...attempt, status: "validated" }}
+          onStrategy={() => {}}
+          onValidate={() => {}}
+          onFocusStop={() => {}}
+        />,
+      );
+    // La seleccionada sigue estimada: ni con otra clave ni con la suya se
+    // anuncia una confirmación que no tiene.
+    expect(selected.validation).toBe("estimated");
+    const other = render({ key: "otra-alternativa", strategy: "fastest" });
+    expect(other).not.toContain("Ruta real confirmada");
+    expect(other).toContain("Confirmar con la ruta real");
+    expect(render({ key: selected.key, strategy: "economic" })).not.toContain(
+      "Ruta real confirmada",
+    );
   });
 });

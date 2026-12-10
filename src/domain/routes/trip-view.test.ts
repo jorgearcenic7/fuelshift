@@ -238,7 +238,15 @@ describe("estados y avisos", () => {
         reason: "provider-error",
         error: new RoutingError("quota-exceeded", "cuota"),
       })?.title,
-    ).toBe("Cuota agotada");
+    ).toBe("Cuota diaria agotada");
+    expect(
+      describeValidation({
+        ...base,
+        status: "not-evaluated",
+        reason: "provider-error",
+        error: new RoutingError("rate-limited", "límite"),
+      })?.title,
+    ).toBe("Límite temporal de búsquedas");
     // Worker anterior a la ADR 0008: rechaza `vias` con 400, sin coste.
     expect(
       describeValidation({

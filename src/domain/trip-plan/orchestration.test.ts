@@ -197,7 +197,7 @@ describe("ajuste de candidatas al presupuesto", () => {
     const three = ledger(3, 0);
     expect(() =>
       fitCandidatesToBudget(first, siteOf, base, three, "geoapify"),
-    ).toThrow(expect.objectContaining({ kind: "quota-exceeded" }));
+    ).toThrow(expect.objectContaining({ kind: "plan-budget" }));
     expect(
       fitCandidatesToBudget(
         [...first].reverse(),
@@ -216,7 +216,7 @@ describe("ajuste de candidatas al presupuesto", () => {
     expect(() =>
       fitCandidatesToBudget(sites, siteOf, base, spent, "geoapify"),
     ).toThrow(
-      expect.objectContaining({ kind: "quota-exceeded", provider: "geoapify" }),
+      expect.objectContaining({ kind: "plan-budget", provider: "geoapify" }),
     );
   });
 });

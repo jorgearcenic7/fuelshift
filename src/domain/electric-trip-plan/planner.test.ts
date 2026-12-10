@@ -534,7 +534,7 @@ describe("planificación eléctrica sobre la orquestación común", () => {
     const result = await planElectricTrip(provider, request());
     expect(result.status).toBe("error");
     if (result.status !== "error") throw new Error("sin error");
-    expect(result.error.kind).toBe("quota-exceeded");
+    expect(result.error.kind).toBe("plan-budget");
     expect(spentCredits(result.credits)).toBeGreaterThan(70);
     expect(road.calls.route).toBe(1);
   });

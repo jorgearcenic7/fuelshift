@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { routingServiceUrl } from "@/data/road-routing/worker-client";
 import type { ElectricPlanResult } from "@/domain/electric-trip-plan/planner";
+import type { RoutingErrorKind } from "@/domain/refuel/road-routing";
+import type {
+  ElectricStrategyId,
+  ElectricValidationAttempt,
+} from "@/domain/routes/electric-view";
 import type { ElectricProfile } from "@/domain/routes/planner-preferences";
 import type { Coordinates } from "@/domain/stations";
 
@@ -12,8 +17,16 @@ interface ElectricState {
   phase: "idle" | "loading" | "done";
   result: ElectricPlanResult | null;
   labels: ElectricLabels;
+  /** Progreso o fallo del cálculo; nunca el resultado de una confirmación. */
   message: string;
   validating: boolean;
+  /**
+   * Última confirmación, ligada a su alternativa y estrategia: la interfaz
+   * solo la describe sobre la alternativa a la que se refiere.
+   */
+  attempt: ElectricValidationAttempt | null;
+  /** Tipo del error del cálculo, que el clon entre hilos no conserva. */
+  errorKind?: RoutingErrorKind;
   elapsedMs?: number;
 }
 const EMPTY: ElectricState = {
@@ -22,6 +35,7 @@ const EMPTY: ElectricState = {
   labels: {},
   message: "",
   validating: false,
+  attempt: null,
 };
 const SERVICE_URL = routingServiceUrl();
 
@@ -73,18 +87,6 @@ export function useElectricPlan(inputKey: string) {
               message: data.message,
             },
           };
-        const messages: Record<string, string> = {
-          validated:
-            "Geometría confirmada. La batería, carga y costes siguen estimados.",
-          invalidated:
-            "La ruta real invalida la estimación anterior; se han recalculado las alternativas.",
-          "budget-exhausted":
-            "Presupuesto agotado: no se enviarán más confirmaciones.",
-          "not-evaluated":
-            "Confirmación no evaluada: límites del servicio o datos modificados.",
-          error:
-            "No se pudo confirmar la ruta. Se conserva la estimación y el gasto realizado.",
-        };
         return {
           key: inputKey,
           state: {
@@ -93,7 +95,17 @@ export function useElectricPlan(inputKey: string) {
             result: data.result,
             labels: data.labels ?? old.labels,
             validating: false,
-            message: messages[data.validation] ?? "",
+            message: "",
+            attempt: data.validation
+              ? {
+                  key: data.key,
+                  strategy: data.strategy,
+                  status: data.validation,
+                  reason: data.reason,
+                  errorKind: data.errorKind,
+                }
+              : null,
+            errorKind: data.validation ? old.errorKind : data.errorKind,
             elapsedMs: data.elapsedMs,
           },
         };
@@ -139,15 +151,17 @@ export function useElectricPlan(inputKey: string) {
       profile,
     });
   }
-  function validate(
-    key: string,
-    strategy: "fastest" | "balanced" | "economic",
-  ) {
+  function validate(key: string, strategy: ElectricStrategyId) {
     if (state.validating) return;
     const active = getWorker();
     setStored({
       key: inputKey,
-      state: { ...state, validating: true, message: "Confirmando geometría…" },
+      state: {
+        ...state,
+        validating: true,
+        attempt: null,
+        message: "Confirmando con la ruta real…",
+      },
     });
     active.postMessage({
       kind: "validate",

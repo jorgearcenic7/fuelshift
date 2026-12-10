@@ -82,6 +82,11 @@ export interface ElectricPlan {
     balanced: ElectricAlternative | null;
     economic: ElectricAlternative | null;
   };
+  /**
+   * Mínimo estricto de compra entre las alternativas comparables. No es una
+   * estrategia seleccionable: se informa cuando difiere de la económica.
+   */
+  cheapest: ElectricAlternative | null;
   /** Selección y discretización acotan siempre el alcance, incluso sin poda. */
   coverage: {
     selection: ReturnType<typeof selectElectricCandidates>["coverage"] | null;
@@ -210,6 +215,7 @@ function evaluate(
       balanced: pick(strategies.balanced),
       economic: pick(strategies.economic),
     },
+    cheapest: pick(strategies.cheapest),
     coverage: {
       selection: previous?.selection ?? null,
       exploration: result.coverage,
@@ -217,7 +223,7 @@ function evaluate(
       inconsistent: previous?.inconsistent ?? [],
       budgetOmitted: previous?.budgetOmitted ?? [],
       message: alternatives.length
-        ? "Resultado limitado al conjunto explorado; carga y disponibilidad estimadas."
+        ? "Resultado entre las estaciones evaluadas; la carga y la disponibilidad son estimaciones."
         : MESSAGE,
     },
   };
@@ -280,7 +286,7 @@ export async function planElectricTrip(
       );
     if (!canAfford(account.ledger, 0))
       throw new RoutingError(
-        "quota-exceeded",
+        "plan-budget",
         "Presupuesto consumido por la ruta base",
         provider.id,
       );
@@ -348,7 +354,7 @@ export async function planElectricTrip(
     }
     if (!canAfford(account.ledger, 0))
       throw new RoutingError(
-        "quota-exceeded",
+        "plan-budget",
         "La medición real agotó el presupuesto; no se harán más consultas",
         provider.id,
       );

@@ -5,12 +5,16 @@ import {
   type RefuelRanking,
 } from "./economics";
 import type { InvalidSearchField, RefuelSearchResult } from "./planner";
-import {
-  ROUTING_DISABLED_MESSAGE,
-  ROUTING_LIMIT_MESSAGE,
-  ROUTING_RATE_LIMIT_MESSAGE,
-  type RoutingError,
-} from "./road-routing";
+import { ROUTING_DISABLED_MESSAGE, type RoutingError } from "./road-routing";
+
+// Textos de la interfaz. Las constantes de `road-routing.ts` siguen siendo las
+// del cuerpo de respuesta del Worker y no cambian sin desplegarlo.
+export const ROUTING_DAILY_QUOTA_COPY =
+  "El servicio gratuito de rutas ha agotado su cuota diaria compartida. Vuelve a intentarlo más tarde; los precios siguen disponibles.";
+export const ROUTING_TEMPORARY_LIMIT_COPY =
+  "Has hecho varias búsquedas seguidas. Espera un minuto y vuelve a intentarlo. Si el aviso continúa, has llegado al máximo diario de búsquedas; los precios siguen disponibles.";
+export const ROUTING_PLAN_BUDGET_COPY =
+  "Este viaje necesita más consultas de rutas de las que admite un cálculo, un límite que mantiene el servicio gratuito. Prueba con un trayecto más corto.";
 
 /**
  * Traducción de un resultado del planificador a lo que muestra la interfaz.
@@ -95,18 +99,29 @@ export function describeRoutingError(error: RoutingError): RefuelNotice | null {
       return null;
     case "disabled":
       return SERVICE_DISABLED_NOTICE;
+    // Tres límites distintos. El contrato del Worker solo separa la cuota
+    // compartida («quota») del límite por visitante o por minuto
+    // («rate-limited», que también agrupa el máximo diario por visitante); el
+    // presupuesto de cada cálculo se controla en el cliente.
     case "quota-exceeded":
       return {
         kind: "quota",
-        title: "Cuota agotada",
-        message: ROUTING_LIMIT_MESSAGE,
+        title: "Cuota diaria agotada",
+        message: ROUTING_DAILY_QUOTA_COPY,
         role: "status",
       };
     case "rate-limited":
       return {
         kind: "rate-limited",
-        title: "Demasiadas búsquedas",
-        message: ROUTING_RATE_LIMIT_MESSAGE,
+        title: "Límite temporal de búsquedas",
+        message: ROUTING_TEMPORARY_LIMIT_COPY,
+        role: "status",
+      };
+    case "plan-budget":
+      return {
+        kind: "quota",
+        title: "Límite de consultas del cálculo",
+        message: ROUTING_PLAN_BUDGET_COPY,
         role: "status",
       };
     case "no-route":

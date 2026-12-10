@@ -4,14 +4,12 @@ import { rankRefuelOptions } from "./economics";
 import {
   describeRefuelOutcome,
   rerankWithReference,
+  ROUTING_DAILY_QUOTA_COPY,
+  ROUTING_PLAN_BUDGET_COPY,
+  ROUTING_TEMPORARY_LIMIT_COPY,
   SERVICE_DISABLED_NOTICE,
 } from "./outcome";
-import {
-  ROUTING_LIMIT_MESSAGE,
-  ROUTING_RATE_LIMIT_MESSAGE,
-  RoutingError,
-  type RoutingErrorKind,
-} from "./road-routing";
+import { RoutingError, type RoutingErrorKind } from "./road-routing";
 import { testStation } from "./test-stations";
 
 const freshness = { retrievedAt: "2026-11-26T08:00:00Z", stale: false };
@@ -23,16 +21,28 @@ const describe95 = (result: Parameters<typeof describeRefuelOutcome>[0]) =>
   describeRefuelOutcome(result, "gasoline_95_e5", "dedicated-trip");
 
 describe("estados del resultado", () => {
-  it("distingue servicio desactivado, cuota agotada y exceso de búsquedas", () => {
+  it("distingue servicio desactivado, cuota diaria, límite temporal y presupuesto del cálculo", () => {
     expect(describe95(errorResult("disabled"))).toBe(SERVICE_DISABLED_NOTICE);
     expect(describe95(errorResult("quota-exceeded"))).toMatchObject({
       kind: "quota",
-      message: ROUTING_LIMIT_MESSAGE,
+      title: "Cuota diaria agotada",
+      message: ROUTING_DAILY_QUOTA_COPY,
     });
     expect(describe95(errorResult("rate-limited"))).toMatchObject({
       kind: "rate-limited",
-      message: ROUTING_RATE_LIMIT_MESSAGE,
+      title: "Límite temporal de búsquedas",
+      message: ROUTING_TEMPORARY_LIMIT_COPY,
     });
+    // El presupuesto local no se presenta como la cuota compartida agotada.
+    expect(describe95(errorResult("plan-budget"))).toMatchObject({
+      kind: "quota",
+      title: "Límite de consultas del cálculo",
+      message: ROUTING_PLAN_BUDGET_COPY,
+    });
+    const titles = (
+      ["quota-exceeded", "rate-limited", "plan-budget"] as const
+    ).map((kind) => describe95(errorResult(kind))?.title);
+    expect(new Set(titles).size).toBe(3);
   });
 
   it("agrupa los fallos técnicos y avisa con alerta", () => {

@@ -113,8 +113,15 @@ export function legsViaMatrix(
 export type RoutingErrorKind =
   | "invalid-request"
   | "unauthorized"
+  /** Cuota diaria compartida del servicio (Worker o proveedor) agotada. */
   | "quota-exceeded"
+  /** Límite por visitante o por minuto; el contrato no distingue cuál. */
   | "rate-limited"
+  /**
+   * Presupuesto preventivo de una planificación (`CreditLedger`) agotado en el
+   * cliente, sin rechazo del servicio. No es la cuota diaria compartida.
+   */
+  | "plan-budget"
   /** Servicio apagado por configuración o por falta de garantía económica. */
   | "disabled"
   | "unavailable"

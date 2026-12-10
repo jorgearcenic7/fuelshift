@@ -9,6 +9,26 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ### Corregido
 
+- Tarifas personalizadas: los importes se editan como texto y se validan al
+  guardar, con coma o punto. Antes, escribir «0,» o «0,40» perdía caracteres.
+- Estrategia eléctrica económica: entre compras que difieren como mucho 0,50 €
+  del mínimo estricto, elige la más rápida y con menos recargas, y muestra el
+  mínimo estricto cuando es otra alternativa (ADR 0012). Se rotula
+  «Económica» para no presentar una opción más cara como la más barata.
+  El motor conserva todas las rutas completas no superadas en tiempo, compras
+  y paradas para no perder la económica cuando no es la más rápida ni la más
+  barata de su número de paradas.
+- Los importes de las tarifas solo admiten cifras con una coma o un punto; se
+  rechazan formatos como «0x1A» o «1e1». El error de cada importe queda ligado
+  a su campo.
+- El mensaje de confirmación eléctrica acompaña solo a la alternativa
+  confirmada: al cambiar de estrategia ya no aparece sobre una estimada.
+- Límites de uso diferenciados: límite temporal de búsquedas, cuota diaria del
+  servicio y presupuesto del cálculo o de sus confirmaciones. El presupuesto
+  local ya no se presenta como cuota agotada. Sin cambios de cuotas ni del Worker.
+- Textos del planificador eléctrico más sencillos, con los mismos supuestos,
+  límites y procedencias.
+
 - El planificador eléctrico rechazaba el catálogo RIPREE publicado («El detalle
   eléctrico no corresponde al índice»): comparaba con igualdad exacta las
   coordenadas del índice, redondeadas a 5 decimales, con las completas del

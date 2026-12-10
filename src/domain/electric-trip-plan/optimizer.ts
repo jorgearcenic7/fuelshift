@@ -67,10 +67,13 @@ export interface ElectricOptimizationCoverage {
   reasons: string[];
 }
 
-export interface ElectricStrategies {
-  fastest: ElectricPath | null;
-  balanced: ElectricPath | null;
-  economic: ElectricPath | null;
+export interface ElectricStrategies<T = ElectricPath> {
+  fastest: T | null;
+  balanced: T | null;
+  /** Más rápida entre las que no superan el mínimo de compra en el margen. */
+  economic: T | null;
+  /** Mínimo estricto de compra; puede coincidir con `economic`. */
+  cheapest: T | null;
 }
 
 export interface ElectricPathRequest {
@@ -355,13 +358,18 @@ export function evaluateElectricPath(
   };
 }
 
-/** Los tres criterios usan el mismo conjunto; no se omiten opciones sin tarifa. */
+/**
+ * Margen de compra, en euros, dentro del cual dos planes se tratan como
+ * equivalentes en coste (ADR 0012). Las tarifas son simulaciones
+ * del usuario y la carga es estimada: unos céntimos no justifican más paradas
+ * ni más tiempo. El mínimo estricto se conserva aparte en `cheapest`.
+ */
+export const ECONOMIC_TOLERANCE_EUROS = 0.5;
+
+/** Los criterios usan el mismo conjunto; no se omiten opciones sin tarifa. */
 export function selectElectricStrategies<
   T extends Omit<ElectricPath, "validation">,
->(
-  plans: readonly T[],
-  economicEnabled: boolean,
-): { fastest: T | null; balanced: T | null; economic: T | null } {
+>(plans: readonly T[], economicEnabled: boolean): ElectricStrategies<T> {
   const byTime = (a: T, b: T) =>
     a.durationSeconds - b.durationSeconds || lexical(a.key, b.key);
   const fastest = [...plans].sort(byTime)[0] ?? null;
@@ -370,15 +378,33 @@ export function selectElectricStrategies<
         .filter((p) => p.durationSeconds <= fastest.durationSeconds + 900)
         .sort((a, b) => a.stops.length - b.stops.length || byTime(a, b))[0]
     : null;
-  const economic = economicEnabled
-    ? (plans
-        .filter((p) => p.purchasedCostEuros !== null)
+  const priced = economicEnabled
+    ? plans.filter((p) => p.purchasedCostEuros !== null)
+    : [];
+  const cheapest =
+    [...priced].sort(
+      (a, b) => a.purchasedCostEuros! - b.purchasedCostEuros! || byTime(a, b),
+    )[0] ?? null;
+  // Entre compras prácticamente iguales decide el tiempo, después las paradas
+  // y por último el importe exacto. El margen se mide siempre desde el mínimo
+  // estricto, nunca encadenado entre planes, para que no se acumule.
+  const economic = cheapest
+    ? priced
+        .filter(
+          (p) =>
+            // 1e-9 absorbe el redondeo binario de importes como 30,37 + 0,50.
+            p.purchasedCostEuros! <=
+            cheapest.purchasedCostEuros! + ECONOMIC_TOLERANCE_EUROS + 1e-9,
+        )
         .sort(
           (a, b) =>
-            a.purchasedCostEuros! - b.purchasedCostEuros! || byTime(a, b),
-        )[0] ?? null)
+            a.durationSeconds - b.durationSeconds ||
+            a.stops.length - b.stops.length ||
+            a.purchasedCostEuros! - b.purchasedCostEuros! ||
+            lexical(a.key, b.key),
+        )[0]
     : null;
-  return { fastest, balanced, economic };
+  return { fastest, balanced, economic, cheapest };
 }
 
 interface Label {
@@ -508,6 +534,10 @@ export function optimizeElectric(
   };
   const fastestByStops: (ElectricPath | undefined)[] = [];
   const cheapestByStops: (ElectricPath | undefined)[] = [];
+  // Además, todas las rutas completas no dominadas en tiempo, compra y paradas.
+  // Los récords por número de paradas perdían la económica de la ADR 0012
+  // cuando no era ni la más rápida ni la más barata (revisión independiente, P1).
+  const completions: ElectricPath[] = [];
   let limited = false;
   const flag = (reason: string) => {
     if (!coverage.reasons.includes(reason)) coverage.reasons.push(reason);
@@ -538,6 +568,24 @@ export function optimizeElectric(
     a.time <= b.time &&
     (!economicEnabled || a.cost <= b.cost) &&
     a.stops.length <= b.stops.length;
+  // `a` cubre a `b` si no es peor en tiempo, compra (solo con todas las tarifas
+  // conocidas) ni paradas y, a igual tiempo, su clave no es mayor. Así ningún
+  // plan cubierto puede ganar un criterio ni un desempate de
+  // `selectElectricStrategies`, y descartarlo no cambia ninguna estrategia.
+  const covers = (
+    a: { time: number; cost: number; stops: number; key: string },
+    b: { time: number; cost: number; stops: number; key: string },
+  ) =>
+    a.time <= b.time &&
+    (!economicEnabled || a.cost <= b.cost) &&
+    a.stops <= b.stops &&
+    (a.time < b.time || lexical(a.key, b.key) <= 0);
+  const summary = (path: ElectricPath) => ({
+    time: path.durationSeconds,
+    cost: path.purchasedCostEuros ?? 0,
+    stops: path.stops.length,
+    key: path.key,
+  });
   const saveCompletion = (label: Label) => {
     const last =
       label.node < 0 ? graph.direct : graph.toDestination[label.node];
@@ -570,7 +618,12 @@ export function optimizeElectric(
           (time < cheapest.durationSeconds ||
             (time === cheapest.durationSeconds &&
               lexical(key, cheapest.key) < 0))));
-    if (!improvesTime && !improvesCost) return;
+    const candidate = { time, cost: label.cost, stops: count, key };
+    // Se evita la evaluación completa de lo que ya no puede ganar.
+    const uncovered = !completions.some((path) =>
+      covers(summary(path), candidate),
+    );
+    if (!improvesTime && !improvesCost && !uncovered) return;
     const completed = evaluateElectricPath(
       graph,
       vehicle,
@@ -579,10 +632,14 @@ export function optimizeElectric(
       label,
       options,
     );
-    if (completed) {
-      if (improvesTime) fastestByStops[count] = completed;
-      if (improvesCost) cheapestByStops[count] = completed;
-    }
+    if (!completed) return;
+    if (improvesTime) fastestByStops[count] = completed;
+    if (improvesCost) cheapestByStops[count] = completed;
+    const added = summary(completed);
+    if (completions.some((path) => covers(summary(path), added))) return;
+    const kept = completions.filter((path) => !covers(added, summary(path)));
+    completions.length = 0;
+    completions.push(...kept, completed);
   };
   // El límite local conserva diversidad de batería y de número de paradas.
   // No cambia dominancia ni redondea energía: descarta estados y lo declara.
@@ -765,10 +822,11 @@ export function optimizeElectric(
       if (limited) break;
     }
   }
-  // Bastan los mínimos de tiempo y compra por número de paradas para los tres
-  // criterios. No se materializan miles de variantes que no pueden ganarlos.
+  // Las rutas no cubiertas contienen a cualquier ganadora de las cuatro
+  // estrategias, incluida la económica con margen. Los récords por número de
+  // paradas se mantienen para no retirar alternativas que ya se devolvían.
   const plans = new Map<string, ElectricPath>();
-  for (const path of [...fastestByStops, ...cheapestByStops])
+  for (const path of [...fastestByStops, ...cheapestByStops, ...completions])
     if (path) plans.set(path.key, path);
   const result = [...plans.values()].sort(
     (a, b) => a.durationSeconds - b.durationSeconds || lexical(a.key, b.key),

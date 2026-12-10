@@ -2,7 +2,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PLANNER_PREFERENCES } from "@/domain/routes/planner-preferences";
 import { vehicle } from "@/domain/electric-trip-plan/test-fixtures";
-import { PlannerVehicleDialog } from "./planner-vehicle-dialog";
+import { tariff } from "@/domain/electric-trip-plan/test-fixtures";
+import {
+  decimal,
+  input,
+  optionalDecimal,
+  PlannerVehicleDialog,
+} from "./planner-vehicle-dialog";
 
 const noop = () => {};
 describe("configuración unificada del vehículo", () => {
@@ -81,5 +87,44 @@ describe("configuración unificada del vehículo", () => {
       />,
     );
     expect(html).toContain("Completa los datos de tu vehículo");
+  });
+  it("conserva decimales con coma o punto y solo valida al guardar", () => {
+    // Regresión: antes cada pulsación se convertía a número y «0,» quedaba en «0».
+    for (const text of ["0,", "0,4", "0,40", "0.45", " 0,45 "])
+      expect(Number.isFinite(decimal(text))).toBe(true);
+    expect(decimal("0,40")).toBe(0.4);
+    expect(decimal("0.45")).toBe(0.45);
+    expect(optionalDecimal("")).toBeNull();
+    expect(optionalDecimal("  ")).toBeNull();
+    expect(optionalDecimal("0")).toBe(0);
+    expect(optionalDecimal("0,4,5")).toBeNaN();
+    expect(optionalDecimal("abc")).toBeNaN();
+    // `Number()` aceptaría estos formatos y guardaría 26, 10, 1 o 3 sin aviso.
+    for (const text of ["0x1A", "1e1", "1E0", "0b11", "-0,4", "+0,4", "∞"])
+      expect(optionalDecimal(text)).toBeNaN();
+    expect(decimal(",5")).toBe(0.5);
+    expect(input(0.45)).toBe("0,45");
+    expect(input(1e-7)).toBe("0,0000001");
+    expect(decimal(input(1e-7))).toBe(1e-7);
+    expect(input(null)).toBe("");
+    const html = renderToStaticMarkup(
+      <PlannerVehicleDialog
+        open
+        preferences={{
+          ...DEFAULT_PLANNER_PREFERENCES,
+          kind: "electric",
+          electric: {
+            vehicle: vehicle(),
+            conditions: { initialStateOfCharge: 0.8, includeAc: false },
+            tariffs: [tariff({ pricePerKwh: 0.45, sessionFeeEuros: 0 })],
+          },
+        }}
+        onClose={noop}
+        onSave={noop}
+      />,
+    );
+    expect(html).toContain('value="0,45"');
+    // Sin intentar guardar no se marca ningún importe como inválido.
+    expect(html).not.toContain('aria-invalid="true"');
   });
 });

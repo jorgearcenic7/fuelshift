@@ -4,6 +4,12 @@ import { expect, test, type Page } from "./fixtures";
 import { choosePlace, isMobileProject, setVehicle, stableBox } from "./helpers";
 import { mockElectricRouting } from "./electric-routing-mock";
 import { observeElectricPerformance } from "./electric-performance";
+import { planElectricTrip } from "../src/domain/electric-trip-plan/planner";
+import {
+  connector,
+  vehicle,
+} from "../src/domain/electric-trip-plan/test-fixtures";
+import { fakeRoad, pointAt } from "../src/domain/trip-plan/test-road";
 
 // El planificador no verifica cartografía: fondo sintético y sin red externa.
 test.use({ syntheticMap: true });
@@ -84,6 +90,182 @@ async function expand(page: Page, mobile: boolean) {
 }
 
 test.describe("planificador eléctrico integrado", () => {
+  test("frontera UI: cambia de una alternativa confirmada a otra distinta estimada", async ({
+    page,
+    context,
+  }, testInfo) => {
+    await mockElectricRouting(context);
+    const result = await planElectricTrip(
+      fakeRoad(90, { withRouteThrough: true }).provider,
+      {
+        origin: pointAt(0),
+        destination: pointAt(90),
+        sites: [10, 15].map((km, index) => ({
+          id: `CIERRE-${index}`,
+          location: pointAt(km, 0.5),
+          connectors: [connector({ siteId: `CIERRE-${index}` })],
+        })),
+        vehicle: vehicle({ usableCapacityKwh: 20, chargeSeconds10To80: 600 }),
+        conditions: { initialStateOfCharge: 0.3, includeAc: false },
+        tariffs: [],
+        generation: "fixture-generation",
+        retrievedAt: "2026-12-09T08:00:00Z",
+      },
+    );
+    if (!("plan" in result) || !result.plan.strategies.fastest)
+      throw new Error("Fixture sin plan");
+    const fastest = result.plan.strategies.fastest;
+    const other = result.plan.alternatives.find(
+      (a) => a.sequence.join(",") !== fastest.sequence.join(","),
+    );
+    if (!other)
+      throw new Error("Fixture sin una segunda secuencia de estaciones");
+    expect(other.key).not.toBe(fastest.key);
+    expect(other.validation).toBe("estimated");
+    // Escenario deliberado de presentación: el motor compara estrategias del
+    // mismo estado de validación. Esta respuesta mixta aísla la protección de
+    // la UI frente a un mensaje de confirmación de otra alternativa.
+    const initial = {
+      ...result,
+      plan: {
+        ...result.plan,
+        strategies: { fastest, balanced: other, economic: null },
+      },
+    };
+    const confirmed = {
+      ...initial,
+      plan: {
+        ...initial.plan,
+        strategies: {
+          ...initial.plan.strategies,
+          fastest: {
+            ...fastest,
+            validation: "validated",
+            geometry: result.plan.session.route.geometry,
+          },
+        },
+      },
+    };
+    await page.addInitScript(
+      ({ initial, confirmed }) => {
+        const NativeWorker = window.Worker;
+        const commands: { kind: string; key?: string }[] = [];
+        Object.defineProperty(window, "__electricUiCommands", {
+          value: commands,
+        });
+        Object.defineProperty(window, "Worker", {
+          value: class extends EventTarget {
+            onmessage: ((event: MessageEvent) => void) | null = null;
+            constructor(url: string | URL, options?: WorkerOptions) {
+              super();
+              // MapLibre usa un worker blob; conserva su implementación real.
+              if (String(url).startsWith("blob:"))
+                return new NativeWorker(url, options);
+            }
+            postMessage(command: {
+              kind: string;
+              id: number;
+              key?: string;
+              strategy?: string;
+            }) {
+              commands.push(command);
+              if (command.kind === "cancel") return;
+              const validation = command.kind === "validate";
+              setTimeout(
+                () =>
+                  this.onmessage?.(
+                    new MessageEvent("message", {
+                      data: {
+                        kind: "result",
+                        id: command.id,
+                        result: validation ? confirmed : initial,
+                        labels: {},
+                        elapsedMs: 1,
+                        ...(validation
+                          ? {
+                              validation: "validated",
+                              key: command.key,
+                              strategy: command.strategy,
+                            }
+                          : {}),
+                      },
+                    }),
+                  ),
+                0,
+              );
+            }
+            terminate() {}
+          },
+        });
+      },
+      JSON.parse(JSON.stringify({ initial, confirmed })),
+    );
+    await page.goto("/rutas/");
+    await configureElectric(page);
+    await calculate(page);
+    await expect(page.locator("[data-trip-headline]")).toContainText(
+      "Ruta estimada",
+    );
+    await expand(page, isMobileProject(testInfo.project.name));
+    await panel(page)
+      .getByRole("button", { name: "Confirmar con la ruta real" })
+      .click();
+    await expect(page.locator("[data-trip-headline]")).toContainText(
+      "Ruta confirmada",
+    );
+    await expect(panel(page).getByText(/Ruta real confirmada/)).toBeVisible();
+    const alternative = panel(page).getByRole("radio", {
+      name: /^Equilibrada/,
+    });
+    await alternative.focus();
+    await alternative.press("Space");
+    await expect(alternative).toBeChecked();
+    await expect(page.locator("[data-trip-headline]")).toContainText(
+      "Ruta estimada",
+    );
+    await expect(panel(page).getByText(/Ruta real confirmada/)).toHaveCount(0);
+    await expect(
+      panel(page).getByRole("button", { name: "Confirmar con la ruta real" }),
+    ).toBeVisible();
+    const commands = await page.evaluate(
+      () =>
+        (
+          window as unknown as {
+            __electricUiCommands: { kind: string; key?: string }[];
+          }
+        ).__electricUiCommands,
+    );
+    expect(commands.filter((c) => c.kind === "validate")).toEqual([
+      expect.objectContaining({ key: fastest.key }),
+    ]);
+    await capture(
+      page,
+      `${testInfo.project.name}-alternativa-distinta-estimada.png`,
+    );
+  });
+
+  test("distingue el límite temporal eléctrico de la cuota compartida", async ({
+    page,
+    context,
+  }) => {
+    await mockElectricRouting(context);
+    await context.route("https://rutas.e2e.test/v1/route", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      return route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: JSON.stringify({ error: "rate-limited", message: "fixture" }),
+      });
+    });
+    await page.goto("/rutas/");
+    await configureElectric(page);
+    await calculate(page);
+    await expect(panel(page)).toContainText("Límite temporal de búsquedas");
+    await expect(panel(page)).not.toContainText("Cuota diaria agotada");
+    await expect(page.locator("[data-trip-headline]")).toHaveCount(0);
+  });
+
   test("mantiene controles y fotogramas durante el cálculo con 12178 instalaciones", async ({
     page,
     context,
@@ -280,11 +462,78 @@ test.describe("planificador eléctrico integrado", () => {
     await tariff
       .getByLabel("Origen", { exact: true })
       .fill("Tarifa sintética E2E");
-    await tariff.getByLabel("Precio final (€/kWh)").fill("0,45");
-    await tariff.getByLabel("Cargo fijo (€/sesión)").fill("0");
+    // Regresión: tecla a tecla, «0,» no debe convertirse en «0» ni perder
+    // el cero final; el punto también se admite.
+    const price = tariff.getByLabel("Precio final (€/kWh)");
+    const fee = tariff.getByLabel("Cargo fijo (€/sesión)");
+    await price.pressSequentially("0,40");
+    await expect(price).toHaveValue("0,40");
+    await price.fill("");
+    await price.pressSequentially("0.45");
+    await expect(price).toHaveValue("0.45");
+    await fee.pressSequentially("0,4,5");
+    await expect(fee).toHaveValue("0,4,5");
     await tariff
       .getByRole("checkbox", { name: /Confirmo impuestos incluidos/ })
       .check();
+    // Un importe mal escrito se señala al guardar, sin corregirlo en silencio.
+    await dialog(page)
+      .getByRole("button", { name: "Guardar vehículo" })
+      .click();
+    await expect(dialog(page).getByRole("alert")).toBeVisible();
+    await expect(fee).toHaveAttribute("aria-invalid", "true");
+    await expect(price).toHaveAttribute("aria-invalid", "false");
+    // El error queda ligado a su campo, no solo al aviso general.
+    await expect(fee).toHaveAccessibleDescription(
+      /Escribe un importe de 0 o más/,
+    );
+    await expect(price).not.toHaveAttribute("aria-describedby");
+    // Formatos que `Number()` aceptaría (hexadecimal y exponencial) se rechazan.
+    for (const text of ["0x1A", "1e1"]) {
+      await fee.fill(text);
+      await dialog(page)
+        .getByRole("button", { name: "Guardar vehículo" })
+        .click();
+      await expect(fee).toHaveAttribute("aria-invalid", "true");
+    }
+    await fee.fill("");
+    await fee.pressSequentially("0,25");
+    await price.fill("");
+    await price.pressSequentially("0,45");
+    await expect(price).toHaveValue("0,45");
+    await dialog(page)
+      .getByRole("button", { name: "Guardar vehículo" })
+      .click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: /Vehículo/ })).toBeFocused();
+    // Recuperación real desde localStorage, no solo el estado del diálogo.
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: /Vehículo: Eléctrico/ }),
+    ).toBeVisible();
+    const stored = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("fuelshift:planificador:vehiculos")!),
+    );
+    expect(stored.electric.tariffs[0]).toMatchObject({
+      pricePerKwh: 0.45,
+      sessionFeeEuros: 0.25,
+    });
+    await openVehicle(page);
+    await dialog(page)
+      .getByText("Configuración avanzada", { exact: true })
+      .click();
+    const recovered = dialog(page).getByRole("group", {
+      name: "Tarifa personalizada 1",
+    });
+    await expect(recovered.getByLabel("Precio final (€/kWh)")).toHaveValue(
+      "0,45",
+    );
+    await expect(recovered.getByLabel("Cargo fijo (€/sesión)")).toHaveValue(
+      "0,25",
+    );
+    await expect(recovered.getByLabel("Origen", { exact: true })).toHaveValue(
+      "Tarifa sintética E2E",
+    );
     await dialog(page)
       .getByRole("button", { name: "Guardar vehículo" })
       .click();
@@ -293,7 +542,7 @@ test.describe("planificador eléctrico integrado", () => {
     await calculate(page);
     await expect(page.locator("[data-trip-headline]")).toBeVisible();
     await expand(page, isMobileProject(testInfo.project.name));
-    const economic = panel(page).getByRole("radio", { name: /Más económica/ });
+    const economic = panel(page).getByRole("radio", { name: /^Económica/ });
     await expect(economic).toBeEnabled();
     await economic.focus();
     await economic.press("Space");
@@ -391,13 +640,15 @@ test.describe("planificador eléctrico integrado", () => {
     await stableBox(panel(page));
     if (mobile) await capture(page, `${testInfo.project.name}-full.png`);
     await expect(
-      panel(page).getByRole("radio", { name: /Más económica/ }),
+      panel(page).getByRole("radio", { name: /^Económica/ }),
     ).toBeDisabled();
-    await expect(panel(page)).toContainText("La económica no puede evaluarse");
+    await expect(panel(page)).toContainText(
+      "La económica no se puede calcular",
+    );
     await expect(page.locator("[data-trip-headline]")).toContainText(
       "coste desconocido",
     );
-    await expect(panel(page)).toContainText("Rendimiento supuesto del 90 %");
+    await expect(panel(page)).toContainText("rendimiento del 90 %");
     const chart = panel(page).getByRole("img", {
       name: /Nivel del batería|Nivel de batería|Nivel de la batería/,
     });
@@ -436,6 +687,23 @@ test.describe("planificador eléctrico integrado", () => {
     await expect(page.locator("[data-trip-headline]")).toContainText(
       "Batería y carga estimadas",
     );
+    await expect(panel(page)).toContainText("Ruta real confirmada");
+    // Regresión: el mensaje acompaña al estado real de cada alternativa al
+    // cambiar de estrategia, coincida o no con la confirmada.
+    for (const name of [/^Equilibrada/, /^Más rápida/]) {
+      const radio = panel(page).getByRole("radio", { name });
+      if (!(await radio.isEnabled())) continue;
+      await radio.focus();
+      await radio.press("Space");
+      await expect(radio).toBeChecked();
+      const confirmed = await page
+        .locator("[data-trip-headline]")
+        .getByText("Ruta confirmada", { exact: true })
+        .count();
+      await expect(panel(page).getByText(/Ruta real confirmada/)).toHaveCount(
+        confirmed,
+      );
+    }
     expect(log.confirmations).toHaveLength(1);
     expect(log.confirmations[0]).not.toContain("UNKNOWN");
     expect(log.confirmations[0]).not.toEqual(
@@ -570,7 +838,9 @@ test.describe("planificador eléctrico integrado", () => {
     await page.goto("/rutas/");
     await configureElectric(page);
     await calculate(page);
-    await expect(panel(page)).toContainText(/límite|cuota|presupuesto/i);
+    // El 429 «quota» del servicio es la cuota diaria, no un límite temporal
+    // ni el presupuesto local del cálculo.
+    await expect(panel(page)).toContainText("Cuota diaria agotada");
     await expect(page.locator("[data-trip-headline]")).toHaveCount(0);
   });
 });

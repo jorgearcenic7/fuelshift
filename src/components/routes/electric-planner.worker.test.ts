@@ -131,6 +131,42 @@ describe("frontera del cálculo en segundo plano", () => {
       expect.objectContaining({ kind: "failure", id: 2 }),
     );
   });
+  it("envía el tipo de error aparte, porque el clon entre hilos lo pierde", async () => {
+    const { RoutingError } = await import("@/domain/refuel/road-routing");
+    mocks.plan.mockResolvedValueOnce({
+      status: "error",
+      error: new RoutingError("rate-limited", "límite"),
+      credits: {},
+    });
+    await receive({ data: command(1) });
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "result", errorKind: "rate-limited" }),
+    );
+    const plan = {
+      alternatives: [{ key: "a" }],
+      session: { input: { sites: [] }, graph: { nodes: [] } },
+    };
+    mocks.plan.mockResolvedValueOnce({ status: "ok", plan });
+    await receive({ data: command(2) });
+    mocks.validate.mockResolvedValueOnce({
+      status: "error",
+      plan,
+      error: new RoutingError("quota-exceeded", "cuota"),
+    });
+    await receive({
+      data: { kind: "validate", id: 3, key: "a", strategy: "fastest" },
+    });
+    expect(post).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        kind: "result",
+        id: 3,
+        key: "a",
+        strategy: "fastest",
+        validation: "error",
+        errorKind: "quota-exceeded",
+      }),
+    );
+  });
   it("comunica un fallo de integridad sin iniciar rutas", async () => {
     mocks.load.mockRejectedValue(new Error("Generación distinta"));
     await receive({ data: command(1) });

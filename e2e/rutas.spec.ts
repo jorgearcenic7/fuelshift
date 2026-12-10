@@ -331,8 +331,8 @@ test.describe("planificador de rutas", () => {
   });
 
   const failures: [RoutingScenario, string][] = [
-    ["quota", "Cuota agotada"],
-    ["rate-limited", "Demasiadas búsquedas"],
+    ["quota", "Cuota diaria agotada"],
+    ["rate-limited", "Límite temporal de búsquedas"],
     ["no-route", "Sin ruta por carretera"],
     ["unavailable", "Servicio de rutas no disponible"],
     ["disabled", "Servicio desactivado"],
