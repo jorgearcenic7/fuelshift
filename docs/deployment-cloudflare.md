@@ -9,7 +9,8 @@ pago. El Worker de rutas (`workers/routing/`) es independiente: ningún workflow
 publica a mano el propietario según la [ADR 0007](decisions/0007-intermediario-de-rutas.md).
 
 El workflow [`.github/workflows/deploy-cloudflare.yml`](../.github/workflows/deploy-cloudflare.yml)
-se ejecuta cada cuatro horas y también admite `workflow_dispatch`. Solo opera sobre `main` y
+se ejecuta cada cuatro horas, admite `workflow_dispatch` y encadena entregas de datos
+mediante `workflow_run`. Solo opera sobre `main` y
 serializa los despliegues de producción. Un fallo anterior al último paso no llama a Cloudflare
 y, por tanto, la publicación vigente permanece intacta. Cloudflare conserva además despliegues
 de producción anteriores para recuperación.
@@ -27,7 +28,7 @@ de producción anteriores para recuperación.
    ```
 
    No conectar la integración Git de Cloudflare: el único camino de publicación previsto es el
-   workflow manual de GitHub Actions. Si ya existe un proyecto conectado a Git, desactivar los
+   publicador de GitHub Actions. Si ya existe un proyecto conectado a Git, desactivar los
    despliegues automáticos de producción y preview antes de usar Wrangler.
 
 3. En Cloudflare, crear un API Token personalizado limitado a la cuenta elegida y con un único
@@ -84,23 +85,23 @@ precios; el manifiesto mantiene por separado fechas de descarga y métricas de e
   Wrangler, salvo que una ejecución manual solicite expresamente publicar cambios de código.
 
 La opción manual `force_deploy` permite publicar una nueva versión del código cuando los datos de
-MITECO son idénticos. No evita ninguna protección: el manifiesto publicado debe recuperarse y
-validarse, MITECO debe responder con un conjunto válido y se ejecutan las mismas pruebas,
-preparación de datos, build y controles previos a Wrangler. El workflow y la política ejecutada en
+las fuentes son idénticos. No evita ninguna protección: debe recuperarse y validarse
+la referencia publicada y seleccionarse un conjunto válido por fuente, nuevo o recuperado.
+Se ejecutan las mismas pruebas, preparación, build y controles previos a Wrangler. El workflow y la política ejecutada en
 Node comprueban de forma independiente que el evento sea `workflow_dispatch`; una ejecución
 programada nunca puede forzar la publicación.
 
-El máximo teórico es de 6 comprobaciones diarias: entre 168 y 186 ejecuciones en un mes de 28 a
-31 días. Solo las que detectan cambios consumen un despliegue de Pages, por lo que el máximo de
-186 queda por debajo del límite documentado de 500 despliegues mensuales del plan Free. Los
-runners estándar son gratuitos mientras el repositorio sea público; si pasa a privado, las
-ejecuciones consumirán la cuota de minutos de la cuenta y deberán revisarse antes de mantener el
-cron. No se añade almacenamiento de pago.
+El cron regular solicita hasta 186 comprobaciones en un mes de 31 días. Se añaden
+hasta 31 entregas diarias RIPREE y una mensual mediante `workflow_run`: 218 antes
+de ejecuciones manuales. Una ejecución no siempre construye o despliega. Los
+[presupuestos y condiciones de coste cero](ripree-automation.md#condiciones-de-coste-cero)
+incluyen almacenamiento compartido y límites de activos; no activar servicios de pago.
+Los runners estándar requieren conservar el repositorio público para este modelo.
 
 Con el histórico activado (`HISTORY_ENABLED=true`, véase [price-history.md](price-history.md)), los
 controles y el build se ejecutan también con precios idénticos para registrar el día, y se
 despliega si el histórico gana o actualiza un día. Cada ejecución sigue desplegando como mucho una
-vez, así que el máximo mensual no cambia. Sin la variable se conserva el histórico ya publicado, sin registrar observaciones nuevas.
+vez; las entregas encadenadas cuentan en el presupuesto anterior. Sin la variable se conserva el histórico ya publicado, sin registrar observaciones nuevas.
 
 ## Ejecución manual
 
@@ -115,8 +116,11 @@ La opción antigua `allow_missing_published_manifest` se retira: este es un publ
 de un sitio existente, no un bootstrap sin referencias. Para una instalación nueva
 se necesita preparar y validar explícitamente un conjunto inicial completo.
 
-El workflow no responde a `push` ni a `pull_request`: fusionar cambios de código en `main` no los
-publica hasta la siguiente ejecución que despliegue (por cambio de datos o por `force_deploy`).
+El workflow no responde directamente a `push` ni a `pull_request`. También recibe
+`workflow_run` tras entregas correctas de RIPREE o del histórico mensual, originadas
+por cron o ejecución manual en `main` y en este repositorio; RIPREE exige su interruptor.
+Fusionar código no confirma su publicación: debe terminar una ejecución que despliegue
+por cambios de datos, históricos o una solicitud manual de `force_deploy`.
 
 ## Protección de los datos publicados
 

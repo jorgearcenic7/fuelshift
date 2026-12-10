@@ -1,7 +1,8 @@
 # Contratos de rutas y ahorro
 
-Estas reglas orientan tareas posteriores autorizadas; no aprueban proveedor,
-infraestructura, algoritmo ni una fórmula económica definitiva.
+Estas reglas orientan tareas de rutas autorizadas. Las decisiones vigentes y su
+estado están en el [índice de ADR](../../../../docs/decisions/README.md); esta guía
+no aprueba cambios de proveedor, infraestructura, algoritmo ni fórmula económica.
 
 - Distinguir coordenadas de la fuente, coordenadas del proveedor y orden de ejes;
   documentar su sistema de referencia y validar rangos. No mezclar grados y metros.
@@ -28,4 +29,5 @@ infraestructura, algoritmo ni una fórmula económica definitiva.
 
 El contrato propuesto debe permitir probar, sin red, estaciones cercanas pero
 inaccesibles, desvíos no rentables, precios ausentes, unidades incompatibles y fallos
-del servicio. Proveedor y Workers quedan sujetos a una ADR posterior.
+del servicio. Cambiar contrato, límites o presupuesto del Worker exige una nueva
+ADR aprobada; no se reescribe la ADR 0007.

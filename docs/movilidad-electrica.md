@@ -7,8 +7,9 @@ en producción con 12.178 emplazamientos, según confirmación del propietario p
 la [ADR 0011](decisions/0011-planificador-electrico-unificado.md), de 5 de diciembre
 de 2026. No se ha comprobado producción de nuevo durante esta redacción. Los
 recuentos históricos de descargas que siguen mantienen sus fechas originales.
-REVE permanece desactivado. El [plan de implementación](planificador-electrico-plan.md)
-ordena el contrato 1.2.0, la arquitectura común y el futuro motor eléctrico.
+REVE permanece desactivado. El [plan histórico](planificador-electrico-plan.md)
+registra el orden de migración. El [dominio eléctrico](../src/domain/electric-trip-plan/README.md)
+y su integración están incorporados al código; su despliegue no se acredita aquí.
 
 ## Fuentes verificadas (30/11/2026)
 
@@ -36,7 +37,7 @@ La concesión de acceso mencionaba un límite de «5 peticiones/hora». La espec
 de la API, descargada sin clave el 30/11/2026 dos veces con el mismo contenido (SHA-256
 `f8656600f093685b5769af515117f5177011c79cd75467525f2a87ca31ec46c6`, ETag
 `W/"f8656600f093685b5769af515117f517"`), lo precisa en `info.description`: «Clientes con rol normal: **5** peticiones por consulta y hora, y
-**1.000** peticiones en total por hora […] Al superar cualquiera de los límites se devuelve
+**1.000** peticiones en total por hora \[…\] Al superar cualquiera de los límites se devuelve
 HTTP 429 hasta que se restablezca la ventana horaria». La «consulta» es la URL canónica, así
 que cada página (`page=N`) cuenta por separado. FuelShift deja margen: 4 por URL y 900 por
 hora (`ReveQuota`).
@@ -285,11 +286,12 @@ Se comprobarán con la primera consulta autorizada, una página por recurso:
 
 1. **Mapa único** implementado y catálogo RIPREE ya publicado; la
    [automatización](ripree-automation.md) conserva su control operativo y respaldos.
-2. **Planificador eléctrico unificado**: diseño D1–D7 aprobado en ADR 0011,
-   implementación pendiente según su [plan de PR](planificador-electrico-plan.md).
-   Primero compatibilidad y arquitectura; después dominio y optimizador; por
-   último integración visual. Rápida y equilibrada no requieren tarifas; económica
-   exige precios suficientes y admite tarifas personalizadas identificadas.
+2. **Planificador eléctrico unificado**: dominio, optimizador e integración visual
+   implementados según el [CHANGELOG](../CHANGELOG.md), sin acreditar aquí su despliegue.
+   El [plan histórico](planificador-electrico-plan.md) conserva las dependencias.
+   Rápida y equilibrada no requieren tarifas; económica exige precios suficientes,
+   admite tarifas personales identificadas y aplica la tolerancia de la
+   [ADR 0012](decisions/0012-tolerancia-economica-electrica.md).
 3. **REVE** sigue desactivado y no es una dependencia de este plan. Una eventual
    activación requiere autorización específica; no se presupone aprobada ni se
    activa para completar precios desconocidos.

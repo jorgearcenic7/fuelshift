@@ -72,14 +72,14 @@ Permisos del job: `contents: read`, `actions: read` (leer las ejecuciones de la 
 
 Lo primero es mirar qué fila de la tabla falla:
 
-| Fallo                              | Qué hacer                                                                                                                                                                                                                   |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Páginas o recursos estáticos       | Revisar el último despliegue en **Cloudflare > Workers & Pages > fuelshift > Deployments**. Si está roto, **Rollback to this deployment** al último correcto. Mirar también el estado de Cloudflare.                        |
-| Antigüedad de los datos            | Ver **Actions > Actualización MITECO**: ¿se está ejecutando? Si GitHub desactivó el cron (60 días sin actividad en el repositorio), volver a habilitarlo. Si solo hay retraso, lanzarlo a mano.                             |
-| Ejecuciones de la ingesta          | Abrir la ejecución fallida y ver el paso: MITECO caído o con datos incompletos (se reintenta solo), tests, build o Wrangler (credenciales). Ver [deployment-cloudflare.md](deployment-cloudflare.md#fallos-y-recuperación). |
-| Manifiesto o archivos provinciales | Publicación incoherente: rollback en Cloudflare al último despliegue correcto y relanzar la ingesta.                                                                                                                        |
-| Estadísticas                       | Igual que el anterior: el build se publicó a medias o mezclado.                                                                                                                                                             |
-| Histórico diario                   | Ver el job `registrar-historico` y la rama `data/historico`. Ver [price-history.md](price-history.md#errores-y-recuperación).                                                                                               |
+| Fallo                              | Qué hacer                                                                                                                                                                                                                                |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Páginas o recursos estáticos       | Revisar el último despliegue en **Cloudflare > Workers & Pages > fuelshift > Deployments**. Si está roto, **Rollback to this deployment** al último correcto. Mirar también el estado de Cloudflare.                                     |
+| Antigüedad de los datos            | Ver **Actions > Actualización MITECO**: ¿se está ejecutando? Si GitHub desactivó el cron (60 días sin actividad en el repositorio), volver a habilitarlo. Si solo hay retraso, lanzarlo a mano.                                          |
+| Ejecuciones de la ingesta          | Abrir la ejecución fallida y ver el paso: MITECO caído o con datos incompletos (se reintenta solo), tests, build o Wrangler (credenciales). Ver [deployment-cloudflare.md](deployment-cloudflare.md#protección-de-los-datos-publicados). |
+| Manifiesto o archivos provinciales | Publicación incoherente: rollback en Cloudflare al último despliegue correcto y relanzar la ingesta.                                                                                                                                     |
+| Estadísticas                       | Igual que el anterior: el build se publicó a medias o mezclado.                                                                                                                                                                          |
+| Histórico diario                   | Ver el job `registrar-historico` y la rama `data/historico`. Ver [price-history.md](price-history.md#errores-y-recuperación).                                                                                                            |
 
 ### Conservación de los datos válidos
 

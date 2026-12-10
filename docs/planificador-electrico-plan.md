@@ -1,11 +1,12 @@
 # Plan de implementación del planificador eléctrico unificado
 
-Plan definitivo para las decisiones aprobadas en la
-[ADR 0011](decisions/0011-planificador-electrico-unificado.md). La decisión está
-aceptada; **ninguna de las PR de implementación se ejecuta en esta fase**.
-Cada una tendrá contrato breve, pruebas proporcionales, revisión independiente y
-verificación por el propietario antes de las operaciones Git y de publicación.
-No se amplía el alcance automáticamente por aprobar este plan.
+Plan histórico del 5 de diciembre de 2026 para las decisiones aprobadas en la
+[ADR 0011](decisions/0011-planificador-electrico-unificado.md). Se conserva la división
+en entregas para interpretar contratos, pruebas y dependencias de la migración.
+Los futuros y referencias a PR describen el plan original, no trabajo pendiente actual.
+El [CHANGELOG](../CHANGELOG.md) y el [dominio eléctrico](../src/domain/electric-trip-plan/README.md)
+documentan la implementación incorporada, incluida la integración visual. Este plan
+no acredita su despliegue ni autoriza nuevas operaciones Git o de publicación.
 
 ## Orden y dependencias
 

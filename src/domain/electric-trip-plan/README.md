@@ -1,8 +1,8 @@
-# Dominio eléctrico puro — PR 4–5, ADR 0011
+# Dominio eléctrico y optimización — ADR 0011
 
 Las reglas no consultan fuentes, navegador ni almacenamiento. El adaptador de
-planificación usa el proveedor de rutas inyectado y la orquestación de PR 2.
-El motor está disponible en dominio y PR 6 lo integra en el planificador único
+planificación usa el proveedor de rutas inyectado y la orquestación compartida.
+El motor está integrado en el planificador único
 de `/rutas/`. El cálculo eléctrico y la carga del catálogo se ejecutan en un
 Web Worker del navegador: no es otro servicio ni cambia el Worker de rutas.
 Las identidades de RIPREE permanecen separadas: no se fusionan emplazamientos,
@@ -10,7 +10,7 @@ EVSE o conectores.
 
 ## Entradas, unidades y validación
 
-`ElectricVehicle` amplía las entradas eléctricas de PR 2. Capacidad **útil** en
+`ElectricVehicle` amplía las entradas eléctricas compartidas. Capacidad **útil** en
 kWh, consumo desde batería en kWh/100 km, SOC y reserva como fracciones 0–1,
 potencias en kW y tiempo DC 10–80 % en segundos efectivos. No se convierten litros,
 porcentajes 0–100, MJ ni potencias de otro lado de referencia implícitamente.
@@ -102,7 +102,7 @@ Las fixtures son sintéticas. Se cubren continuidad, extremos, límites de poten
 τ = 1 y próximo a 0/1, calibración inversa, balance 60 kWh/1800 s, monotonía,
 reserva, AC independiente, coherencia, prioridades, ambigüedad y datos ausentes.
 
-## Optimización y validación de PR 5
+## Optimización y validación
 
 `selectElectricCandidates` reparte hasta quince instalaciones compatibles por
 ventanas del corredor; las celdas espaciales solo distribuyen el cupo. Conserva

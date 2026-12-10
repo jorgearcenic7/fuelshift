@@ -12,7 +12,12 @@ Las fronteras se comprueban en [ESLint](../../eslint.config.mjs).
 - `map/`: reglas geográficas de navegación y territorios.
 - `electric-trip-plan/`: dominio eléctrico puro de batería, consumo, curvas AC/DC,
   coherencia por conector y tarifas personales; selección, optimización acotada y
-  validación energética de rutas (ADR 0011, PR 4–5), sin interfaz visual.
+  validación energética de rutas (ADR 0011); la interfaz visual vive en `components/`.
+
+El [mapa de calor](price-heatmap.ts) representa una media ponderada con núcleo
+gaussiano de σ = 8 km. La escala nacional usa los percentiles 5 y 95 y se conserva
+al filtrar, para que un mismo precio mantenga su color. Es un cálculo de FuelShift,
+no una medición oficial continua del territorio.
 
 `refuel/` contiene el motor de repostaje por carretera: contrato común de proveedores de
 rutas, preselección de candidatas, coste y ahorro neto frente a una referencia, y

@@ -21,49 +21,36 @@ de la tarea y las referencias necesarias, no todos los archivos enlazados.
 Las rutas de esta tabla son puntos de entrada, no una lista de lectura obligatoria.
 Las pruebas son una selección inicial; ampliar según el riesgo del cambio.
 
-| Tarea                                    | Código y contrato                                                                                            | Referencias                                                                                                                                                                            | Pruebas iniciales                                                       |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Páginas, navegación y privacidad         | `src/app/`, `src/components/layout/`                                                                         | [Diseño](DESIGN.md), [cabeceras](docs/security-headers.md)                                                                                                                             | Test vecino, lint y tipos; E2E de regresión si cambia interacción       |
-| Mapa, filtros, ranking y calor           | `src/components/map/fuel-map-app.tsx`, `station-map.tsx`; `src/domain/stations.ts`, `price-heatmap.ts`       | [ADR 0004](docs/decisions/0004-proveedor-de-mapa.md), [diseño](DESIGN.md)                                                                                                              | Vitest del dominio afectado; `e2e/regresion.spec.ts`                    |
-| Cargadores y mapa conjunto               | `src/domain/charging.ts`, `src/data/charging.ts`, `src/components/map/charging-*`, `energy-layers.ts`        | [ADR 0010](docs/decisions/0010-mapa-energetico-unificado.md), [recarga](docs/movilidad-electrica.md)                                                                                   | Tests `charging.test.ts`; `e2e/mapa-energetico.spec.ts`                 |
-| Repostaje cercano o desvío de una parada | `src/domain/refuel/`, `src/components/refuel/`                                                               | [ADR 0007](docs/decisions/0007-intermediario-de-rutas.md), [investigación de rutas](docs/rutas-research.md)                                                                            | Vitest de `src/domain/refuel` y pruebas de la UI afectada               |
-| Planificador de varias paradas           | `src/domain/trip-plan/`, `src/domain/routes/`, `src/components/routes/`                                      | [ADR 0008](docs/decisions/0008-motor-de-varias-paradas.md), [ADR 0011](docs/decisions/0011-planificador-electrico-unificado.md), [plan eléctrico](docs/planificador-electrico-plan.md) | Vitest de ambos dominios; `e2e/rutas.spec.ts` con Worker simulado       |
-| Proveedor, caché y cuotas de rutas       | `src/data/road-routing/`, `src/domain/refuel/routing-api.ts`, `workers/routing/`                             | [Instrucciones del Worker](workers/routing/AGENTS.md), ADR 0007/0008                                                                                                                   | Vitest de adaptadores y `workers/routing/test/`                         |
-| Comparador energético                    | `src/components/comparison/`, `src/domain/energy-comparison.ts`, `comparator-link.ts`, `fuel-units.ts`       | [Diseño](DESIGN.md)                                                                                                                                                                    | Tests de cálculo y unidades; regresión del comparador                   |
-| Estadísticas e históricos                | `src/components/statistics/`, `src/data/*history.ts`, `src/domain/*history.ts`                               | [Diario](docs/price-history.md), [mensual](docs/miteco-monthly-history.md), [ADR 0006](docs/decisions/0006-estadisticas-en-un-solo-lugar.md)                                           | Vitest vecino; Pytest mensual o tests del script si cambia el productor |
-| Ingesta de carburantes                   | `pipeline/src/fuelshift_data/pipeline.py`, `normalization.py`, `generation.py`                               | [Fuente MITECO](docs/data-contract.md), [salida estática](docs/static-data-contract.md)                                                                                                | Pytest de descarga, normalización, generación y contrato; Ruff          |
-| Ingesta y contrato RIPREE                | `pipeline/src/fuelshift_data/charging/`, `scripts/charging-dataset.mjs`, `scripts/prepare-charging-data.mjs` | [Contratos](contracts/README.md), [ADR 0009](docs/decisions/0009-datos-de-recarga-electrica.md), ADR 0010                                                                              | Pytest de recarga/contrato; Vitest del preparador y lectores            |
-| Preparación, publicación y vigilancia    | `.github/workflows/`, script concreto de `scripts/`                                                          | [Despliegue](docs/deployment-cloudflare.md), [monitorización](docs/monitoring.md), [ADR 0005](docs/decisions/0005-almacen-del-historico.md)                                            | Tests del script; validación de artefactos sin red ni publicación       |
-| Instrucciones, perfiles y skills         | `AGENTS.md`, `.agents/skills/`, adaptadores `.claude/` y `.codex/`                                           | [Metodología](docs/desarrollo-ia.md), [ECC](docs/codex-ecc.md)                                                                                                                         | Enlaces, formato y coherencia; sintaxis de perfiles solo si cambian     |
+| Tarea                                    | Código y contrato                                                                                            | Referencias                                                                                                                                                                                   | Pruebas iniciales                                                       |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Páginas, navegación y privacidad         | `src/app/`, `src/components/layout/`                                                                         | [Diseño](DESIGN.md), [cabeceras](docs/security-headers.md)                                                                                                                                    | Test vecino, lint y tipos; E2E de regresión si cambia interacción       |
+| Mapa, filtros, ranking y calor           | `src/components/map/fuel-map-app.tsx`, `station-map.tsx`; `src/domain/stations.ts`, `price-heatmap.ts`       | [ADR 0004](docs/decisions/0004-proveedor-de-mapa.md), [diseño](DESIGN.md)                                                                                                                     | Vitest del dominio afectado; `e2e/regresion.spec.ts`                    |
+| Cargadores y mapa conjunto               | `src/domain/charging.ts`, `src/data/charging.ts`, `src/components/map/charging-*`, `energy-layers.ts`        | [ADR 0010](docs/decisions/0010-mapa-energetico-unificado.md), [recarga](docs/movilidad-electrica.md)                                                                                          | Tests `charging.test.ts`; `e2e/mapa-energetico.spec.ts`                 |
+| Repostaje cercano o desvío de una parada | `src/domain/refuel/`, `src/components/refuel/`                                                               | [ADR 0007](docs/decisions/0007-intermediario-de-rutas.md), [investigación de rutas](docs/rutas-research.md)                                                                                   | Vitest de `src/domain/refuel` y pruebas de la UI afectada               |
+| Planificador de varias paradas           | `src/domain/trip-plan/`, `src/domain/routes/`, `src/components/routes/`                                      | [ADR 0008](docs/decisions/0008-motor-de-varias-paradas.md), [ADR 0011](docs/decisions/0011-planificador-electrico-unificado.md), [dominio eléctrico](src/domain/electric-trip-plan/README.md) | Vitest de ambos dominios; `e2e/rutas.spec.ts` con Worker simulado       |
+| Proveedor, caché y cuotas de rutas       | `src/data/road-routing/`, `src/domain/refuel/routing-api.ts`, `workers/routing/`                             | [Instrucciones del Worker](workers/routing/AGENTS.md), ADR 0007/0008                                                                                                                          | Vitest de adaptadores y `workers/routing/test/`                         |
+| Comparador energético                    | `src/components/comparison/`, `src/domain/energy-comparison.ts`, `comparator-link.ts`, `fuel-units.ts`       | [Diseño](DESIGN.md)                                                                                                                                                                           | Tests de cálculo y unidades; regresión del comparador                   |
+| Estadísticas e históricos                | `src/components/statistics/`, `src/data/*history.ts`, `src/domain/*history.ts`                               | [Diario](docs/price-history.md), [mensual](docs/miteco-monthly-history.md), [ADR 0006](docs/decisions/0006-estadisticas-en-un-solo-lugar.md)                                                  | Vitest vecino; Pytest mensual o tests del script si cambia el productor |
+| Ingesta de carburantes                   | `pipeline/src/fuelshift_data/pipeline.py`, `normalization.py`, `generation.py`                               | [Fuente MITECO](docs/data-contract.md), [salida estática](docs/static-data-contract.md)                                                                                                       | Pytest de descarga, normalización, generación y contrato; Ruff          |
+| Ingesta y contrato RIPREE                | `pipeline/src/fuelshift_data/charging/`, `scripts/charging-dataset.mjs`, `scripts/prepare-charging-data.mjs` | [Contratos](contracts/README.md), [ADR 0009](docs/decisions/0009-datos-de-recarga-electrica.md), ADR 0010                                                                                     | Pytest de recarga/contrato; Vitest del preparador y lectores            |
+| Preparación, publicación y vigilancia    | `.github/workflows/`, script concreto de `scripts/`                                                          | [Despliegue](docs/deployment-cloudflare.md), [monitorización](docs/monitoring.md), [ADR 0005](docs/decisions/0005-almacen-del-historico.md)                                                   | Tests del script; validación de artefactos sin red ni publicación       |
+| Instrucciones, perfiles y skills         | `AGENTS.md`, `.agents/skills/`, adaptadores `.claude/` y `.codex/`                                           | [Metodología](docs/desarrollo-ia.md), [ECC](docs/codex-ecc.md)                                                                                                                                | Enlaces, formato y coherencia; sintaxis de perfiles solo si cambian     |
 
 ## Elegir las comprobaciones
 
-La referencia de selección es [comprobaciones de FuelShift](.agents/skills/fuelshift-quality-gate/references/comprobaciones.md).
-Confirmar comandos en [package.json](package.json), [pyproject.toml](pyproject.toml)
-y [CI](.github/workflows/ci.yml). Estos ejemplos no autorizan instalaciones ni servicios:
+Consultar [comprobaciones de FuelShift](.agents/skills/fuelshift-quality-gate/references/comprobaciones.md)
+y los comandos de [desarrollo local](docs/desarrollo-local.md). Confirmar scripts
+actuales en `package.json`, `pyproject.toml` y CI; no instalar ni descargar por defecto.
 
-```text
-npm run lint
-npm run typecheck
-npm test -- src/domain/charging.test.ts src/data/charging.test.ts
-npm test -- workers/routing/test
-python -m pytest pipeline/tests/test_contract.py
-python -m ruff check pipeline
-python -m ruff format --check pipeline
-```
+Para E2E, usar siempre `npm run build:e2e` y Worker simulado. Cada ejecución exige
+`--output` con una carpeta nueva, inexistente y fuera del repositorio; nunca
+`test-results/` ni sus subcarpetas. Usar el [ejemplo PowerShell](docs/desarrollo-local.md#e2e-con-worker-simulado),
+generando otra ruta cada vez. No eludir el guard ni usar claves o cuota reales.
 
-Usar el entorno Python ya preparado; en PowerShell, `npm.cmd` si la política impide
-ejecutar `npm.ps1`. Para E2E, preparar `npm run build:e2e` y ejecutar únicamente los
-specs pertinentes con `npm run test:e2e -- e2e/regresion.spec.ts`. El guard de
-`e2e/global-setup.ts` rechaza builds que apunten al Worker real; no eludirlo.
-Si faltan datos o herramientas, declarar la limitación: no descargar ni instalar
-automáticamente. Capturas y rendimiento son pruebas bajo demanda, no sustituyen
-las funcionales. Para cierre de una PR funcional, aplicar además los checks de CI.
-
-Para cambios solo documentales, comprobar enlaces locales, UTF-8/LF, formato y
-`git diff --check`; no hace falta ejecutar la aplicación. Revisar también los
-archivos nuevos: no aparecen en el diff habitual. El perfil revisor restringido
-recibe las evidencias del coordinador, conforme a la metodología.
+Para documentación, comprobar enlaces, anclas, UTF-8/LF, formato y `git diff --check`,
+incluidos los archivos nuevos. No hace falta ejecutar la aplicación. Capturas y
+rendimiento son comprobaciones bajo demanda; para cambios funcionales, aplicar los
+checks de CI pertinentes. El revisor restringido recibe evidencias, no ejecuta comandos.
 
 ## Evitar exploraciones de artefactos
 
