@@ -4,6 +4,16 @@ import { mockRouting, type RoutingMockOptions } from "./routing-mock";
 
 export const isMobileProject = (name: string) => name.includes("movil");
 
+/**
+ * Espera a que la pantalla de carga de la portada se retire: hasta entonces la
+ * aplicación es inerte y no recibe clics ni texto.
+ */
+export async function waitForMapApp(page: Page) {
+  await expect(page.locator('[data-boot="done"]')).toBeAttached({
+    timeout: 45_000,
+  });
+}
+
 /** Abre el planificador con el servicio simulado y espera a los precios oficiales. */
 export async function openPlanner(
   page: Page,

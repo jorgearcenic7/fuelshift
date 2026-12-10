@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 
+import { FeedbackProvider } from "@/components/feedback/feedback-provider";
+
 import { pageMetadata, SITE_NAME, SITE_URL } from "./site-metadata";
 
 // Overpass (OFL) autoalojada: solo el subconjunto latino y el eje de peso
@@ -51,7 +53,10 @@ export default function RootLayout({
 }: Readonly<{ children: ReactNode }>) {
   return (
     <html lang="es" className={overpass.variable}>
-      <body>{children}</body>
+      <body>
+        {/* Sugerencias: sin servicio configurado no añade nada a la página. */}
+        <FeedbackProvider>{children}</FeedbackProvider>
+      </body>
     </html>
   );
 }

@@ -1,3 +1,4 @@
+import { FeedbackLink } from "@/components/feedback/feedback-triggers";
 import { PriceUnitLabel } from "@/components/price-unit";
 import { getBrandIdentity } from "@/domain/brands";
 import { buildComparatorHref } from "@/domain/comparator-link";
@@ -288,6 +289,12 @@ export function StationDetail({
         MITECO comunica una fecha global del conjunto, no una fecha individual
         para esta estación o cada precio.
       </p>
+      <FeedbackLink
+        className="self-start"
+        options={{ category: "data-error", stationId: station.id }}
+      >
+        ¿Precio incorrecto? Avísanos
+      </FeedbackLink>
     </div>
   );
 }

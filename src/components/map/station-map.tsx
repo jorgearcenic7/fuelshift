@@ -195,6 +195,11 @@ interface StationMapProps {
   refuel?: RefuelFeatureCollection | null;
   refuelFocusId?: string | null;
   onRefuelSelect?: (stationId: string) => void;
+  /**
+   * Primer desenlace del mapa base: "ready" al terminar la primera carga o
+   * "failed" si el estilo del proveedor no llega. Lo usa la pantalla de carga.
+   */
+  onBaseMapStatus?: (status: "ready" | "failed") => void;
 }
 
 const NO_CHARGERS: readonly ChargingSiteSummary[] = [];
@@ -217,6 +222,7 @@ export function StationMap({
   refuel = null,
   refuelFocusId = null,
   onRefuelSelect,
+  onBaseMapStatus,
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -225,6 +231,7 @@ export function StationMap({
   const onSelectRef = useRef(onSelect);
   const onHoverChangeRef = useRef(onHoverChange);
   const onBoundsChangeRef = useRef(onBoundsChange);
+  const onBaseMapStatusRef = useRef(onBaseMapStatus);
   const fuelRef = useRef(fuel);
   const [providerError, setProviderError] = useState(false);
   // Sin la selección: elegir una instalación no reconstruye el GeoJSON.
@@ -351,6 +358,9 @@ export function StationMap({
   useEffect(() => {
     onBoundsChangeRef.current = onBoundsChange;
   }, [onBoundsChange]);
+  useEffect(() => {
+    onBaseMapStatusRef.current = onBaseMapStatus;
+  }, [onBaseMapStatus]);
 
   const stationsById = useMemo(
     () => new Map(stations.map((station) => [station.id, station])),
@@ -436,7 +446,9 @@ export function StationMap({
     // Un fallo aislado de una tesela no inutiliza el mapa; solo se avisa si el
     // estilo del proveedor no llega a cargarse.
     map.on("error", () => {
-      if (!styleLoaded) setProviderError(true);
+      if (styleLoaded) return;
+      setProviderError(true);
+      onBaseMapStatusRef.current?.("failed");
     });
     configureCameraGestures(map);
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
@@ -459,7 +471,9 @@ export function StationMap({
     map.on("resize", emitBounds);
 
     const timeout = window.setTimeout(() => {
-      if (!map.loaded()) setProviderError(true);
+      if (map.loaded()) return;
+      setProviderError(true);
+      if (!styleLoaded) onBaseMapStatusRef.current?.("failed");
     }, 12_000);
 
     // Un único tooltip, reutilizado por grupos y estaciones.
@@ -514,6 +528,7 @@ export function StationMap({
       window.clearTimeout(timeout);
       setProviderError(false);
       emitBounds();
+      onBaseMapStatusRef.current?.("ready");
       // El mapa de calor queda bajo las etiquetas del mapa base para no tapar
       // los nombres de lugares. No es clicable: es una estimación visual.
       const firstLabelLayer = map

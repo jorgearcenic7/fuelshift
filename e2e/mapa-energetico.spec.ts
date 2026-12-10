@@ -5,7 +5,7 @@ import {
   SHARED_POINT,
   type ChargingScenario,
 } from "./charging-mock";
-import { isMobileProject } from "./helpers";
+import { isMobileProject, waitForMapApp } from "./helpers";
 import { mockRouting } from "./routing-mock";
 
 // Mapa energético: gasolineras (datos MITECO del build) y puntos de recarga
@@ -26,6 +26,7 @@ async function openMap(
   const charging = await mockCharging(page, scenario);
   const routing = await mockRouting(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
+  await waitForMapApp(page);
   await expect(page.locator("[data-station-row]").first()).toBeAttached({
     timeout: 45_000,
   });
@@ -60,7 +61,9 @@ test.describe("mapa energético", () => {
       page,
       isMobileProject(testInfo.project.name),
     );
-    await expect(page.getByText("4 puntos de recarga")).toBeVisible();
+    await expect(
+      page.getByText("4 emplazamientos de recarga en España"),
+    ).toBeVisible();
     await expect(fuelToggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(chargingToggle(page)).toHaveAttribute("aria-pressed", "true");
     // El ranking y el mapa de calor de carburantes siguen ahí.
@@ -76,9 +79,11 @@ test.describe("mapa energético", () => {
     page,
   }, testInfo) => {
     await openMap(page, isMobileProject(testInfo.project.name));
-    await expect(page.getByText("4 puntos de recarga")).toBeVisible();
+    await expect(
+      page.getByText("4 emplazamientos de recarga en España"),
+    ).toBeVisible();
     // El recuento de gasolineras aparece al terminar la carga provincial.
-    await expect(page.getByText(/estaciones cargadas/)).toBeVisible({
+    await expect(page.getByText(/gasolineras en España/)).toBeVisible({
       timeout: 45_000,
     });
     const fuelCount = (await fuelToggle(page).textContent()) ?? "";
@@ -162,7 +167,9 @@ test.describe("mapa energético", () => {
   }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
     await openMap(page, mobile);
-    await expect(page.getByText("4 puntos de recarga")).toBeVisible();
+    await expect(
+      page.getByText("4 emplazamientos de recarga en España"),
+    ).toBeVisible();
     // Sin gasolineras, para que solo queden los dos cargadores de Sol.
     await fuelToggle(page).click();
     if (mobile) await page.locator("[data-sheet-toggle]").click();
@@ -236,7 +243,7 @@ test.describe("mapa energético", () => {
       "index-missing",
     );
     await expect(
-      page.getByText("Puntos de recarga: datos aún no publicados"),
+      page.getByText("Emplazamientos de recarga: datos aún no publicados"),
     ).toBeVisible();
     await expect(chargingToggle(page)).toBeDisabled();
     await expect(page.locator("[data-station-row]").first()).toBeVisible();
@@ -254,6 +261,7 @@ test.describe("mapa energético", () => {
       route.fulfill({ status: 500, body: "" }),
     );
     await page.goto("/", { waitUntil: "domcontentloaded" });
+    await waitForMapApp(page);
     await expect(
       page.getByRole("alert").filter({
         hasText: "Precios de carburantes no disponibles",
@@ -265,7 +273,9 @@ test.describe("mapa energético", () => {
     if (isMobileProject(testInfo.project.name)) {
       await page.locator("[data-sheet-toggle]").click();
     }
-    await expect(page.getByText("4 puntos de recarga")).toBeVisible();
+    await expect(
+      page.getByText("4 emplazamientos de recarga en España"),
+    ).toBeVisible();
     await showChargingList(page);
     await chargingRows(page).filter({ hasText: "Retiro Rápida" }).click();
     await expect(page.locator("[data-charging-detail]")).toContainText(
@@ -278,7 +288,7 @@ test.describe("mapa energético", () => {
   }, testInfo) => {
     await openMap(page, isMobileProject(testInfo.project.name), "index-error");
     await expect(
-      page.getByText("Puntos de recarga no disponibles"),
+      page.getByText("Emplazamientos de recarga no disponibles"),
     ).toBeVisible();
     await expect(page.locator("[data-station-row]").first()).toBeVisible();
     await expect(
@@ -335,6 +345,7 @@ test.describe("mapa energético", () => {
     await mockCharging(page);
     const routing = await mockRouting(page, { delayMs: 1_500 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
+    await waitForMapApp(page);
     await expect(page.locator("[data-station-row]").first()).toBeAttached({
       timeout: 45_000,
     });
@@ -366,7 +377,9 @@ test.describe("mapa energético", () => {
       page,
       isMobileProject(testInfo.project.name),
     );
-    await expect(page.getByText("4 puntos de recarga")).toBeVisible();
+    await expect(
+      page.getByText("4 emplazamientos de recarga en España"),
+    ).toBeVisible();
     const search = page.getByRole("searchbox", {
       name: "Estación, operador, dirección o municipio",
     });
@@ -390,7 +403,9 @@ test.describe("mapa energético", () => {
   }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
     await openMap(page, mobile);
-    await expect(page.getByText("4 puntos de recarga")).toBeVisible();
+    await expect(
+      page.getByText("4 emplazamientos de recarga en España"),
+    ).toBeVisible();
     // Toledo Plaza: Tipo 2 a 11 kW y un CCS2 incoherente; ningún CHAdeMO.
     const toledo = { latitude: 39.8628, longitude: -4.0273 };
     const rendered = () =>
@@ -422,7 +437,9 @@ test.describe("mapa energético", () => {
     page,
   }, testInfo) => {
     await openMap(page, isMobileProject(testInfo.project.name));
-    await expect(page.getByText("4 puntos de recarga")).toBeVisible();
+    await expect(
+      page.getByText("4 emplazamientos de recarga en España"),
+    ).toBeVisible();
     await showChargingList(page);
     // Toledo declara 400 kW (incoherente) y 11 kW: va al final, por sus 11 kW.
     const toledo = chargingRows(page).filter({ hasText: "Toledo Plaza" });
@@ -457,7 +474,9 @@ test.describe("mapa energético", () => {
 
   test("ocultar un tipo deja el otro intacto", async ({ page }, testInfo) => {
     await openMap(page, isMobileProject(testInfo.project.name));
-    await expect(page.getByText("4 puntos de recarga")).toBeVisible();
+    await expect(
+      page.getByText("4 emplazamientos de recarga en España"),
+    ).toBeVisible();
     await fuelToggle(page).click();
     await expect(fuelToggle(page)).toHaveAttribute("aria-pressed", "false");
     await expect(

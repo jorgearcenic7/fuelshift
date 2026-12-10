@@ -18,6 +18,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0010](0010-mapa-energetico-unificado.md)        | Mapa energético: índice nacional de recarga y detalle bajo demanda   | Propuesta             |
 | [0011](0011-planificador-electrico-unificado.md) | Planificador eléctrico unificado y migración compatible de recarga   | Aceptada              |
 | [0012](0012-tolerancia-economica-electrica.md)   | Tolerancia económica de 0,50 € en la estrategia eléctrica            | Aceptada              |
+| [0013](0013-sugerencias.md)                      | Sugerencias: Worker independiente, D1 y Turnstile                    | Aceptada parcialmente |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
 registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)

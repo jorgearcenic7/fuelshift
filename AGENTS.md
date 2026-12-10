@@ -16,7 +16,7 @@ Crear una aplicación web pública de precios oficiales de carburantes y recarga
 ## Stack
 
 Next.js App Router con exportación estática, React 19/TypeScript estricto, Tailwind CSS 4, MapLibre GL JS y gráficos SVG propios (sin librería de gráficos).
-Python 3.12 con Pydantic; salida en JSON estático validado con JSON Schema, sin base de datos.
+Python 3.12 con Pydantic; salida en JSON estático validado con JSON Schema, sin base de datos para los datos publicados. Única excepción: D1 exclusivamente para las sugerencias recibidas ([ADR 0013](docs/decisions/0013-sugerencias.md)); ningún otro dato ni servicio puede usarla.
 GitHub Actions, Cloudflare Pages Free, Pytest, Vitest, Playwright, Ruff, ESLint y Prettier.
 
 ## Flujo de trabajo

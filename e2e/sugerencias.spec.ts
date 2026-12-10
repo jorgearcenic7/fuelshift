@@ -1,0 +1,243 @@
+import { expect, test, type Page } from "./fixtures";
+
+import { mockCharging } from "./charging-mock";
+import {
+  mockFeedback,
+  type FeedbackScenario,
+  type TurnstileScenario,
+} from "./feedback-mock";
+import { isMobileProject, waitForMapApp } from "./helpers";
+import { mockRouting } from "./routing-mock";
+
+// Formulario de sugerencias con el Worker y Turnstile simulados: accesos,
+// diálogo accesible (foco, Esc), validación, contexto y estados de envío.
+
+test.use({ syntheticMap: true });
+
+const dialog = (page: Page) =>
+  page.getByRole("dialog", { name: "Sugerencias" });
+const MESSAGE = "Sería útil filtrar por gasolineras abiertas 24 horas.";
+
+async function openHome(
+  page: Page,
+  scenario: FeedbackScenario = "ok",
+  turnstile: TurnstileScenario = "ok",
+) {
+  const log = await mockFeedback(page, scenario, turnstile);
+  await mockCharging(page);
+  await mockRouting(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await waitForMapApp(page);
+  return log;
+}
+
+test("la cabecera abre el diálogo, atrapa el foco y se cierra con Esc", async ({
+  page,
+}, testInfo) => {
+  await openHome(page);
+  const trigger = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sugerencias" });
+  await expect(trigger).toBeVisible();
+  if (isMobileProject(testInfo.project.name)) {
+    // En móvil solo el icono, con nombre accesible.
+    await expect(trigger.getByText("Sugerencias")).toBeHidden();
+  }
+  await trigger.click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(dialog(page).getByText("Verificación simulada")).toBeVisible();
+
+  // El foco no sale del diálogo modal.
+  for (let i = 0; i < 25; i += 1) {
+    await page.keyboard.press("Tab");
+    const inside = await page.evaluate(
+      () => document.activeElement?.closest("dialog") !== null,
+    );
+    expect(inside).toBe(true);
+  }
+
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("valida el mensaje y envía tipo, correo y contexto sin ubicación", async ({
+  page,
+}, testInfo) => {
+  const log = await openHome(page);
+  if (isMobileProject(testInfo.project.name)) {
+    await page.locator("[data-sheet-toggle]").click();
+  }
+  await page.getByRole("searchbox").first().fill("Calle Mayor 1, Madrid");
+  await page
+    .getByRole("button", { name: "¿Ideas o fallos? Cuéntanoslo" })
+    .click();
+  const form = dialog(page);
+  await expect(form.getByText("Verificación simulada")).toBeVisible();
+
+  // El contexto visible no incluye el texto buscado.
+  await expect(form.getByText("Combustible: Gasolina 95 E5")).toBeVisible();
+  await expect(form.getByText("Búsqueda activa")).toBeVisible();
+  await expect(form).not.toContainText("Calle Mayor");
+
+  await form.getByLabel("Mensaje").fill("corto");
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByText("Escribe al menos 10 caracteres.")).toBeVisible();
+  await expect(form.getByLabel("Mensaje")).toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  expect(log.bodies).toHaveLength(0);
+
+  await form.getByText("Otro", { exact: true }).click();
+  await form.getByLabel("Mensaje").fill(MESSAGE);
+  await form.getByLabel("Correo (opcional)").fill("persona@ejemplo.es");
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+
+  expect(log.bodies).toHaveLength(1);
+  const sent = log.bodies[0]!;
+  expect(sent).toMatchObject({
+    category: "other",
+    message: MESSAGE,
+    email: "persona@ejemplo.es",
+    turnstileToken: "token-e2e",
+    website: "",
+  });
+  const context = sent.context as { view: string; filters: string[] };
+  expect(context.view).toBe("/");
+  expect(JSON.stringify(sent)).not.toMatch(/Calle Mayor|lat|lng|lon/);
+
+  await form.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await expect(form).toBeHidden();
+  // El foco vuelve al acceso del pie del panel.
+  await expect(
+    page.getByRole("button", { name: "¿Ideas o fallos? Cuéntanoslo" }),
+  ).toBeFocused();
+});
+
+test("se puede enviar sin contexto", async ({ page }) => {
+  const log = await openHome(page);
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sugerencias" })
+    .click();
+  const form = dialog(page);
+  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await form.getByLabel("Incluir el contexto de la página").uncheck();
+  await form.getByLabel("Mensaje").fill(MESSAGE);
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+  expect(log.bodies[0]).toMatchObject({ context: null, email: null });
+});
+
+test("muestra el estado de envío y los errores sin perder el texto", async ({
+  page,
+}) => {
+  await openHome(page, "rate-limited");
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sugerencias" })
+    .click();
+  const form = dialog(page);
+  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await form.getByLabel("Mensaje").fill(MESSAGE);
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByRole("alert")).toContainText(
+    "Has enviado varias sugerencias seguidas",
+  );
+  await expect(form.getByLabel("Mensaje")).toHaveValue(MESSAGE);
+});
+
+test("mientras envía, el botón queda ocupado", async ({ page }) => {
+  await openHome(page, "slow");
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sugerencias" })
+    .click();
+  const form = dialog(page);
+  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await form.getByLabel("Mensaje").fill(MESSAGE);
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByRole("button", { name: "Enviando…" })).toBeDisabled();
+  await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+});
+
+test("la ficha de una gasolinera rellena su identificador", async ({
+  page,
+}, testInfo) => {
+  const log = await openHome(page);
+  if (isMobileProject(testInfo.project.name)) {
+    await page.locator("[data-sheet-toggle]").click();
+  }
+  const row = page.locator("[data-station-row]").first();
+  await row.click();
+  await page
+    .getByRole("button", { name: "¿Precio incorrecto? Avísanos" })
+    .click();
+  const form = dialog(page);
+  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await expect(
+    form.getByRole("radio", { name: "Error en los datos" }),
+  ).toBeChecked();
+  await expect(form.getByText("Instalación")).toBeVisible();
+  await form.getByLabel("Mensaje").fill("El precio del surtidor es distinto.");
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+  const context = log.bodies[0]!.context as { stationId: string };
+  expect(context.stationId).toMatch(/^\d+$/);
+});
+
+for (const [turnstile, alert] of [
+  ["load-fails-once", "No se pudo cargar la verificación antispam"],
+  ["error-once", "La verificación antispam ha fallado."],
+] as const) {
+  test(`Turnstile (${turnstile}): explica el fallo y se recupera sin perder el texto`, async ({
+    page,
+  }) => {
+    const log = await openHome(page, "ok", turnstile);
+    await page
+      .getByRole("banner")
+      .getByRole("button", { name: "Sugerencias" })
+      .click();
+    const form = dialog(page);
+    await form.getByLabel("Mensaje").fill(MESSAGE);
+    await expect(form.getByRole("alert")).toContainText(alert);
+
+    // Sin token no se envía nada al Worker.
+    await form.getByRole("button", { name: "Enviar" }).click();
+    expect(log.bodies).toHaveLength(0);
+
+    await form
+      .getByRole("button", { name: "Reintentar la verificación" })
+      .click();
+    await expect(
+      form.getByText("Verificación simulada", { exact: true }),
+    ).toBeVisible();
+    await expect(form.getByText(alert)).toBeHidden();
+    await expect(form.getByLabel("Mensaje")).toHaveValue(MESSAGE);
+    await form.getByRole("button", { name: "Enviar" }).click();
+    await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+    expect(log.bodies).toHaveLength(1);
+  });
+}
+
+test("envía el mensaje normalizado y el contexto recortado que enseña", async ({
+  page,
+}) => {
+  const log = await openHome(page);
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sugerencias" })
+    .click();
+  const form = dialog(page);
+  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  // Emojis de 2 unidades UTF-16 y «é» descompuesta: cuentan como en el Worker.
+  const message = `${"😀".repeat(1990)} Cafe\u0301s`;
+  await form.getByLabel("Mensaje").fill(`  ${message}  `);
+  // 1990 + espacio + «Cafés» (5); es-ES no agrupa los números de cuatro cifras.
+  await expect(form.getByText("1996 / 2000")).toBeVisible();
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+  expect(log.bodies[0]!.message).toBe(message.normalize("NFC"));
+});
