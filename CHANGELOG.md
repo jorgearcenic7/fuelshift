@@ -7,6 +7,14 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Documentación
+
+- README centrado en producto, demo, arquitectura y retos técnicos; instalación y
+  comprobaciones reunidas en una guía local. Índice documental reorganizado,
+  estados de implementación separados del despliegue y procedimientos actualizados.
+- Simplificadas las guías de desarrollo asistido y ECC, conservando agentes, skills,
+  garantías y evidencias históricas. Ejemplos E2E con salida nueva fuera del repositorio.
+
 ### Corregido
 
 - Tarifas personalizadas: los importes se editan como texto y se validan al

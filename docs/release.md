@@ -1,119 +1,87 @@
 # Publicación de versiones
 
-FuelShift usa [Versionado Semántico](https://semver.org/lang/es/) y registra los cambios en
-[`CHANGELOG.md`](../CHANGELOG.md). Una versión es un commit de `main` con su etiqueta `vX.Y.Z` y
-un GitHub Release. Publicar una versión no despliega nada por sí solo: el despliegue sigue siendo
-el workflow de Cloudflare Pages ([`deployment-cloudflare.md`](deployment-cloudflare.md)).
+FuelShift usa [Versionado Semántico](https://semver.org/lang/es/) y registra cambios
+en el [CHANGELOG](../CHANGELOG.md). Versión del código, versión del contrato y fecha
+de los datos son independientes. Una etiqueta o un GitHub Release no despliega la web:
+la publicación corresponde al [workflow de Pages](deployment-cloudflare.md).
 
-Ningún paso de publicación se ejecuta sin autorización expresa del propietario.
+**Todas las operaciones Git, PR, etiquetas y publicaciones las ejecuta el propietario**,
+con revisión previa y autorización expresa, conforme a [AGENTS.md](../AGENTS.md).
+Esta guía no concede permisos a agentes ni modifica automatizaciones autorizadas.
 
 ## Qué cambia cada número
 
-| Cambio                                                                                 | Versión |
-| -------------------------------------------------------------------------------------- | ------- |
-| Corrección que no cambia el comportamiento esperado (errores, textos, accesibilidad)   | parche  |
-| Funcionalidad nueva compatible, o campo nuevo opcional en el contrato de datos         | menor   |
-| Cambio incompatible: contrato de datos `2.0.0`, URL públicas que desaparecen o cambian | mayor   |
+| Cambio de aplicación                                            | Versión |
+| --------------------------------------------------------------- | ------- |
+| Corrección compatible de comportamiento, textos o accesibilidad | Parche  |
+| Funcionalidad nueva compatible                                  | Menor   |
+| Ruptura de compatibilidad pública                               | Mayor   |
 
-El número del contrato de datos (`schema_version`, [`contracts/`](../contracts/README.md)) es
-independiente del de la aplicación.
+El versionado de datos se rige por [contratos](../contracts/README.md), no por la
+versión de aplicación. Cambiar un esquema exige revisar productores y consumidores.
 
-## Cómo subir la versión
+## Preparar una versión
 
-Las versiones de `package.json` y `pyproject.toml` se suben en una PR propia
-(`chore(release): …`) **después** de fusionar todo lo que entra en la versión, para que el commit
-etiquetado contenga exactamente lo publicado. Esa PR solo cambia las versiones y el
-`CHANGELOG.md` (pasa «Sin publicar» a la versión con su fecha).
+Después de integrar el alcance, preparar una PR `chore(release): …` con versiones
+coherentes en `package.json` y `pyproject.toml` y la sección fechada del CHANGELOG.
+Preparar notas de la versión elegida; no reutilizar comandos ni notas de 1.0.0 para
+otra versión. Revisar diff y CI obligatoria antes de fusionar mediante squash.
 
-## Estado de v1.0.0: publicada
+Estado documental de los requisitos que se registraron para 1.2.0:
 
-FuelShift 1.0.0 se publicó el 15 de noviembre de 2026. Etiqueta anotada `v1.0.0` sobre
-`58a5b02` (PR #32), [GitHub Release](https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.0.0)
-y despliegue de ese mismo commit en Cloudflare Pages. Evidencias del 15 de noviembre de 2026:
+- Identidad y contacto de `CONTROLLER` ya están cumplimentados en
+  `src/app/privacidad/page.tsx`; esto no acredita su publicación.
+- Sigue requiriendo confirmación humana la base jurídica propuesta en privacidad.
+- Conservar fuera del repositorio el correo original de Geoapify del 27/11/2026,
+  según la [ADR 0007](decisions/0007-intermediario-de-rutas.md).
+- Verificar en los paneles privados Pages Free, ausencia de Web Analytics y Workers
+  Logs, y configuración del Worker con `confirmada-por-escrito`. No se ha comprobado
+  aquí su estado ni se presupone pendiente un despliegue ya realizado.
 
-- [x] Fusionadas las PR de preparación (#25–#28), la de cierre (#31) y la de versión (#32).
-- [x] CI en verde en `main` para `58a5b02`: `repo-hygiene`, `frontend` y `python`.
-- [x] Despliegue manual con `force_deploy` de `58a5b02`: correcto. La última ejecución programada
-      anterior también fue correcta y los datos publicados tienen menos de 48 horas.
-- [x] Histórico: `/data/historico/nacional.json` responde, con 28 días seguidos hasta el 15 de
-      noviembre.
-- [x] `npm run test:browser` contra producción (`58a5b02`): correcto en escritorio y móvil.
-- [x] Vigilancia: el simulacro con `simular_fallo` abrió la incidencia #34 y la ejecución normal
-      siguiente la cerró sola ([monitoring.md](monitoring.md)).
-- [ ] Notificación de la incidencia de alerta recibida por el propietario (correo o campana de
-      GitHub): solo puede confirmarla el propietario.
-- [x] `CHANGELOG.md` revisado: cada entrada corresponde a una PR fusionada.
-
-## Preparación de v1.2.0: pendiente
-
-Bloqueantes antes de la PR de versión (propietario):
-
-- [ ] Completar `CONTROLLER` en `src/app/privacidad/page.tsx` con la identidad y un contacto
-      de privacidad del responsable. Mientras falte, la página muestra el aviso «Pendiente».
-- [ ] Validar la base jurídica propuesta en `/privacidad/` (interés legítimo, art. 6.1.f RGPD).
-- [ ] Conservar el correo original de Geoapify del 27 de noviembre de 2026 fuera del
-      repositorio ([ADR 0007](decisions/0007-intermediario-de-rutas.md)).
-- [ ] Comprobar en el panel de Cloudflare que Pages no tiene Web Analytics activo y que la
-      cuenta sigue en plan Free.
-- [ ] Desplegar el Worker de rutas con `confirmada-por-escrito` siguiendo la ADR 0007 y
-      comprobar que no tiene Workers Logs activo.
+No convertir una comprobación pendiente en realizada por existir código o documentación.
 
 ## Publicar una versión
 
-1. Fusionar la PR de versión con **Squash and merge**.
-2. Publicar el código: **Actions > Actualización MITECO en Cloudflare Pages > Run workflow**,
-   rama `main`, `force_deploy` activado y `allow_missing_published_manifest` desactivado.
-3. Hacer la verificación posterior (siguiente apartado). Si falla, vuelta atrás.
-4. Crear la etiqueta sobre el commit fusionado y el release (en PowerShell):
+1. El propietario fusiona la PR de versión con **Squash and merge** y anota el commit.
+2. Para publicar código sin cambios de datos, ejecuta **Actions > Actualización MITECO
+   en Cloudflare Pages > Run workflow**, rama `main`, con `force_deploy` activado.
+   No hay una opción de omitir el manifiesto: debe existir una referencia válida.
+3. Verifica la publicación y su recibo. Si falla, aplica la recuperación pertinente.
+4. Crea la etiqueta anotada `vX.Y.Z` sobre el commit comprobado y el GitHub Release,
+   usando las notas de **esa versión**. No etiquetar otro commit por estar en `main`.
 
-   ```powershell
-   git switch main
-   git pull --ff-only
-   git tag -a v1.0.0 -m "FuelShift 1.0.0"
-   git push origin v1.0.0
-   gh release create v1.0.0 --title "FuelShift 1.0.0" --notes-file docs/release-notes-v1.0.0.md
-   ```
-
-   El archivo de notas está en [`release-notes-v1.0.0.md`](release-notes-v1.0.0.md).
+Para un sitio nuevo se necesita un conjunto inicial completo validado; no eludir
+las protecciones del publicador existente para hacer bootstrap.
 
 ## Verificación posterior al despliegue
 
-Sobre `https://fuelshift.pages.dev` (o el dominio vigente):
+- Contrastar commit, `/data/publication.json`, hashes, generaciones y manifiestos,
+  conservando las fechas originales y la última versión válida de cada fuente.
+- Comprobar mapa, filtros, fichas, comparador, estadísticas, históricos y privacidad.
+  Revisar Rutas y recarga únicamente según el alcance publicado y sus estados reales.
+- Revisar errores de consola, CSP, página 404, `/sitemap.xml`, `/robots.txt`, iconos
+  y metadatos absolutos de redes sociales. Si Cloudflare sirve robots gestionados,
+  revisar su opción en el panel antes de dar la entrega por terminada.
+- Comprobar cabeceras de [seguridad](security-headers.md) y `noindex` de los datos.
+- Las comprobaciones que consuman rutas reales requieren autorización específica;
+  los E2E de desarrollo usan [Worker simulado](desarrollo-local.md#e2e-con-worker-simulado).
+  Verificar atribución de Geoapify/OpenStreetMap y presupuesto sin gastar cuota por defecto.
+- Contrastar vigilancia y respaldo posterior con [automatización RIPREE](ripree-automation.md).
+  Un fallo del respaldo posterior no demuestra que haya fallado el despliegue.
 
-- El mapa carga las estaciones, el mapa de calor se dibuja y la ficha de una estación muestra
-  «€/L». Sin errores en la consola del navegador ni violaciones de CSP.
-- `/comparador/`, `/estadisticas/` y `/privacidad/` cargan; el histórico se dibuja.
-- Desde v1.2.0: «Repostar cerca de mí» calcula una búsqueda y muestra
-  «Powered by Geoapify | © OpenStreetMap contributors»; el consumo aparece en el panel de
-  Geoapify.
-- Una ruta inexistente (por ejemplo `/no-existe/`) responde 404 con la página en español.
-- Cabeceras: `curl.exe -sI https://fuelshift.pages.dev/` muestra `content-security-policy`,
-  `x-frame-options`, `x-content-type-options`, `referrer-policy` y `permissions-policy`.
-- `curl.exe -sI https://fuelshift.pages.dev/data/miteco/manifest.json` incluye
-  `x-robots-tag: noindex`.
-- `/og-image.png` responde `image/png`; `/sitemap.xml` lista las páginas públicas.
-- `/robots.txt` es el de FuelShift (con la línea `Sitemap:`). Si Cloudflare sirve su
-  `robots.txt` gestionado en su lugar, revisar la opción de robots.txt gestionado en el panel de
-  Cloudflare antes de dar el release por terminado.
-- Las etiquetas `og:image` y `twitter:image` apuntan a la URL absoluta de `/og-image.png`.
-
-Para v1.0.0 se comprobaron todos estos puntos sobre `58a5b02` el 15 de noviembre de 2026, con
-`npm run test:browser` y `curl`. La vista previa en un validador externo de Open Graph no se
-probó.
+Registrar resultados ejecutados y límites, sin confundir comprobaciones locales con
+producción. Las evidencias de 1.0.0 están en sus [notas](release-notes-v1.0.0.md);
+las de [1.1.0](release-notes-v1.1.0.md) conservan su propio alcance.
 
 ## Vuelta atrás
 
-- **Despliegue defectuoso:** en **Cloudflare > Workers & Pages > Deployments**, elegir el último
-  despliegue de producción correcto y **Rollback to this deployment**
-  ([documentación](https://developers.cloudflare.com/pages/configuration/rollbacks/)). Después,
-  revertir en `main` la PR causante con `git revert` en una rama y PR nuevas.
-- **Cabeceras que rompen algo:** quitar o corregir la línea concreta de `public/_headers` en una
-  PR y volver a desplegar con `force_deploy`; mientras tanto, el rollback de Cloudflare restaura
-  las cabeceras anteriores, porque viajan con el despliegue.
-- **Release publicado por error:** `gh release delete v1.0.0` y
-  `git push origin :refs/tags/v1.0.0`. Las etiquetas publicadas no se reutilizan: corregir y
-  publicar `v1.0.1`.
-
-## Notas del GitHub Release
-
-El texto del release está en [`release-notes-v1.0.0.md`](release-notes-v1.0.0.md).
+- Despliegue defectuoso: el propietario restaura el último correcto desde **Cloudflare >
+  Workers & Pages > Deployments > Rollback to this deployment**. Después prepara una
+  reversión del cambio causante mediante rama y PR, sin escribir directamente en `main`.
+  Referencia: [rollback de Pages](https://developers.cloudflare.com/pages/configuration/rollbacks/).
+- Cabeceras defectuosas: restaurar el despliegue anterior y corregir `public/_headers`
+  mediante PR antes de publicar de nuevo. Las cabeceras viajan con la exportación.
+- Datos o contratos: seguir [protección y recuperación](deployment-cloudflare.md#protección-de-los-datos-publicados)
+  y [rollback de recarga](ripree-automation.md#rollback), manteniendo lectores compatibles.
+- Release o etiqueta erróneos: el propietario retira los incorrectos y publica una
+  versión nueva corregida. No reutilizar etiquetas publicadas.

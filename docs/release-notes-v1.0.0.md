@@ -33,3 +33,27 @@ precios oficiales de los carburantes en España.
 
 La versión del código (1.0.0) no indica la fecha de los datos: cada página muestra cuándo se
 descargaron. Cambios completos en [CHANGELOG.md](https://github.com/jorgearcenic7/fuelshift/blob/main/CHANGELOG.md).
+
+## Registro de publicación del 15/11/2026
+
+FuelShift 1.0.0 se publicó el 15 de noviembre de 2026. Etiqueta anotada `v1.0.0` sobre
+`58a5b02` (PR #32), [GitHub Release](https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.0.0)
+y despliegue de ese mismo commit en Cloudflare Pages. Evidencias del 15 de noviembre de 2026:
+
+- [x] Fusionadas las PR de preparación (#25–#28), la de cierre (#31) y la de versión (#32).
+- [x] CI en verde en `main` para `58a5b02`: `repo-hygiene`, `frontend` y `python`.
+- [x] Despliegue manual con `force_deploy` de `58a5b02`: correcto. La última ejecución programada
+      anterior también fue correcta y los datos publicados tienen menos de 48 horas.
+- [x] Histórico: `/data/historico/nacional.json` responde, con 28 días seguidos hasta el 15 de
+      noviembre.
+- [x] `npm run test:browser` contra producción (`58a5b02`): correcto en escritorio y móvil.
+- [x] Vigilancia: el simulacro con `simular_fallo` abrió la incidencia #34 y la ejecución normal
+      siguiente la cerró sola ([monitoring.md](monitoring.md)).
+- [ ] Notificación de la incidencia de alerta recibida por el propietario (correo o campana de
+      GitHub): solo puede confirmarla el propietario.
+- [x] `CHANGELOG.md` revisado: cada entrada corresponde a una PR fusionada.
+
+La comprobación posterior incluyó recursos, cabeceras, 404, sitemap y metadatos de
+redes sociales sobre ese commit. La vista previa en un validador externo de Open
+Graph no se probó. Este registro conserva resultados históricos, no verificaciones
+actuales.

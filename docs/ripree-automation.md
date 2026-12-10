@@ -1,14 +1,14 @@
 # Automatización de RIPREE y publicación conjunta
 
-RIPREE **ya funciona en producción**, con 12.178 emplazamientos según el estado
-confirmado por el propietario al aprobar la ADR 0011 (5 de diciembre de 2026).
-No se ha realizado una comprobación remota durante esta actualización documental.
-`RIPREE_ENABLED` conserva el control operativo; REVE sigue desactivado y estos
-workflows no reciben su clave. No cambia el Worker de rutas. En la
-[migración de contrato](planificador-electrico-plan.md), los lectores compatibles
-(PR 1) ya están publicados según confirma el propietario. El workflow queda
-preparado para seleccionar 1.2.0 en la [promoción controlada](#promoción-del-contrato-120-y-rollback);
-esta preparación local no ejecuta la ingesta ni confirma el formato publicado.
+La publicación del catálogo RIPREE consta en la [ADR 0011](decisions/0011-planificador-electrico-unificado.md),
+con confirmación del 5 de diciembre de 2026. No se ha comprobado de nuevo el entorno
+remoto durante esta actualización documental. `RIPREE_ENABLED` conserva el control
+operativo; REVE permanece desactivado y estos workflows no reciben su clave.
+
+El workflow versionado selecciona `--schema-version 1.2.0`; la CLI conserva 1.1.0 por
+defecto. Los lectores aceptan ambas versiones. Esa configuración y el
+[plan histórico de migración](planificador-electrico-plan.md) no acreditan el formato
+actualmente publicado: comprobar manifiesto y recibo tras una ejecución autorizada.
 
 ## Flujo y responsabilidades
 
@@ -156,12 +156,10 @@ reactivaciones autorizadas; no indican que RIPREE siga pendiente de activarse.
 
 ## Promoción del contrato 1.2.0 y rollback
 
-Estado: el propietario confirma que #73, #74 y #75 están fusionadas y los lectores
-duales están desplegados. La CLI conserva `1.1.0` como valor por defecto;
-`update-ripree.yml` selecciona explícitamente `--schema-version 1.2.0`.
-El cambio está preparado para revisión y merge por el propietario; incorporarlo a
-`main` hará que la siguiente ingesta programada autorizada use 1.2.0. No se ha
-ejecutado ningún workflow ni verificado producción durante esta preparación.
+La configuración versionada selecciona 1.2.0 y conserva lectores duales. La
+promoción efectiva se acredita con manifiesto, recibo y verificación posterior,
+no con la presencia de este documento. El procedimiento siguiente también sirve
+para una reactivación autorizada; no implica que la promoción siga pendiente.
 La 1.2.0 añade a cada conector `power_consistency`
 (`consistent`, `inconsistent` o `unverified`) y un sexto elemento a cada grupo del
 índice. Conserva los identificadores, las fechas, la procedencia y el campo
@@ -204,11 +202,10 @@ del bloqueo de 300 MB. No cambian los límites, las retenciones ni el máximo di
 
 ### Promoción (propietario)
 
-1. Confirmar que los lectores de PR 1 están publicados en todos los consumidores
-   (web, preparador, publicador, respaldos y vigilancia), que #73–#75 están integradas
-   y que la CI exigida de `main` y de la PR de promoción está en verde.
-2. Revisar la PR de promoción: el único cambio funcional del workflow es la línea
-   de publicación de `update-ripree.yml`:
+1. Confirmar lectores duales publicados en todos los consumidores (web, preparador,
+   publicador, respaldos y vigilancia), compatibilidad de la versión elegida y CI
+   exigida en verde antes de cualquier promoción o reactivación.
+2. Revisar la selección explícita del contrato en `update-ripree.yml`:
    `python -m fuelshift_data.charging publicar --output data/processed/recarga-candidate --schema-version 1.2.0`.
    No se modifican el interruptor, los presupuestos, las retenciones ni el publicador.
 3. Solo el propietario fusiona la PR y autoriza la ejecución real. Tras fusionarla,
@@ -241,20 +238,20 @@ del bloqueo de 300 MB. No cambian los límites, las retenciones ni el máximo di
    haya fallado ni autoriza a sustituirla por datos anteriores. El propietario
    contrasta el recibo público y el artefacto antes de reintentar.
 
-5. Una pestaña abierta con JavaScript anterior a PR 1 exige `1.1.0` exacto
+5. Una pestaña abierta con JavaScript anterior a los lectores duales exige `1.1.0` exacto
    (`CHARGING_SCHEMA_VERSION`): rechaza el índice y las provincias 1.2.0 con un error
    de contrato, sin mezclarlos. El propietario comprueba el aviso y que, al recargar
-   la página, se carga el código compatible. La PR 3 solo ha comprobado en local que
-   el validador de scripts anterior a PR 1 rechaza la salida 1.2.0.
+   la página, se carga el código compatible. Las comprobaciones históricas solo acreditaron en local que
+   el validador anterior a los lectores duales rechaza la salida 1.2.0.
 
 ### Rollback
 
-- El código mínimo tras la promoción conserva los lectores duales de PR 1: no se
+- El código mínimo tras la promoción conserva los lectores duales: no se
   revierten aunque se vuelva a exportar 1.1.0. Los respaldos de ambas versiones
   siguen siendo legibles.
 - Para volver a exportar 1.1.0, el propietario cambia únicamente el argumento a
   `--schema-version 1.1.0` en una PR. Se mantienen los lectores duales y el código
-  compatible de #73–#75; no se revierte toda la migración. La siguiente ingesta
+  compatible con ambas versiones; no se revierte toda la migración. La siguiente ingesta
   descarga de nuevo RIPREE y publica 1.1.0 con la fecha real de esa descarga.
   Se vuelve a comprobar validación, almacenamiento, recibo y vigilancia. La
   selección no acepta candidatas anteriores o corruptas y conserva en ese caso
@@ -262,7 +259,7 @@ del bloqueo de 300 MB. No cambian los límites, las retenciones ni el máximo di
 - Para volver de inmediato, sin una descarga nueva, se usa la recuperación manual
   aprobada de una publicación completa (sección siguiente) o la restauración de un
   despliegue anterior en Pages que conserve los lectores duales. No se restaura
-  código anterior a #73. Se contrastan las evidencias antes de reintentar, sin
+  código anterior a los lectores duales. Se contrastan las evidencias antes de reintentar, sin
   eludir la protección N1 ni la recuperación documentada a continuación.
 - Nunca se reetiqueta un snapshot 1.2.0: no se edita su `schema_version`, no se
   retira `power_consistency` a mano y no se rejuvenecen fechas. Tampoco se

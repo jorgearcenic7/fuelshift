@@ -6,4 +6,4 @@ description: Preparar o revisar contratos de rutas por carretera, selección de 
 Aplica `AGENTS.md` como fuente principal; léelo solo si no está ya cargado en el contexto.
 Consulta [las reglas compartidas](references/reglas.md) antes de proponer
 contratos o cálculos. Entrega unidades, supuestos, casos límite, errores y decisiones
-pendientes. En Fase 0 solo se prepara la metodología.
+pendientes. Consultar el estado de las ADR antes de proponer cambios.

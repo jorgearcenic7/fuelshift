@@ -7,4 +7,4 @@ Aplica `AGENTS.md` como fuente principal; léelo solo si no está ya cargado en 
 Consulta las
 [reglas compartidas](../../../.agents/skills/fuelshift-routing/references/reglas.md).
 Entrega unidades, supuestos, casos límite, errores y decisiones pendientes.
-En Fase 0 solo se prepara la metodología.
+Consultar el estado de las ADR antes de proponer cambios.

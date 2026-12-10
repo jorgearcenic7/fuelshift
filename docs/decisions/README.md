@@ -19,13 +19,20 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0011](0011-planificador-electrico-unificado.md) | Planificador eléctrico unificado y migración compatible de recarga   | Aceptada              |
 | [0012](0012-tolerancia-economica-electrica.md)   | Tolerancia económica de 0,50 € en la estrategia eléctrica            | Aceptada              |
 
-La ADR 0011 aprueba el diseño D1–D7; su implementación sigue pendiente en el
-[plan de PR](../planificador-electrico-plan.md). Confirma el estado operativo de
-RIPREE comunicado por el propietario, sin aprobar REVE ni cambiar el estado
-histórico de las propuestas 0009/0010.
+La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
+registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)
+ya incluyen dominio, optimizador e integración visual. Esto no acredita su despliegue.
+La ADR conserva la confirmación operativa de RIPREE, sin aprobar REVE ni cambiar el
+estado histórico de las propuestas 0009/0010. Las fechas y el alcance de cada ADR
+se preservan; los cambios posteriores se documentan en nuevas decisiones.
 
 Las ADR 0001 a 0006 se registraron el 21 de octubre de 2026 a partir de decisiones ya aplicadas
 y documentadas en el repositorio.
+
+Los comandos de navegador conservados en ADR son registros históricos. Para cualquier
+nueva ejecución, aplicar [AGENTS.md](../../AGENTS.md) y el
+[ejemplo E2E vigente](../desarrollo-local.md#e2e-con-worker-simulado): build con Worker
+simulado y `--output` en una carpeta nueva e inexistente fuera del repositorio.
 
 ## Cómo añadir una ADR
 

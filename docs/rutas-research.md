@@ -1,9 +1,23 @@
-# Planificador de rutas: research y decisiones
+# Rutas: arquitectura e investigación
 
-Research del 28 y 29 de noviembre de 2026 para la sección **Rutas** de FuelShift 1.2.0. Recoge
-las referencias estudiadas, sus licencias, lo que se reutiliza (ideas o código) y las decisiones
-aprobadas por el propietario. Las decisiones de arquitectura que cambien el Worker de rutas irán
-en una ADR propia; aquí no se aprueba ninguna.
+## Estado de la implementación
+
+El código incorpora el motor de combustión, la orquestación común y el dominio,
+optimizador e interfaz eléctricos. Sus entradas son [dominio](../src/domain/README.md),
+[dominio eléctrico](../src/domain/electric-trip-plan/README.md) y [CHANGELOG](../CHANGELOG.md).
+La geometría confirmada por carretera no confirma energía, precios ni disponibilidad.
+Los límites aprobados se consultan en las [ADR](decisions/README.md), especialmente
+0007, 0008, 0011 y 0012; una propuesta histórica de este informe no los sustituye.
+La existencia del código no acredita su despliegue actual.
+
+## Investigación histórica de combustión
+
+Las secciones siguientes conservan la investigación del 28–29 de noviembre de 2026
+y las decisiones de su integración visual. Sus referencias a PR, estados futuros,
+cuotas propuestas y pendientes corresponden a esas entregas, no a una planificación
+vigente. Se conservan licencias, mediciones y limitaciones para trazabilidad. El
+plan eléctrico posterior está en su [registro histórico](planificador-electrico-plan.md).
+Los comandos de navegador actuales están en [desarrollo local](desarrollo-local.md).
 
 ## Referencias funcionales
 
@@ -91,10 +105,13 @@ enlaza a `/rutas/`, sin pasar datos. Los datos del vehículo siguen solo en `loc
 - `npm run build:e2e` compila con el servicio de rutas apuntando a `https://rutas.e2e.test`
   (dominio reservado). `e2e/global-setup.ts` se niega a ejecutar si el build contiene la URL del
   Worker real; las pruebas abortan además cualquier petición a `workers.dev` o `geoapify.com`.
-- `npm run test:e2e` cubre Chromium y WebKit en escritorio (1440 × 900) y móvil (390 × 844 en
-  Chromium; iPhone 13 en WebKit, 390 × 664 visibles). Las capturas de revisión se generan con
-  `CAPTURAS=1 npx playwright test e2e/capturas.spec.ts` en 1920 × 1080, 1440 × 900, 768 × 1024,
-  390 × 844 y 375 × 667.
+- Los E2E cubren Chromium y WebKit en escritorio (1440 × 900) y móvil (390 × 844 en
+  Chromium; iPhone 13 en WebKit, 390 × 664 visibles). Para ejecutarlos, usar el
+  [ejemplo actual](desarrollo-local.md#e2e-con-worker-simulado), siempre con `--output`
+  en una carpeta nueva e inexistente fuera del repositorio. Las capturas históricas
+  usaron `CAPTURAS=1` y `e2e/capturas.spec.ts` en 1920 × 1080, 1440 × 900, 768 × 1024,
+  390 × 844 y 375 × 667; generarlas requiere un alcance autorizado propio y una salida
+  E2E nueva por ejecución, sin reutilizar evidencias.
 - **WebKit no es un iPhone.** No reproduce las barras dinámicas de Safari, el teclado virtual ni
   las áreas seguras (`env(safe-area-inset-*)` vale 0). El gesto táctil de la hoja solo se simula en
   Chromium (CDP). Queda pendiente una comprobación en un iPhone físico: hoja con la barra de
@@ -214,7 +231,7 @@ Queda como decisión del PR 3, con datos reales de uso.
 
 ## PR 3: integración visual del planificador
 
-Decisiones tomadas en la integración (rama propuesta `feat/integracion-visual-planificador`):
+Decisiones registradas durante la integración visual:
 
 - **Estados visibles:** «Estimado» (tramos aproximados), «Confirmado» (legs de su propia ruta
   real), «Pendiente de confirmar» (la confirmación falló o el Worker la rechazó),

@@ -74,8 +74,7 @@ identificadores únicos, fechas crecientes) siguen comprobándose en el código 
 
 Carburantes e históricos usan `schema_version: "1.0.0"`; recarga admite `1.1.0` y `1.2.0`.
 Los lectores comprueban versiones exactas. En recarga aceptan `1.1.0` y `1.2.0`
-([ADR 0011](../docs/decisions/0011-planificador-electrico-unificado.md), PR 1 de la
-[migración](../docs/planificador-electrico-plan.md)):
+([ADR 0011](../docs/decisions/0011-planificador-electrico-unificado.md)):
 
 - La versión del manifiesto elige los esquemas exactos de esa versión. No hay un esquema
   permisivo común.

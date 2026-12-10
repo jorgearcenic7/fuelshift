@@ -1,57 +1,64 @@
 # Documentación de FuelShift
 
-Elegir la referencia necesaria; este índice no es una lista de lectura obligatoria.
-Para empezar: [README del producto](../README.md), [reglas de trabajo](../AGENTS.md)
-y [guía compartida de código y pruebas](../CODEX-NAVIGATION-GUIDE.md).
+Para conocer el producto y abrir la demo, empezar por el [README](../README.md).
+Este índice organiza referencias por necesidad; no es una lista de lectura obligatoria.
+El [CHANGELOG](../CHANGELOG.md) describe cambios del código, no acredita despliegues.
 
-## Arquitectura y contratos
+## Comprender el sistema
 
-| Referencia                                                                             | Cuándo consultarla                                                                            |
-| -------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| [Decisiones de arquitectura](decisions/README.md)                                      | Antes de cambiar una decisión; comprobar su estado, no asumir que una propuesta está aprobada |
-| [Contratos publicados](../contracts/README.md)                                         | Esquemas, ejemplos y relación productor/consumidor                                            |
-| [Fuente oficial de carburantes](data-contract.md)                                      | Respuesta de origen MITECO y reglas de normalización                                          |
-| [JSON estático de carburantes](static-data-contract.md)                                | Salida propia de FuelShift; es distinto del contrato de origen                                |
-| [Recarga eléctrica](movilidad-electrica.md)                                            | RIPREE, límites de los datos y REVE desactivado                                               |
-| [Planificador eléctrico: ADR 0011](decisions/0011-planificador-electrico-unificado.md) | Decisiones aprobadas, curvas AC/DC, estados de potencia y límites                             |
-| [Plan de PR eléctricas](planificador-electrico-plan.md)                                | Compatibilidad y arquitectura primero; dominio, optimización e integración después            |
-| [Investigación de rutas](rutas-research.md)                                            | Proveedor, licencias, cuotas y fundamentos de rutas                                           |
+| Referencia                                                                   | Contenido                                                         |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [Decisiones de arquitectura](decisions/README.md)                            | Las 12 ADR, su estado y las alternativas consideradas             |
+| [Diseño vigente](../DESIGN.md)                                               | Mapa, Rutas, accesibilidad y decisiones visuales aprobadas        |
+| [Rutas y optimización](rutas-research.md)                                    | Arquitectura, investigación, licencias y límites del planificador |
+| [Dominio](../src/domain/README.md) y [acceso a datos](../src/data/README.md) | Responsabilidades y entradas locales de las capas                 |
+| [Dominio eléctrico](../src/domain/electric-trip-plan/README.md)              | Unidades, curvas, tarifas, optimización y límites                 |
 
-## Desarrollo y diseño
+## Datos y contratos
 
-| Referencia                                                                            | Cuándo consultarla                                             |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
-| [Metodología de desarrollo asistido](desarrollo-ia.md)                                | Contrato de tarea, coordinación, perfiles y revisión           |
-| [ECC y adaptadores](codex-ecc.md)                                                     | Estado contrastado y configuración; no autoriza instalaciones  |
-| [Diseño vigente](../DESIGN.md)                                                        | UX, accesibilidad, móvil y decisiones de la auditoría Hallmark |
-| [Dominio frontend](../src/domain/README.md) / [Acceso a datos](../src/data/README.md) | Responsabilidad de cada capa y entradas de sus módulos         |
-| [Logos de operadores](brand-logos.md)                                                 | Procedencia, licencias y representación de marcas              |
+| Referencia                                              | Contenido                                                            |
+| ------------------------------------------------------- | -------------------------------------------------------------------- |
+| [Contratos compartidos](../contracts/README.md)         | Esquemas, ejemplos sintéticos, versiones, productores y consumidores |
+| [Fuente de carburantes](data-contract.md)               | Respuesta MITECO, normalización, unidades, calidad y reutilización   |
+| [JSON estático de carburantes](static-data-contract.md) | Contrato de salida propio, distinto del formato de origen            |
+| [Movilidad eléctrica](movilidad-electrica.md)           | RIPREE, calidad del catálogo y REVE desactivado                      |
+| [Histórico diario](price-history.md)                    | Observaciones de FuelShift y conservación en una rama de datos       |
+| [Histórico mensual](miteco-monthly-history.md)          | Fotografías oficiales MITECO, cobertura y recuperación               |
 
-## Datos, operación y publicación
+## Desarrollo y operación
 
-La [automatización RIPREE](ripree-automation.md) describe la entrega al publicador
-único, recuperación por fuente y presupuestos. RIPREE ya opera en producción según
-el estado confirmado por el propietario; REVE permanece desactivado.
+| Referencia                                                     | Contenido                                                               |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| [Desarrollo local](desarrollo-local.md)                        | Instalación, datos opcionales y comprobaciones; E2E con Worker simulado |
+| [Navegación de código y pruebas](../CODEX-NAVIGATION-GUIDE.md) | Entradas por tarea, sin recorrer artefactos generados                   |
+| [Despliegue en Pages](deployment-cloudflare.md)                | Publicador estático, desencadenantes y protección de datos              |
+| [Automatización RIPREE](ripree-automation.md)                  | Entrega al publicador único, presupuestos, respaldos y rollback         |
+| [Monitorización](monitoring.md)                                | Vigilancia, diagnóstico y recuperación                                  |
+| [Versiones](release.md)                                        | Preparación, publicación y vuelta atrás bajo control humano             |
 
-| Referencia                                             | Cuándo consultarla                                                                     |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| [Histórico diario](price-history.md)                   | Registro y conservación de observaciones; ADR 0005                                     |
-| [Histórico mensual oficial](miteco-monthly-history.md) | Cobertura, generaciones y entrega del histórico MITECO                                 |
-| [Cloudflare Pages](deployment-cloudflare.md)           | Preparación y publicación existentes; las operaciones siguen sujetas al control humano |
-| [Monitorización](monitoring.md)                        | Vigilancia, fallos y recuperación                                                      |
-| [Cabeceras de seguridad](security-headers.md)          | Política aplicada a la exportación estática                                            |
-| [Publicación de versiones](release.md)                 | Procedimiento de entrega                                                               |
+El catálogo RIPREE consta como publicado en la [ADR 0011](decisions/0011-planificador-electrico-unificado.md).
+El código incorpora el mapa energético y el planificador unificado; para confirmar
+su despliegue hay que contrastar commit, manifiestos y recibo de publicación. La
+existencia del workflow o del código no acredita una ejecución. REVE sigue desactivado.
 
-## Evidencias e historial
+## Seguridad, atribución e historial
 
+- [Cabeceras de seguridad](security-headers.md), [marcas](brand-logos.md) y
+  [fuente de interfaz](../src/app/fonts/README.md): políticas y atribuciones vigentes.
 - [Auditoría de seguridad](security-audit.md), [auditoría de rediseño](redesign-audit.md)
-  y [refinamiento visual](visual-refinement.md): antecedentes con su fecha y alcance;
-  no sustituyen al diseño vigente ni acreditan el estado actual por sí solos.
-- [Notas 1.0.0](release-notes-v1.0.0.md), [notas 1.1.0](release-notes-v1.1.0.md)
-  y [CHANGELOG](../CHANGELOG.md): versiones y cambios pendientes.
-- [evidence/](evidence/) contiene comprobaciones de fuentes; [img/](img/) contiene
-  capturas versionadas. Abrir únicamente la evidencia pertinente.
+  y [refinamiento visual](visual-refinement.md): informes históricos conservados con
+  sus evidencias y límites; no certifican el estado actual.
+- [Notas 1.0.0](release-notes-v1.0.0.md), [notas 1.1.0](release-notes-v1.1.0.md),
+  [CHANGELOG](../CHANGELOG.md) y [plan eléctrico histórico](planificador-electrico-plan.md).
+- [evidence/](evidence/) contiene comprobaciones fechadas de fuentes; [img/](img/)
+  conserva las capturas del producto. No regenerar ni borrar evidencias de otra sesión.
 
-Actualizar este índice cuando se añada o cambie una referencia. Los comandos de
-pruebas están en la guía compartida; los formatos exactos, en los esquemas;
-las reglas permanentes, en `AGENTS.md`.
+## Desarrollo asistido
+
+[AGENTS.md](../AGENTS.md) contiene las garantías permanentes y el control humano;
+[CLAUDE.md](../CLAUDE.md) es su adaptador. La [metodología](desarrollo-ia.md) define
+contratos de tarea, tres perfiles y dos skills compartidas. [ECC](codex-ecc.md) es
+opcional, externo al repositorio y ajeno a producción; no autoriza instalaciones.
+
+Actualizar las referencias afectadas al cambiar documentos. Las ADR conservan las
+decisiones, los esquemas definen los formatos y los procedimientos explican la operación.
