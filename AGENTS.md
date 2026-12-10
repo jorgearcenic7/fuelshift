@@ -49,6 +49,7 @@ Evitar cambios grandes no relacionados. Separar UI, dominio, acceso a datos y pi
 - Máximo dos ciclos automáticos de corrección por tarea; si sigue sin resolverse, detener los reintentos y solicitar intervención humana con evidencias.
 - Modelos ligeros y esfuerzo bajo para tareas sencillas; razonamiento medio para desarrollo habitual; alto solo ante complejidad justificada; máximo exclusivamente para problemas críticos. Comprobar disponibilidad y compatibilidad y recomendar la selección al propietario; no afirmar selección automática.
 - Usar RTK explícitamente en comandos compatibles. Ante errores y revisiones críticas, consultar la salida original. Buscar con `rg`, leer solo archivos relevantes, evitar lecturas repetidas y cargar únicamente las skills necesarias.
+- Playwright vacía su carpeta de salida al empezar. Ejecutar siempre con `--output` apuntando a una carpeta que no exista antes de esa ejecución y quede fuera del repositorio; por ejemplo, una subcarpeta nueva con marca de tiempo dentro de la carpeta de evidencias del trabajo. Nunca usar como salida `test-results/` ni sus subcarpetas, una carpeta ya usada ni una que contenga evidencias, ni siquiera de forma temporal.
 - Mantener sesiones enfocadas y compartir contratos, decisiones y resultados breves. No instalar herramientas, modificar configuración global, activar nuevos hooks ni facturación adicional sin autorización expresa.
 
 ## Herramientas de desarrollo

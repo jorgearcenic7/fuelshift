@@ -206,7 +206,7 @@ export function fitCandidatesToBudget<C>(
   const candidates = entries.map((entry) => entry.candidate);
   if (!canAfford(ledger, estimate(entries))) {
     throw new RoutingError(
-      "quota-exceeded",
+      "plan-budget",
       "El presupuesto de créditos del plan no alcanza.",
       providerId,
     );

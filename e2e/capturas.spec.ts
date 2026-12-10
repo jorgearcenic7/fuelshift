@@ -116,7 +116,9 @@ for (const viewport of VIEWPORTS) {
     test("error del servicio", async ({ page }, testInfo) => {
       await openPlanner(page, { scenario: "quota" });
       await planTrip(page, "Madrid", "Barcelona", { expectPlan: false });
-      await expect(page.getByText("Cuota agotada").first()).toBeVisible();
+      await expect(
+        page.getByText("Cuota diaria agotada").first(),
+      ).toBeVisible();
       await settle(page);
       await page.screenshot({
         path: `${prefixFor(testInfo.project.name)}-11-error-cuota.png`,

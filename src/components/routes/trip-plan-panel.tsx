@@ -44,7 +44,11 @@ import type {
 } from "@/domain/electric-trip-plan/planner";
 import {
   batteryProfile,
+  describeEconomicChoice,
+  describeElectricValidation,
   ELECTRIC_COVERAGE_COPY,
+  type ElectricStrategyId,
+  type ElectricValidationAttempt,
 } from "@/domain/routes/electric-view";
 import { standardLabel } from "@/domain/charging";
 import { NO_DC_TIME_NOTICE } from "@/domain/electric-trip-plan/charging";
@@ -120,7 +124,7 @@ export function ElectricTripHeadline({
             : `Sin ${vocabulary.stopNamePlural}`}
         </strong>
         <span>
-          Compras:{" "}
+          Coste de las recargas:{" "}
           {alternative.purchasedCostEuros === null
             ? "coste desconocido"
             : `${formatEuros(alternative.purchasedCostEuros)} estimados`}
@@ -141,29 +145,44 @@ export function ElectricTripDetails({
   focusedId,
   validating,
   message,
+  attempt,
   onStrategy,
   onValidate,
   onFocusStop,
 }: {
   plan: ElectricPlan;
   selected: ElectricAlternative;
-  strategy: "fastest" | "balanced" | "economic";
+  strategy: ElectricStrategyId;
   labels: ElectricLabels;
   focusedId: string | null;
   validating: boolean;
+  /** Progreso de una confirmación o fallo del hilo de cálculo. */
   message: string;
-  onStrategy: (strategy: "fastest" | "balanced" | "economic") => void;
+  attempt: ElectricValidationAttempt | null;
+  onStrategy: (strategy: ElectricStrategyId) => void;
   onValidate: () => void;
   onFocusStop: (id: string) => void;
 }) {
   const { vehicle } = plan.session.input;
-  const exhausted =
-    spentCredits(plan.credits) >= plan.credits.limits.maxCredits ||
+  // Presupuesto local de este cálculo, distinto de los límites del servicio.
+  const noValidations =
     validationsUsed(plan.credits) >= plan.credits.limits.maxValidations;
+  const exhausted =
+    noValidations ||
+    spentCredits(plan.credits) >= plan.credits.limits.maxCredits;
+  // Sin intento registrado, el mensaje es un fallo del hilo de cálculo.
+  const outcome = validating
+    ? message
+    : attempt
+      ? describeElectricValidation(attempt, selected, strategy)
+      : message || null;
+  const economicNote = describeEconomicChoice(plan);
+  // «Económica» y no «Más económica»: con el margen de 0,50 € puede no ser la
+  // más barata, y la nota lo indica con el importe del mínimo estricto.
   const options = [
     ["fastest", "Más rápida"],
     ["balanced", "Equilibrada"],
-    ["economic", "Más económica"],
+    ["economic", "Económica"],
   ] as const;
   return (
     <div className="space-y-5">
@@ -183,9 +202,11 @@ export function ElectricTripDetails({
               checked={strategy === id}
               disabled={!plan.strategies[id]}
               aria-describedby={
-                id === "economic" && !plan.strategies.economic
+                id === "economic"
                   ? "electric-economic-reason"
-                  : undefined
+                  : id === "balanced"
+                    ? "electric-balanced-rule"
+                    : undefined
               }
               onChange={() => onStrategy(id)}
             />
@@ -198,23 +219,28 @@ export function ElectricTripDetails({
           </label>
         ))}
       </fieldset>
-      <p className="text-muted text-xs">
-        Equilibrada: menos paradas dentro de los 15 minutos adicionales a la
-        rápida, con el mismo estado de validación.
+      <p id="electric-balanced-rule" className="text-muted text-xs">
+        Equilibrada: la que menos recargas hace sin tardar más de 15 minutos que
+        la más rápida. Solo se comparan opciones igual de confirmadas.
       </p>
-      {!plan.strategies.economic ? (
-        <p id="electric-economic-reason" className="text-muted text-sm">
-          La económica no puede evaluarse: faltan tarifas finales suficientes y
-          aplicables a todas las opciones comparadas, o no hay una alternativa
-          comparable con el mismo estado de validación.
+      {economicNote ? (
+        <p id="electric-economic-reason" className="text-muted text-xs">
+          {economicNote}
         </p>
-      ) : null}
+      ) : (
+        <p id="electric-economic-reason" className="text-muted text-sm">
+          La económica no se puede calcular:{" "}
+          {plan.coverage.exploration.economicEnabled
+            ? "ninguna opción igual de confirmada que la más rápida tiene precio conocido."
+            : "falta una tarifa con precio final para todas las recargas comparadas. Puedes añadirla en las opciones avanzadas del vehículo."}
+        </p>
+      )}
       <TripNoticeBox
         notice={{
           tone: "info",
-          title: "Estimación energética",
+          title: "Cómo se estima la carga",
           message:
-            "Rendimiento supuesto del 90 % y 3 minutos operativos por parada. La curva de FuelShift no es una curva de fabricante. No incluye colas, temperatura ni reparto de potencia.",
+            "Con un rendimiento del 90 % y 3 minutos extra por parada, sobre una curva de carga genérica, no la del fabricante. No tiene en cuenta colas, temperatura ni potencia compartida.",
         }}
       />
       {!vehicle.acOnly && vehicle.chargeSeconds10To80 === null ? (
@@ -222,8 +248,8 @@ export function ElectricTripDetails({
       ) : null}
       {vehicle.chargeSeconds10To80 !== null ? (
         <p className="text-muted text-xs">
-          10–80 %: {formatDuration(vehicle.chargeSeconds10To80)}. Fuente del
-          usuario: {vehicle.chargeTimeSource}.
+          Carga del 10 al 80 %: {formatDuration(vehicle.chargeSeconds10To80)},
+          según {vehicle.chargeTimeSource}.
         </p>
       ) : null}
       {selected.stops.some((s) =>
@@ -240,13 +266,14 @@ export function ElectricTripDetails({
       ) : null}
       {vehicle.powerReferenceSide === "unknown" ? (
         <p className="text-muted text-sm">
-          Lado de referencia de potencia del vehículo desconocido; cálculo
-          limitado por ese supuesto.
+          No has indicado dónde se mide la potencia máxima del vehículo; el
+          cálculo depende de ese supuesto.
         </p>
       ) : null}
       {/* Visible, pero sin role="status": el planificador ya lo anuncia en
-          su región viva y repetirlo duplicaría la lectura. */}
-      {message ? <p className="text-ink-2 text-sm">{message}</p> : null}
+          su región viva y repetirlo duplicaría la lectura. Solo describe la
+          alternativa a la que se refiere la confirmación. */}
+      {outcome ? <p className="text-ink-2 text-sm">{outcome}</p> : null}
       {selected.validation !== "validated" ? (
         <button
           className="btn btn-primary w-full"
@@ -254,18 +281,20 @@ export function ElectricTripDetails({
           disabled={validating || exhausted}
           onClick={onValidate}
         >
-          {validating ? "Confirmando geometría…" : "Confirmar con la ruta real"}
+          {validating ? "Confirmando…" : "Confirmar con la ruta real"}
         </button>
       ) : null}
       {exhausted ? (
         <p role="status" className="text-muted text-sm">
-          Presupuesto de confirmaciones agotado. Las alternativas restantes
-          conservan su estado estimado.
+          {noValidations
+            ? "Ya has usado las confirmaciones de este cálculo."
+            : "Este cálculo ha agotado sus consultas de rutas."}{" "}
+          Las opciones sin confirmar siguen siendo estimaciones.
         </p>
       ) : null}
       <p className="text-muted text-xs">
-        La confirmación solo acredita geometría y tramos de carretera. Recargas,
-        batería y precios personalizados siguen estimados.
+        Confirmar consulta la ruta real por carretera. Las recargas, la batería
+        y los precios siguen siendo estimaciones.
       </p>
       <section aria-label="Itinerario">
         <h2 className="text-ink mb-3 font-extrabold">Itinerario</h2>
@@ -297,11 +326,10 @@ export function ElectricTripDetails({
                     : `${formatCount(stop.connector.maxPowerKw)} kW declarados`}
                 </p>
                 <p className="text-muted text-xs">
-                  Potencia{" "}
                   {stop.session.assessment.consistency === "consistent"
-                    ? "coherente con tensión e intensidad declaradas"
-                    : "sin verificar"}
-                  . No acredita potencia sostenida.
+                    ? "Potencia coherente con la tensión y la intensidad declaradas."
+                    : "Potencia sin verificar."}{" "}
+                  La potencia real durante la carga puede ser menor.
                 </p>
                 <dl className="text-ink-2 mt-3 grid grid-cols-2 gap-2 text-sm">
                   <div>
@@ -331,19 +359,19 @@ export function ElectricTripDetails({
                   </div>
                   <div className="col-span-2">
                     <dt className="text-muted text-xs">
-                      Coste de compra estimado
+                      Coste estimado de la recarga
                     </dt>
                     <dd>
                       {stop.quote.status === "priced"
                         ? formatEuros(stop.quote.totalEuros)
-                        : "Desconocido: tarifa ausente, ambigua o insuficiente"}
+                        : "Desconocido: no hay una tarifa con precio final aplicable"}
                     </dd>
                   </div>
                 </dl>
                 <p className="text-muted mt-2 text-xs">
-                  Disponibilidad y horario de llegada sin verificar.{" "}
-                  {stop.connector.siteId} / {stop.connector.evseId} /{" "}
-                  {stop.connector.connectorId}
+                  Disponibilidad y horario a tu llegada sin verificar.
+                  Identificadores: {stop.connector.siteId} /{" "}
+                  {stop.connector.evseId} / {stop.connector.connectorId}
                 </p>
               </li>
             );
@@ -351,8 +379,8 @@ export function ElectricTripDetails({
         </ol>
         {!selected.stops.length ? (
           <p className="text-muted text-sm">
-            Llegas sin comprar energía. La energía inicial consumida no se
-            considera gratuita.
+            Llegas sin recargar. La energía que ya llevabas también tiene un
+            coste, aunque no se incluye.
           </p>
         ) : null}
       </section>
@@ -365,16 +393,16 @@ export function ElectricTripDetails({
           storageName="batería"
         />
         <p className="text-muted text-sm">
-          Inventario inicial utilizado:{" "}
+          Energía usada de la batería inicial:{" "}
           <span className="whitespace-nowrap">
             {formatQuantity(selected.initialEnergyUsedKwh, "kWh")}
           </span>
-          . Batería final:{" "}
+          . Batería al llegar:{" "}
           <span className="whitespace-nowrap">
             {formatQuantity(selected.finalSoc * 100, "%")}
           </span>
-          . Las compras no representan el coste energético completo del viaje;
-          no se atribuye ahorro.
+          . El importe solo incluye las recargas, no toda la energía del viaje;
+          por eso no se calcula ahorro.
         </p>
       </section>
       <ElectricPlanCoverage plan={plan} />
@@ -393,32 +421,34 @@ export function ElectricPlanCoverage({ plan }: { plan: ElectricPlan }) {
       <p>{plan.coverage.message}</p>
       {plan.coverage.selection ? (
         <p>
-          {plan.coverage.selection.selectedSiteIds.length} candidatas de{" "}
-          {plan.coverage.selection.totalSites} instalaciones.{" "}
-          {plan.coverage.selection.omitted.length} omitidas por compatibilidad,
-          corredor o preselección espacial.
+          Se han evaluado {plan.coverage.selection.selectedSiteIds.length} de{" "}
+          {plan.coverage.selection.totalSites} estaciones de recarga.{" "}
+          {plan.coverage.selection.omitted.length} se descartan por conector
+          incompatible, por quedar lejos de la ruta o por la preselección.
         </p>
       ) : null}
       <ul className="list-inside list-disc">
         {plan.coverage.exploration.reasons.map((reason) => (
           <li key={reason}>
-            {ELECTRIC_COVERAGE_COPY[reason] ?? `Límite del modelo: ${reason}`}
+            {ELECTRIC_COVERAGE_COPY[reason] ??
+              `Otro límite del cálculo (${reason}).`}
           </li>
         ))}
       </ul>
       <p>
-        Accesos no alcanzables: {plan.coverage.unreachable.length}.
-        Inconsistentes: {plan.coverage.inconsistent.length}. Omitidos por
-        presupuesto: {plan.coverage.budgetOmitted.length}.
+        Sin acceso por carretera: {plan.coverage.unreachable.length}. Con
+        distancias incoherentes: {plan.coverage.inconsistent.length}.
+        Descartadas para no superar el límite de consultas:{" "}
+        {plan.coverage.budgetOmitted.length}.
       </p>
       <p>
         RIPREE (MITECO), {formatRetrievedAt(retrievedAt)}. Generación:{" "}
         <span className="break-all">{generation}</span>.
       </p>
       <p>
-        Vehículo y tarifas aportados por el usuario. AC{" "}
-        {conditions.includeAc || vehicle.acOnly ? "incluido" : "desactivado"}. τ
-        = {formatCount(vehicle.taperAtFull)}.
+        Vehículo y tarifas aportados por ti. Carga en corriente alterna (AC){" "}
+        {conditions.includeAc || vehicle.acOnly ? "incluida" : "desactivada"}.
+        Fracción de potencia al 100 % (τ): {formatCount(vehicle.taperAtFull)}.
       </p>
       {tariffs.map((t) => (
         <p key={t.id}>

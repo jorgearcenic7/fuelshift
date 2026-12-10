@@ -113,8 +113,14 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
   AC y tarifas personales en avanzada. Autonomía y supuestos visibles con avanzada cerrada.
 - **Resultados eléctricos:** mismas cabeceras, mapa y gráfico SVG (batería en porcentaje).
   Paradas numeradas con conector, potencia declarada, SOC, energía y tiempo estimados.
-  «Ruta confirmada» acredita solo geometría; carga y batería siguen estimadas. La económica
-  permanece visible y deshabilitada con explicación si faltan tarifas suficientes.
+  «Ruta confirmada» acredita solo geometría; carga y batería siguen estimadas. El mensaje de
+  una confirmación solo acompaña a la alternativa confirmada. La «Económica» (no «Más
+  económica») explica su margen de 0,50 € y el mínimo estricto cuando difiere
+  ([ADR 0012](docs/decisions/0012-tolerancia-economica-electrica.md)); permanece
+  visible y deshabilitada con explicación si faltan tarifas suficientes.
+- **Límites de uso:** «Límite temporal de búsquedas» (por minuto o diario por visitante, que
+  el contrato no separa), «Cuota diaria agotada» (cuota compartida del servicio) y «Límite de
+  consultas del cálculo» o confirmaciones agotadas (presupuesto local de cada cálculo).
 
 ## Auditoría con Hallmark
 

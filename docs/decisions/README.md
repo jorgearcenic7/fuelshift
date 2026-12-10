@@ -17,6 +17,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0009](0009-datos-de-recarga-electrica.md)       | Recarga eléctrica: catálogo RIPREE y enriquecimiento REVE            | Propuesta             |
 | [0010](0010-mapa-energetico-unificado.md)        | Mapa energético: índice nacional de recarga y detalle bajo demanda   | Propuesta             |
 | [0011](0011-planificador-electrico-unificado.md) | Planificador eléctrico unificado y migración compatible de recarga   | Aceptada              |
+| [0012](0012-tolerancia-economica-electrica.md)   | Tolerancia económica de 0,50 € en la estrategia eléctrica            | Aceptada              |
 
 La ADR 0011 aprueba el diseño D1–D7; su implementación sigue pendiente en el
 [plan de PR](../planificador-electrico-plan.md). Confirma el estado operativo de

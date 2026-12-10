@@ -10,10 +10,30 @@ import {
 } from "@/domain/routes/planner-preferences";
 import { VehicleDialog } from "./vehicle-dialog";
 
-const decimal = (value: string) =>
-  value.trim() ? Number(value.replace(",", ".")) : NaN;
-const input = (value: number | null | undefined) =>
-  value === undefined || value === null ? "" : String(value).replace(".", ",");
+// Solo dígitos con una coma o un punto decimal. `Number()` también aceptaría
+// «0x1A» o «1e1» y guardaría 26 o 10 sin que la persona lo hubiera escrito.
+const DECIMAL_TEXT = /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/;
+/** Convierte el texto editado; NaN si está vacío o no es un número decimal. */
+export const decimal = (value: string) => {
+  const text = value.trim();
+  return DECIMAL_TEXT.test(text) ? Number(text.replace(",", ".")) : NaN;
+};
+/** Importe opcional: vacío es «sin dato» (null), nunca cero. */
+export const optionalDecimal = (value: string) =>
+  value.trim() ? decimal(value) : null;
+export const input = (value: number | null | undefined) => {
+  if (value === undefined || value === null) return "";
+  const text = String(value);
+  // Un importe muy pequeño se mostraría como «1e-7», que ya no se admite.
+  return (
+    /e/i.test(text) ? value.toFixed(20).replace(/\.?0+$/, "") : text
+  ).replace(".", ",");
+};
+type AmountKey = "pricePerKwh" | "sessionFeeEuros";
+const NO_AMOUNTS: Record<AmountKey, string> = {
+  pricePerKwh: "",
+  sessionFeeEuros: "",
+};
 // Identificadores oficiales del catálogo RIPREE, con nombre comprensible.
 const CONNECTOR_SCOPE_LABELS = {
   siteId: "Identificador de la instalación",
@@ -75,6 +95,23 @@ export function PlannerVehicleDialog({
   const [tariffs, setTariffs] = useState<PersonalTariff[]>(
     electric?.tariffs ?? [],
   );
+  // Los importes se editan como texto y solo se convierten al guardar: así
+  // «0,» o «0,40» no pierden caracteres mientras se escriben.
+  const [amounts, setAmounts] = useState<
+    Record<string, Record<AmountKey, string>>
+  >(() =>
+    Object.fromEntries(
+      (electric?.tariffs ?? []).map((tariff) => [
+        tariff.id,
+        {
+          pricePerKwh: input(tariff.pricePerKwh),
+          sessionFeeEuros: input(tariff.sessionFeeEuros),
+        },
+      ]),
+    ),
+  );
+  const amountText = (id: string, key: AmountKey) =>
+    (amounts[id] ?? NO_AMOUNTS)[key];
   const [submitted, setSubmitted] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const title = useId();
@@ -123,7 +160,13 @@ export function PlannerVehicleDialog({
       initialStateOfCharge: decimal(fields.initial) / 100,
       includeAc: acOnly || includeAc,
     },
-    tariffs,
+    tariffs: tariffs.map((tariff) => ({
+      ...tariff,
+      pricePerKwh: optionalDecimal(amountText(tariff.id, "pricePerKwh")),
+      sessionFeeEuros: optionalDecimal(
+        amountText(tariff.id, "sessionFeeEuros"),
+      ),
+    })),
   };
   let valid =
     validElectricProfile(draft) &&
@@ -507,26 +550,50 @@ export function PlannerVehicleDialog({
                   ) : null}
                   <div className="grid grid-cols-2 gap-3">
                     {(["pricePerKwh", "sessionFeeEuros"] as const).map(
-                      (key) => (
-                        <label key={key} className="text-[0.8125rem]">
-                          {key === "pricePerKwh"
-                            ? "Precio final (€/kWh)"
-                            : "Cargo fijo (€/sesión)"}
-                          <input
-                            className="control num mt-1"
-                            type="text"
-                            inputMode="decimal"
-                            value={input(tariff[key])}
-                            onChange={(event) =>
-                              updateTariff(index, {
-                                [key]: event.target.value.trim()
-                                  ? decimal(event.target.value)
-                                  : null,
-                              })
-                            }
-                          />
-                        </label>
-                      ),
+                      (key) => {
+                        const text = amountText(tariff.id, key);
+                        const amount = optionalDecimal(text);
+                        // Vacío se admite; un texto debe ser un importe ≥ 0.
+                        const invalid =
+                          submitted &&
+                          amount !== null &&
+                          !(Number.isFinite(amount) && amount >= 0);
+                        const errorId = `${title}-tarifa-${index}-${key}-error`;
+                        return (
+                          <label key={key} className="text-[0.8125rem]">
+                            {key === "pricePerKwh"
+                              ? "Precio final (€/kWh)"
+                              : "Cargo fijo (€/sesión)"}
+                            <input
+                              className={`control num mt-1 ${invalid ? "border-dear" : ""}`}
+                              type="text"
+                              inputMode="decimal"
+                              value={text}
+                              aria-invalid={invalid}
+                              aria-describedby={invalid ? errorId : undefined}
+                              onChange={(event) => {
+                                const value = event.target.value;
+                                setAmounts((current) => ({
+                                  ...current,
+                                  [tariff.id]: {
+                                    ...(current[tariff.id] ?? NO_AMOUNTS),
+                                    [key]: value,
+                                  },
+                                }));
+                              }}
+                            />
+                            {invalid ? (
+                              <span
+                                id={errorId}
+                                className="text-dear mt-1 block text-xs font-bold"
+                              >
+                                Escribe un importe de 0 o más, solo con cifras y
+                                una coma o un punto (por ejemplo, 0,45).
+                              </span>
+                            ) : null}
+                          </label>
+                        );
+                      },
                     )}
                   </div>
                   <label className="flex min-h-11 items-center gap-3 text-[0.8125rem]">

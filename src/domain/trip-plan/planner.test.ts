@@ -393,7 +393,7 @@ describe("planTrip", () => {
     );
     expect(none).toMatchObject({
       status: "error",
-      error: { kind: "quota-exceeded" },
+      error: { kind: "plan-budget" },
     });
   });
 

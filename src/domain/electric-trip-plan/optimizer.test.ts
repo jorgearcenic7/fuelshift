@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ECONOMIC_TOLERANCE_EUROS,
   optimizeElectric,
   evaluateElectricPath,
   selectElectricStrategies,
@@ -254,10 +255,185 @@ describe("optimizador eléctrico acotado", () => {
     expect(selected.fastest?.key).toBe("two");
     expect(selected.balanced?.key).toBe("one-a");
     expect(selected.economic?.key).toBe("zero");
+    expect(selected.cheapest?.key).toBe("zero");
     expect(selectElectricStrategies([], true)).toEqual({
       fastest: null,
       balanced: null,
       economic: null,
+      cheapest: null,
+    });
+  });
+
+  // Regresión de producción (Madrid–A Coruña): la económica no debe exigir dos
+  // recargas y 41 min más por un céntimo de diferencia en las compras.
+  it("prioriza tiempo y paradas entre compras dentro de 0,50 € y conserva el mínimo estricto", () => {
+    expect(ECONOMIC_TOLERANCE_EUROS).toBe(0.5);
+    const base = optimizeElectric(
+      makeGraph(400, [180, 200]),
+      vehicle(),
+      conditions,
+      [tariff()],
+    ).strategies.fastest!;
+    const p = (
+      key: string,
+      time: number,
+      count: number,
+      price: number | null,
+    ): ElectricPath => ({
+      ...base,
+      key,
+      durationSeconds: time,
+      stops: Array(count).fill(base.stops[0]),
+      purchasedCostEuros: price,
+    });
+    const rapid = p("rapida", 6 * 3600 + 27 * 60, 2, 30.38);
+    const strict = p("estricta", 7 * 3600 + 8 * 60, 4, 30.37);
+    const selected = selectElectricStrategies([strict, rapid], true);
+    expect(selected.fastest?.key).toBe("rapida");
+    expect(selected.economic?.key).toBe("rapida");
+    expect(selected.cheapest?.key).toBe("estricta");
+    expect(selected.cheapest!.purchasedCostEuros).toBeLessThan(
+      selected.economic!.purchasedCostEuros!,
+    );
+
+    // El límite es inclusivo y se mide desde el mínimo, no encadenado.
+    const edge = selectElectricStrategies(
+      [p("min", 9000, 3, 30.37), p("borde", 8000, 2, 30.87)],
+      true,
+    );
+    expect(edge.economic?.key).toBe("borde");
+    const outside = selectElectricStrategies(
+      [
+        p("min", 9000, 3, 30.37),
+        p("cerca", 8500, 3, 30.8),
+        p("fuera", 8000, 2, 30.88),
+      ],
+      true,
+    );
+    expect(outside.economic?.key).toBe("cerca");
+    expect(outside.cheapest?.key).toBe("min");
+
+    // A igual tiempo dentro del margen, menos paradas; después menor importe.
+    const tie = selectElectricStrategies(
+      [
+        p("cuatro", 9000, 4, 30),
+        p("dos", 9000, 2, 30.4),
+        p("dos-b", 9000, 2, 30.2),
+      ],
+      true,
+    );
+    expect(tie.economic?.key).toBe("dos-b");
+    expect(tie.cheapest?.key).toBe("cuatro");
+
+    // Una opción sin precio nunca entra en el margen ni en el mínimo.
+    const unpriced = selectElectricStrategies(
+      [p("sin-precio", 1000, 1, null), p("con-precio", 9000, 2, 30)],
+      true,
+    );
+    expect(unpriced.economic?.key).toBe("con-precio");
+    expect(selectElectricStrategies([rapid], false)).toMatchObject({
+      economic: null,
+      cheapest: null,
+    });
+  });
+
+  // Revisión independiente (P1): la económica intermedia no puede perderse
+  // aunque otra parada más rápida la sustituya como récord de tiempo.
+  describe("conserva alternativas completas para el margen económico", () => {
+    // Tres estaciones en el km 150 (50, 100 y 150 kW; 0,30, 0,32 y
+    // 0,40 €/kWh) y, opcionalmente, una cuarta obligatoria en el km 300.
+    const marginGraph = (second: boolean): ElectricGraph => {
+      const km = second ? 450 : 300;
+      const offers = [
+        [50, 0.3],
+        [100, 0.32],
+        [150, 0.4],
+        ...(second ? [[150, 0.3]] : []),
+      ];
+      const along = offers.map((_, i) => (i < 3 ? 150 : 300));
+      return {
+        nodes: offers.map(([kw], i) => ({
+          site: {
+            id: `S${i}`,
+            // Separadas más de 100 m para no activar la distancia mínima.
+            location: { latitude: 40 + i * 0.01, longitude: -4 },
+            connectors: [connector({ siteId: `S${i}`, maxPowerKw: kw })],
+          },
+          alongKm: along[i],
+          offsetKm: 0,
+        })),
+        direct: edge(km),
+        fromOrigin: along.map((x) => edge(x)),
+        toDestination: along.map((x) => edge(km - x)),
+        between: along.map((x, i) =>
+          along.map((y, j) => (j > i && y > x ? edge(y - x) : null)),
+        ),
+      };
+    };
+    const marginTariffs = (count: number) =>
+      [0.3, 0.32, 0.4, 0.3].slice(0, count).map((price, i) =>
+        tariff({
+          id: `t${i}`,
+          scope: {
+            kind: "connector",
+            siteId: `S${i}`,
+            evseId: "E1",
+            connectorId: "1",
+          },
+          pricePerKwh: price,
+        }),
+      );
+    const flat = vehicle({
+      taperAtFull: 1,
+      dcMaxPowerKw: 150,
+      chargeSeconds10To80: null,
+      chargeTimeSource: null,
+    });
+
+    it("con una parada elige la intermedia dentro de 0,50 € y conserva el mínimo estricto", () => {
+      const result = optimizeElectric(
+        marginGraph(false),
+        flat,
+        conditions,
+        marginTariffs(3),
+      );
+      const { fastest, economic, cheapest } = result.strategies;
+      expect(fastest?.sequence).toEqual([2]);
+      expect(fastest?.durationSeconds).toBeCloseTo(11460, 6);
+      expect(fastest?.purchasedCostEuros).toBeCloseTo(8, 6);
+      expect(cheapest?.sequence).toEqual([0]);
+      expect(cheapest?.durationSeconds).toBeCloseTo(12420, 6);
+      expect(cheapest?.purchasedCostEuros).toBeCloseTo(6, 6);
+      expect(economic?.sequence).toEqual([1]);
+      expect(economic?.durationSeconds).toBeCloseTo(11700, 6);
+      expect(economic?.purchasedCostEuros).toBeCloseTo(6.4, 6);
+    });
+
+    it("con varias paradas tampoco pierde la combinación intermedia", () => {
+      const result = optimizeElectric(
+        marginGraph(true),
+        flat,
+        conditions,
+        marginTariffs(4),
+      );
+      const { fastest, economic, cheapest } = result.strategies;
+      expect(fastest?.sequence).toEqual([2, 3]);
+      expect(cheapest?.sequence).toEqual([0, 3]);
+      expect(cheapest?.purchasedCostEuros).toBeCloseTo(16, 6);
+      expect(economic?.sequence).toEqual([1, 3]);
+      expect(economic?.purchasedCostEuros).toBeCloseTo(16.4, 6);
+      expect(economic!.durationSeconds).toBeLessThan(
+        cheapest!.durationSeconds - 600,
+      );
+      // Ningún plan conservado dentro del margen es más rápido que la económica.
+      for (const plan of result.plans)
+        if (
+          plan.purchasedCostEuros! <=
+          cheapest!.purchasedCostEuros! + ECONOMIC_TOLERANCE_EUROS
+        )
+          expect(plan.durationSeconds).toBeGreaterThanOrEqual(
+            economic!.durationSeconds,
+          );
     });
   });
 
@@ -408,6 +584,7 @@ describe("oráculo independiente y sensibilidad", () => {
   function oracle(graph: ElectricGraph) {
     let bestTime = Infinity,
       bestCost = Infinity;
+    const finished: { time: number; cost: number }[] = [];
     function walk(
       node: number,
       energy: number,
@@ -422,6 +599,7 @@ describe("oráculo independiente y sensibilidad", () => {
       ) {
         bestTime = Math.min(bestTime, time + destination.durationSeconds);
         bestCost = Math.min(bestCost, cost);
+        finished.push({ time: time + destination.durationSeconds, cost });
       }
       if (count === 4) return;
       for (let next = node + 1; next < graph.nodes.length; next++) {
@@ -450,7 +628,13 @@ describe("oráculo independiente y sensibilidad", () => {
       }
     }
     walk(-1, 48, 0, 0, 0);
-    return { bestTime, bestCost };
+    // Económica de la ADR 0012: la más rápida con compras <= mínimo + margen.
+    const economicTime = Math.min(
+      ...finished
+        .filter((f) => f.cost <= bestCost + ECONOMIC_TOLERANCE_EUROS + 1e-9)
+        .map((f) => f.time),
+    );
+    return { bestTime, bestCost, economicTime };
   }
   it("coincide con enumeración independiente de secuencias/cantidades en casos pequeños", () => {
     const v = vehicle({
@@ -470,9 +654,18 @@ describe("oráculo independiente y sensibilidad", () => {
         expected.bestTime,
         6,
       );
-      expect(result.strategies.economic?.purchasedCostEuros).toBeCloseTo(
+      expect(result.strategies.cheapest?.purchasedCostEuros).toBeCloseTo(
         expected.bestCost,
         6,
+      );
+      expect(result.strategies.economic?.durationSeconds).toBeCloseTo(
+        expected.economicTime,
+        6,
+      );
+      expect(
+        result.strategies.economic!.purchasedCostEuros!,
+      ).toBeLessThanOrEqual(
+        expected.bestCost + ECONOMIC_TOLERANCE_EUROS + 1e-9,
       );
     }
   });

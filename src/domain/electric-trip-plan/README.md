@@ -121,10 +121,18 @@ Por defecto retiene hasta 32 etiquetas por nodo y 1000 en total, con hasta
 contador de etiquetas generadas puede superar el de retenidas. La poda preserva
 diversidad de batería y paradas y se identifica como `frontier-limit`; no es una
 demostración de que los estados descartados no mejorarían el resultado.
+Las rutas completas, en cambio, no se recortan por criterio: se conservan todas
+las que ninguna otra supera a la vez en tiempo, compras y paradas, de modo que
+cualquier ganadora de las estrategias, incluida la económica con margen, llega
+a la selección.
 
 Rápida minimiza tiempo; equilibrada minimiza paradas dentro de rápida +900 s con
 desempates por tiempo e identidad. Económica exige tarifas suficientes para todas
-las opciones compatibles evaluadas. Los importes son compras, no coste completo
+las opciones compatibles evaluadas y, según la
+[ADR 0012](../../../docs/decisions/0012-tolerancia-economica-electrica.md), elige
+la más rápida (después, la de menos recargas) entre las que no superan el
+mínimo estricto de compras en `ECONOMIC_TOLERANCE_EUROS` (0,50 €). El mínimo
+estricto se conserva en `cheapest` y se informa cuando es otra alternativa. Los importes son compras, no coste completo
 del viaje; se informan inventario inicial consumido y SOC final. No se calcula ahorro.
 
 `createElectricTripPlanner` reutiliza `createPlanCoordinator` y los pasos de

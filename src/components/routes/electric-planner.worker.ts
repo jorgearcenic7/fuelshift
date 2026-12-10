@@ -98,6 +98,8 @@ self.addEventListener("message", async ({ data }: MessageEvent<Command>) => {
         id: data.id,
         result: presentation(result),
         labels,
+        // El clon estructurado de un Error conserva el mensaje, no `kind`.
+        errorKind: result.status === "error" ? result.error.kind : undefined,
         elapsedMs: performance.now() - started,
       });
     } else if (planner && current && "plan" in current) {
@@ -114,8 +116,12 @@ self.addEventListener("message", async ({ data }: MessageEvent<Command>) => {
         kind: "result",
         id: data.id,
         result: presentation(current),
+        // La confirmación se refiere a esta alternativa y estrategia.
+        key: data.key,
+        strategy: data.strategy,
         validation: outcome.status,
         reason: outcome.reason,
+        errorKind: outcome.error?.kind,
         elapsedMs: performance.now() - started,
       });
     } else {
