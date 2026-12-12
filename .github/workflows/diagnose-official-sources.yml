@@ -1,0 +1,47 @@
+name: Diagnóstico temporal MITECO y RIPREE
+
+on:
+  # Permite probar sin incorporar este workflow a main. Sin cron ni publicación.
+  push:
+    branches: [test/diagnostico-fuentes]
+    paths:
+      - .github/workflows/diagnose-official-sources.yml
+      - scripts/diagnose_official_sources.py
+  workflow_dispatch:
+
+# Descarga anónima del script público; no necesita GITHUB_TOKEN ni secretos.
+permissions: {}
+
+jobs:
+  diagnose:
+    name: Conectividad desde ${{ matrix.runner }}
+    # Los runners estándar elegidos tienen cómputo gratuito en repos públicos.
+    # https://docs.github.com/en/actions/concepts/billing-and-usage
+    if: github.event.repository.private == false
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        runner: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - name: Preparar Python sin instalar dependencias del proyecto
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+          # No se usa un token para resolver ni descargar Python.
+          token: ""
+
+      - name: Obtener el diagnóstico del commit exacto, sin autenticación
+        shell: bash
+        run: >-
+          curl --fail --silent --show-error --location
+          --connect-timeout 10 --max-time 30
+          "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/scripts/diagnose_official_sources.py"
+          --output "$RUNNER_TEMP/diagnose_official_sources.py"
+
+      - name: Comprobar red y descargar ambas fuentes completas
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python "$RUNNER_TEMP/diagnose_official_sources.py"
