@@ -1,0 +1,37 @@
+# Prueba temporal; no configura ingesta, cron, secretos ni publicación.
+# Free: https://circleci.com/pricing/price-list/ (Docker small: 5 créditos/min).
+version: 2.1
+
+jobs:
+  official-source-connectivity:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: small
+    steps:
+      # Sin checkout: descarga pública del script ya probado, en el commit exacto.
+      - run:
+          name: Obtener la sonda sin credenciales
+          command: |
+            set -euo pipefail
+            test "${CIRCLE_BRANCH:-}" = "test/diagnostico-circleci"
+            [[ "${CIRCLE_SHA1:-}" =~ ^[0-9a-f]{40}$ ]]
+            curl --fail --silent --show-error --location \
+              --proto '=https' --proto-redir '=https' \
+              --connect-timeout 10 --max-time 30 \
+              "https://raw.githubusercontent.com/jorgearcenic7/fuelshift/${CIRCLE_SHA1}/scripts/diagnose_official_sources.py" \
+              --output /tmp/fuelshift-connectivity.py
+      - run:
+          name: Descargar MITECO y RIPREE completos con los límites actuales
+          no_output_timeout: 7m
+          # Techo de la prueba; no cambia los timeouts de socket de 45/180 s.
+          command: timeout --kill-after=10s 10m python -B /tmp/fuelshift-connectivity.py
+
+workflows:
+  connectivity-only:
+    jobs:
+      - official-source-connectivity:
+          filters:
+            branches:
+              only: test/diagnostico-circleci
+            tags:
+              ignore: /.*/
