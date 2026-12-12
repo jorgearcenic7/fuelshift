@@ -23,7 +23,13 @@ export function feedbackServiceConfig(
   if (!url || !siteKey || !/^[\w-]{1,100}$/.test(siteKey)) return null;
   try {
     const parsed = new URL(url);
-    if (parsed.protocol !== "https:" || parsed.search || parsed.hash) {
+    if (
+      parsed.protocol !== "https:" ||
+      parsed.username ||
+      parsed.password ||
+      parsed.search ||
+      parsed.hash
+    ) {
       return null;
     }
     return {

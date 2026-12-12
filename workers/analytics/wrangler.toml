@@ -1,0 +1,19 @@
+# ADR 0014: preparación únicamente; ningún workflow despliega este Worker.
+name = "fuelshift-analitica"
+main = "src/index.ts"
+compatibility_date = "2026-10-13"
+workers_dev = true
+preview_urls = false
+
+[vars]
+ANALYTICS_ENABLED = "false"
+ALLOWED_ORIGINS = "https://fuelshift.pages.dev"
+
+# No registrar URL, cabeceras ni cuerpos de eventos.
+[observability]
+enabled = false
+
+# No se crea el dataset hasta el primer writeDataPoint autorizado.
+[[analytics_engine_datasets]]
+binding = "ANALYTICS"
+dataset = "fuelshift_events"

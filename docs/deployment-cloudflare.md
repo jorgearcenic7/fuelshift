@@ -53,10 +53,10 @@ describen el mismo modelo y las credenciales requeridas.
 
 ## Frecuencia y decisión de publicación
 
-El cron `0 */4 * * *` solicita una comprobación a las 00:00, 04:00, 08:00, 12:00, 16:00 y
-20:00 UTC. GitHub Actions no garantiza puntualidad: las ejecuciones programadas pueden retrasarse
+El cron `13 */4 * * *` solicita una comprobación a las 00:13, 04:13, 08:13, 12:13, 16:13 y
+20:13 UTC. GitHub Actions no garantiza puntualidad: las ejecuciones programadas pueden retrasarse
 y, con carga alta, alguna ejecución en cola puede descartarse. El inicio de cada hora es un periodo
-de carga frecuente, pero se conserva el minuto cero porque forma parte de la frecuencia aprobada.
+de carga frecuente; el propietario ha autorizado desplazarlo al minuto 13 para reducir ese riesgo.
 En repositorios públicos, GitHub desactiva los workflows programados tras 60 días sin actividad;
 hay que volver a habilitarlo desde Actions si ocurre. Véase la documentación de GitHub sobre el
 evento [`schedule`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).

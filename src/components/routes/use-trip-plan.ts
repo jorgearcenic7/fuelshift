@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { trackAnalytics } from "@/data/analytics-client";
 
 import { withRoutingCache } from "@/data/road-routing/cache";
 import { RoutingError } from "@/domain/refuel/road-routing";
@@ -168,6 +169,18 @@ export function useTripPlan({
       };
     }
     if (id !== generation.current) return;
+    if (result.status === "ok")
+      trackAnalytics({
+        event: "plan_completed",
+        page: "rutas",
+        detail: "fuel",
+      });
+    else if (result.status === "error")
+      trackAnalytics({
+        event: "functional_error",
+        page: "rutas",
+        detail: "planning",
+      });
     setState({ phase: "done", request, result });
   }
 

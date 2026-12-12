@@ -227,11 +227,15 @@ async function store(
   db: D1DatabaseLike,
   submission: FeedbackSubmission,
   deps: Deps,
-): Promise<void> {
+): Promise<boolean> {
   // La sugerencia no guarda el identificador seudónimo ni enlaza con la reserva.
-  await db
+  // El techo se comprueba dentro del INSERT: comprobarlo solo al reservar
+  // permitiría que varios envíos simultáneos ocuparan el último hueco.
+  const result = await db
     .prepare(
-      "INSERT INTO suggestions (id, created_at, category, message, email, context) VALUES (?, ?, ?, ?, ?, ?)",
+      `INSERT INTO suggestions (id, created_at, category, message, email, context)
+       SELECT ?, ?, ?, ?, ?, ?
+       WHERE (SELECT COUNT(*) FROM suggestions) < ?`,
     )
     .bind(
       deps.randomId(),
@@ -240,8 +244,10 @@ async function store(
       submission.message,
       submission.email,
       submission.context ? JSON.stringify(submission.context) : null,
+      FEEDBACK_POLICY.maxStoredSuggestions,
     )
     .run();
+  return result.meta.changes === 1;
 }
 
 export async function handle(
@@ -320,7 +326,10 @@ export async function handle(
   if (!reservation) return fail("rate-limited", cors);
 
   try {
-    await store(db, result.value, deps);
+    if (!(await store(db, result.value, deps))) {
+      await release(db, reservation);
+      return fail("disabled", cors);
+    }
   } catch {
     await release(db, reservation);
     return fail("unavailable", cors);

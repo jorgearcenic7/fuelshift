@@ -1,4 +1,5 @@
 "use client";
+import { trackAnalytics } from "@/data/analytics-client";
 
 // Pantalla principal: mapa energético con gasolineras (MITECO) y puntos de
 // recarga (RIPREE) en una sola instancia de MapLibre. Coordina buscador común,
@@ -333,6 +334,11 @@ export function FuelMapApp({
         if (!controller.signal.aborted) setFailedProvinces(failed);
       } catch (error) {
         if (!controller.signal.aborted) {
+          trackAnalytics({
+            event: "functional_error",
+            page: "mapa",
+            detail: "data",
+          });
           setLoadError(
             error instanceof Error
               ? error.message
@@ -426,6 +432,42 @@ export function FuelMapApp({
     [chargingIndex, chargingFilters, search, userLocation],
   );
   const visibleChargers = showCharging ? chargingResults : NO_CHARGERS;
+  useEffect(() => {
+    if (baseMapStatus === "failed")
+      trackAnalytics({
+        event: "functional_error",
+        page: "mapa",
+        detail: "map",
+      });
+  }, [baseMapStatus]);
+  useEffect(() => {
+    if (!search.trim() || loading) return;
+    // Espera a que termine la escritura; solo sale el tipo de búsqueda, nunca su texto.
+    const timer = setTimeout(() => {
+      if (showFuel && stations.length > 0 && results.length === 0)
+        trackAnalytics({
+          event: "search_empty",
+          page: "mapa",
+          detail: "stations",
+        });
+      if (showCharging && chargingIndex && chargingResults.length === 0)
+        trackAnalytics({
+          event: "search_empty",
+          page: "mapa",
+          detail: "charging",
+        });
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [
+    search,
+    loading,
+    showFuel,
+    showCharging,
+    stations.length,
+    results.length,
+    chargingIndex,
+    chargingResults.length,
+  ]);
   // Búsqueda por clave en el índice completo: la ficha sigue abierta aunque un
   // filtro deje de mostrar el cargador en el mapa.
   const chargingByKey = useMemo(
@@ -562,6 +604,7 @@ export function FuelMapApp({
   const unit = priceUnit(fuel);
 
   function changeFuel(nextFuel: FuelCode) {
+    trackAnalytics({ event: "filter_used", page: "mapa", detail: "fuel" });
     setFuel(nextFuel);
     setBrand("");
     setSelectedId(null);
@@ -1039,8 +1082,22 @@ export function FuelMapApp({
                   chargingAvailable={chargingIndex !== null}
                   fuelCount={loading ? null : results.length}
                   chargingCount={chargingIndex ? chargingResults.length : null}
-                  onToggleFuel={() => setShowFuel((value) => !value)}
-                  onToggleCharging={() => setShowCharging((value) => !value)}
+                  onToggleFuel={() => {
+                    trackAnalytics({
+                      event: "filter_used",
+                      page: "mapa",
+                      detail: "layers",
+                    });
+                    setShowFuel((value) => !value);
+                  }}
+                  onToggleCharging={() => {
+                    trackAnalytics({
+                      event: "filter_used",
+                      page: "mapa",
+                      detail: "layers",
+                    });
+                    setShowCharging((value) => !value);
+                  }}
                 />
                 {!showFuel && !(showCharging && chargingIndex) ? (
                   <p className="text-muted text-[0.8125rem]" role="status">
@@ -1073,7 +1130,14 @@ export function FuelMapApp({
                         <select
                           id="brand"
                           value={brand}
-                          onChange={(event) => setBrand(event.target.value)}
+                          onChange={(event) => {
+                            trackAnalytics({
+                              event: "filter_used",
+                              page: "mapa",
+                              detail: "brand",
+                            });
+                            setBrand(event.target.value);
+                          }}
                           className="control"
                         >
                           <option value="">Todas</option>
@@ -1091,9 +1155,14 @@ export function FuelMapApp({
                         <select
                           id="sort"
                           value={sort}
-                          onChange={(event) =>
-                            setSort(event.target.value as StationSort)
-                          }
+                          onChange={(event) => {
+                            trackAnalytics({
+                              event: "filter_used",
+                              page: "mapa",
+                              detail: "sort",
+                            });
+                            setSort(event.target.value as StationSort);
+                          }}
                           className="control"
                         >
                           <option value="price">Precio más bajo</option>
@@ -1127,9 +1196,14 @@ export function FuelMapApp({
                               step="0.001"
                               inputMode="decimal"
                               value={minPrice}
-                              onChange={(event) =>
-                                setMinPrice(event.target.value)
-                              }
+                              onChange={(event) => {
+                                trackAnalytics({
+                                  event: "filter_used",
+                                  page: "mapa",
+                                  detail: "price",
+                                });
+                                setMinPrice(event.target.value);
+                              }}
                               className="control num"
                               placeholder="Mínimo"
                             />
@@ -1145,9 +1219,14 @@ export function FuelMapApp({
                               step="0.001"
                               inputMode="decimal"
                               value={maxPrice}
-                              onChange={(event) =>
-                                setMaxPrice(event.target.value)
-                              }
+                              onChange={(event) => {
+                                trackAnalytics({
+                                  event: "filter_used",
+                                  page: "mapa",
+                                  detail: "price",
+                                });
+                                setMaxPrice(event.target.value);
+                              }}
                               className="control num"
                               placeholder="Máximo"
                             />
@@ -1161,7 +1240,14 @@ export function FuelMapApp({
                     <ChargingFilterFields
                       sites={chargingIndex.sites}
                       filters={chargingFilters}
-                      onChange={setChargingFilters}
+                      onChange={(filters) => {
+                        trackAnalytics({
+                          event: "filter_used",
+                          page: "mapa",
+                          detail: "charging",
+                        });
+                        setChargingFilters(filters);
+                      }}
                     />
                   ) : null}
 

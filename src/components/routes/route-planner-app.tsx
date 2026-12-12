@@ -1,4 +1,5 @@
 "use client";
+import { trackAnalytics } from "@/data/analytics-client";
 
 // Planificador de rutas: mapa a pantalla completa, buscador flotante y panel
 // del viaje (flotante y plegable en escritorio; hoja de tres posiciones en
@@ -704,7 +705,14 @@ export function RoutePlannerApp() {
       validating={electric.state.validating}
       message={electric.state.message}
       attempt={electric.state.attempt}
-      onStrategy={setElectricStrategy}
+      onStrategy={(strategy) => {
+        trackAnalytics({
+          event: "strategy_selected",
+          page: "rutas",
+          detail: strategy === "economic" ? "cheapest" : strategy,
+        });
+        setElectricStrategy(strategy);
+      }}
       onValidate={() =>
         electric.validate(electricSelected.key, resolvedElectricStrategy)
       }
@@ -729,6 +737,11 @@ export function RoutePlannerApp() {
       destinationName={destination ? shortPlaceLabel(destination) : "Destino"}
       focusedStationId={focusedId}
       onSelectStrategy={(strategy) => {
+        trackAnalytics({
+          event: "strategy_selected",
+          page: "rutas",
+          detail: strategy,
+        });
         setSelection({ kind: "strategy", strategy });
         trip.dismissValidationNotice();
       }}

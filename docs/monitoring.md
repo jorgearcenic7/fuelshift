@@ -4,7 +4,9 @@ FuelShift se vigila con un workflow de GitHub Actions,
 [`vigilancia-produccion.yml`](../.github/workflows/vigilancia-produccion.yml), que cada hora
 comprueba la web **tal como la ve un visitante** en <https://fuelshift.pages.dev>. No mira solo si
 los workflows terminaron bien: descarga las páginas y los datos publicados y los valida. No usa
-servicios externos, cuentas nuevas ni secretos: solo el `GITHUB_TOKEN` de la propia ejecución.
+cuentas nuevas: las comprobaciones públicas usan solo el `GITHUB_TOKEN` de la
+propia ejecución. Una auditoría privada opcional, desactivada, requiere un token
+D1 de lectura separado.
 
 ## Qué comprueba
 
@@ -21,8 +23,13 @@ pruebas en `scripts/monitor-production.test.mjs`.
 | Estadísticas                                  | `/data/estadisticas.json` es de otra descarga distinta a la del manifiesto                     |
 | Histórico diario                              | el último día de `/data/historico/nacional.json` es anterior a ayer (hora de Madrid)           |
 | Ejecuciones de la ingesta                     | las **2** últimas ejecuciones terminadas de la ingesta han fallado                             |
+| Acceso a sugerencias                          | con vigilancia autorizada, el preflight falla o CORS no permite el formulario                  |
 
 ### Por qué 14 horas y 2 fallos
+
+La vigilancia prepara también los preflights de sugerencias y del colector de
+analítica. Con la auditoría privada autorizada, añade retención fuera de plazo y
+capacidad D1; un fallo no impide comprobar las fuentes oficiales.
 
 El cron de la ingesta pide una ejecución cada 4 h, pero GitHub las retrasa o descarta con carga
 alta. Con las 134 ejecuciones reales del 12 de octubre al 15 de noviembre de 2026, la separación
@@ -32,6 +39,51 @@ menos dos ejecuciones seguidas. Un único fallo de la ingesta no se avisa: la si
 lo suele resolver y la web sigue sirviendo el último conjunto válido.
 
 Los umbrales están en `DEFAULTS` dentro del script.
+
+El cron pasa a `13 */4 * * *` para evitar el minuto cero. Esto no garantiza
+puntualidad ni corrige la conexión TCP a MITECO/RIPREE. La incidencia **#81 debe
+permanecer abierta hasta que los datos publicados vuelvan a estar actualizados**;
+no se relajan los umbrales, los timeouts ni las fechas para cerrar la alerta.
+
+## Servicios opcionales
+
+Sugerencias conserva su interruptor desactivado. La vigilancia tampoco consulta
+su Worker por defecto. Tras autorizar y activar el servicio, el propietario podrá
+añadir estas variables del repositorio a la vigilancia existente:
+
+- `FEEDBACK_MONITOR_ENABLED=true`.
+- `FEEDBACK_URL=https://<origen-del-worker>/sugerencias`, sin credenciales,
+  parámetros ni fragmento.
+
+Para el colector de eventos, los equivalentes son
+`ANALYTICS_MONITOR_ENABLED=true` y
+`ANALYTICS_URL=https://<origen-del-worker>/eventos`. Quedan desactivados por
+defecto.
+
+Se hace un único `OPTIONS` por servicio autorizado con el origen de la web; exige HTTP 204 y las
+cabeceras CORS correspondientes a POST/Content-Type. No envía mensajes, correos
+ni tokens, no verifica Turnstile y no lee ni escribe D1. Es una comprobación de
+acceso al formulario/colector, **no una prueba de envío, persistencia ni de la purga**. Se integra en la
+misma incidencia de vigilancia, sin otro sistema de alertas.
+
+La auditoría privada se prepara en el mismo workflow, pero no se activa ni
+configura ninguna credencial. Tras autorizarla, el propietario podrá añadir
+`FEEDBACK_AUDIT_ENABLED=true`, las variables `CLOUDFLARE_ACCOUNT_ID` y
+`FEEDBACK_DATABASE_ID`, y el secreto `CLOUDFLARE_FEEDBACK_AUDIT_TOKEN` con permiso
+**D1 Read** sobre la cuenta correspondiente. No se requiere D1 Write ni permisos
+de despliegue. El auditor hace solo SELECT de agregados y lee metadatos de tamaño.
+
+El token se entrega exclusivamente al paso de auditoría. Su JSON temporal se
+consume por el monitor; si falta, no es válido o contiene un fallo, se alerta sin
+omitir la ingesta. Solo se publican dos comprobaciones agregadas: retención fuera
+del plazo más la hora de gracia y tamaño de la base. Nunca se publica el JSON de
+Cloudflare ni sus errores originales. No acredita que se ejecutara el cron si no
+hay datos caducados. El archivo temporal no se sube como artefacto.
+
+Los errores internos y el resto de cuotas se consultan de forma privada según
+[cuotas de servicios](cuotas-servicios.md) y la guía de operación de sugerencias.
+No se copian mensajes, correos ni identificadores seudónimos a incidencias
+públicas. Los datos no observados no se muestran como comprobaciones correctas.
 
 ## Cómo llega la alerta
 
@@ -59,7 +111,8 @@ verificada de un fallo posterior al guardar su respaldo.
   ejecución.
 
 Permisos del job: `contents: read`, `actions: read` (leer las ejecuciones de la ingesta) e
-`issues: write`. No tiene acceso a los secretos de Cloudflare.
+`issues: write`. Los pasos públicos no reciben secretos de Cloudflare; solo el
+paso opcional de auditoría recibe el token D1 de lectura autorizado.
 
 ### Probar que la alerta llega
 

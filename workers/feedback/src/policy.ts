@@ -16,6 +16,8 @@ export const FEEDBACK_POLICY = {
    * 100 000 escrituras diarias de D1 Free: protege la cuota y el buzón.
    */
   globalPerDay: 300,
+  /** Techo de sugerencias conservadas, de cualquier estado (ADR 0015). */
+  maxStoredSuggestions: 5_000,
   /** Sugerencias: se borran pasado este plazo. */
   retentionDays: 365,
   /** Correos: se eliminan antes que el mensaje. */

@@ -1,7 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import PrivacidadPage, { metadata } from "./page";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("página de privacidad", () => {
   const html = renderToStaticMarkup(<PrivacidadPage />);
@@ -32,5 +34,21 @@ describe("página de privacidad", () => {
     ]) {
       expect(html).toContain(text);
     }
+  });
+
+  it("sin activar servicios no presenta tratamientos futuros como actuales", () => {
+    expect(html).not.toContain('id="analitica"');
+    expect(html).not.toContain('id="sugerencias"');
+  });
+
+  it("el build autorizado describe solo los servicios configurados", () => {
+    vi.stubEnv("NEXT_PUBLIC_ANALYTICS_ENABLED", "true");
+    vi.stubEnv("NEXT_PUBLIC_ANALYTICS_URL", "https://analytics.example.org");
+    const active = renderToStaticMarkup(<PrivacidadPage />);
+    expect(active).toContain('id="analitica"');
+    expect(active).toContain("Tres meses");
+    expect(active).toContain("No permiten contar personas únicas");
+    expect(active).not.toContain("Hasta seis meses");
+    expect(active).not.toContain('id="sugerencias"');
   });
 });

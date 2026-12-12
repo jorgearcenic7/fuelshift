@@ -8,6 +8,11 @@ import { pageMetadata } from "@/app/site-metadata";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SkipLink } from "@/components/layout/skip-link";
+import {
+  analyticsServiceConfig,
+  webAnalyticsToken,
+} from "@/data/analytics-client";
+import { feedbackServiceConfig } from "@/data/feedback-client";
 
 export const metadata: Metadata = pageMetadata({
   title: "Privacidad | FuelShift",
@@ -16,7 +21,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/privacidad/",
 });
 
-const UPDATED_AT = "8 de diciembre de 2026";
+const UPDATED_AT = "12 de diciembre de 2026";
 
 /**
  * Identidad y contacto del responsable del tratamiento (art. 13.1.a RGPD).
@@ -94,6 +99,41 @@ const RETENTION: readonly (readonly [string, string, string])[] = [
 ];
 
 export default function PrivacidadPage() {
+  const eventsEnabled = analyticsServiceConfig() !== null;
+  const webAnalyticsEnabled = webAnalyticsToken() !== null;
+  const feedbackEnabled = feedbackServiceConfig() !== null;
+  const analyticsEnabled = eventsEnabled || webAnalyticsEnabled;
+  const retention = [...RETENTION];
+  if (webAnalyticsEnabled)
+    retention.push([
+      "Visitas a páginas y rendimiento sin identificador de usuario",
+      "Cloudflare Web Analytics, consulta privada",
+      "Hasta seis meses",
+    ]);
+  if (eventsEnabled)
+    retention.push([
+      "Etiquetas de acciones sin texto libre ni identificador",
+      "Cloudflare Analytics Engine, consulta privada",
+      "Tres meses",
+    ]);
+  if (feedbackEnabled)
+    retention.push(
+      [
+        "Tipo, mensaje, contexto y estado de la sugerencia",
+        "Cloudflare D1",
+        "365 días y hasta una hora adicional para la purga; historial técnico 7 días más",
+      ],
+      [
+        "Correo opcional para responder a una sugerencia",
+        "Cloudflare D1",
+        "180 días y hasta una hora adicional para la purga; historial técnico 7 días más",
+      ],
+      [
+        "Seudónimo de red sin enlace con la sugerencia",
+        "Cloudflare D1",
+        "24 horas y hasta una hora adicional para la purga; historial técnico 7 días más",
+      ],
+    );
   return (
     <div className="min-h-screen">
       <SkipLink />
@@ -106,10 +146,14 @@ export default function PrivacidadPage() {
           Última actualización: {UPDATED_AT}.
         </p>
         <p className="text-ink-2 mt-6 text-[0.9375rem] leading-7">
-          FuelShift no tiene cuentas de usuario, no usa cookies y no carga
-          herramientas de analítica ni de publicidad. La mayoría de funciones se
-          ejecutan en tu navegador con datos públicos de MITECO. Aquí se
-          explican los pocos datos personales que se tratan y quién los recibe.
+          FuelShift no tiene cuentas de usuario ni publicidad.
+          {!feedbackEnabled && " No usa cookies."}
+          {!analyticsEnabled && " No carga herramientas de analítica."}
+          {analyticsEnabled &&
+            " La analítica privada descrita más abajo no utiliza cookies ni identificadores de usuario."}{" "}
+          La mayoría de funciones se ejecutan en tu navegador con datos públicos
+          de MITECO. Aquí se explican los pocos datos personales que se tratan y
+          quién los recibe.
         </p>
 
         <Section id="responsable" title="Responsable del tratamiento">
@@ -143,6 +187,80 @@ export default function PrivacidadPage() {
             clave.
           </p>
         </Section>
+
+        {analyticsEnabled ? (
+          <Section id="analitica" title="Analítica privada">
+            {webAnalyticsEnabled ? (
+              <p>
+                Cloudflare Web Analytics mide páginas visitadas y rendimiento.
+                Sus visitas no identifican personas únicas. Según su
+                documentación, no usa cookies ni almacenamiento del navegador, y
+                descarta la IP recibida por el servicio RUM sin guardarla en sus
+                bases de datos o logs. Sus gráficos pueden usar muestreo y
+                omitir visitas bloqueadas por el navegador. Los datos pueden
+                procesarse fuera de la UE.
+              </p>
+            ) : null}
+            {eventsEnabled ? (
+              <p>
+                El colector de FuelShift registra únicamente tres etiquetas de
+                un catálogo cerrado: acción, sección de la web y categoría.
+                Permite contar filtros, búsquedas sin resultados, planes
+                calculados, estrategias y errores funcionales. No envía
+                direcciones, coordenadas, texto de búsquedas, importes,
+                mensajes, correos, identificadores ni trazas de errores. No lee
+                ni conserva IP, agente de usuario o cookies en el código de
+                analítica. Cloudflare recibe la IP al transportar la petición,
+                como en cualquier servicio web. Estos datos se conservan tres
+                meses en Analytics Engine y pueden procesarse fuera de la UE. No
+                permiten contar personas únicas ni reconstruir trayectos.
+              </p>
+            ) : null}
+            <p>
+              Las mediciones están limitadas y pueden ser estimaciones.
+              FuelShift respeta Do Not Track y Global Privacy Control para no
+              iniciar estas mediciones. La finalidad es conocer el
+              funcionamiento de la aplicación, sin perfiles individuales; la
+              base jurídica es el interés legítimo en mantener y mejorar el
+              servicio (art. 6.1.f RGPD). Puedes oponerte mediante esas
+              preferencias o contactar con el responsable.
+            </p>
+          </Section>
+        ) : null}
+
+        {feedbackEnabled ? (
+          <Section id="sugerencias" title="Sugerencias">
+            <p>
+              El formulario envía el tipo, mensaje y contexto que muestra antes
+              de enviar. El correo es opcional y solo se usa para responder. No
+              incluyas datos personales innecesarios. No enviamos tu ubicación
+              ni el texto buscado como contexto. La finalidad es revisar tu
+              sugerencia; las bases jurídicas son interés legítimo para el
+              mensaje y contexto (art. 6.1.f RGPD) y consentimiento para el
+              correo opcional (art. 6.1.a RGPD), que puedes retirar contactando
+              con el responsable.
+            </p>
+            <p>
+              Cloudflare aloja el Worker y D1 como encargado del tratamiento.
+              Para evitar abusos, Turnstile trata señales como IP, huella TLS y
+              navegador; Cloudflare también actúa como responsable independiente
+              al mejorar su detección de robots. Consulta su{" "}
+              <External href="https://www.cloudflare.com/turnstile-privacy-policy/">
+                anexo de privacidad de Turnstile
+              </External>
+              . Cloudflare puede tratar señales técnicas fuera de la UE, según
+              su política y los mecanismos de transferencia descritos más abajo.
+            </p>
+            <p>
+              Las sugerencias se conservan 365 días, el correo 180 días y el
+              seudónimo de red 24 horas, con purga en la hora siguiente. El
+              seudónimo no se enlaza con la sugerencia. D1 conserva un historial
+              técnico de recuperación de siete días adicionales, también tras
+              una supresión solicitada. Puedes pedir acceso, corrección o
+              borrado en el contacto indicado arriba.
+            </p>
+          </Section>
+        ) : null}
 
         <Section id="ubicacion" title="Tu ubicación">
           <p>
@@ -272,7 +390,7 @@ export default function PrivacidadPage() {
                 </tr>
               </thead>
               <tbody>
-                {RETENTION.map(([data, place, period]) => (
+                {retention.map(([data, place, period]) => (
                   <tr key={data} className="border-line border-b align-top">
                     <td className="py-2 pr-4">{data}</td>
                     <td className="py-2 pr-4">{place}</td>
@@ -288,10 +406,13 @@ export default function PrivacidadPage() {
           <p>
             Puedes ejercer los derechos de acceso, rectificación, supresión,
             oposición, limitación y portabilidad ante el responsable
-            {CONTROLLER ? ` (${CONTROLLER.contact})` : ""}. Como FuelShift solo
-            guarda seudónimos que no permiten identificarte y los borra en unas
-            48 h, normalmente no podrá asociar ningún dato a tu persona. También
-            puedes reclamar ante la{" "}
+            {CONTROLLER ? ` (${CONTROLLER.contact})` : ""}. Los seudónimos del
+            servicio de rutas no permiten identificarte y se borran en unas 48
+            h; normalmente no permiten asociar datos a tu persona.{" "}
+            {feedbackEnabled
+              ? "Si has enviado una sugerencia con correo, el responsable podrá atender tu solicitud sobre ese envío. "
+              : ""}
+            También puedes reclamar ante la{" "}
             <External href="https://www.aepd.es/">
               Agencia Española de Protección de Datos
             </External>

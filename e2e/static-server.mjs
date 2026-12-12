@@ -2,12 +2,37 @@
 // Next.js (`out/`) en 127.0.0.1. Tipos MIME explícitos para no depender del
 // registro del sistema (en Windows puede servir .mjs como texto y romper el
 // worker de MapLibre). Solo para desarrollo local y CI; nunca se despliega.
-import { appendFileSync, createReadStream, statSync } from "node:fs";
+import {
+  appendFileSync,
+  createReadStream,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 
 const ROOT = resolve(process.argv[2] ?? "out");
 const PORT = Number(process.argv[3] ?? 4173);
+// Aplica la política general del artefacto, incluida la CSP ON/OFF del build.
+const commonHeaders = {};
+let commonRule = false;
+for (const line of readFileSync(join(ROOT, "_headers"), "utf8").split(
+  /\r?\n/,
+)) {
+  if (line === "/*") {
+    commonRule = true;
+    continue;
+  }
+  if (!line.trim() || line.startsWith("#")) continue;
+  if (!line.startsWith("  ")) {
+    commonRule = false;
+    continue;
+  }
+  if (commonRule) {
+    const colon = line.indexOf(":");
+    commonHeaders[line.slice(0, colon).trim()] = line.slice(colon + 1).trim();
+  }
+}
 // Diagnóstico local optativo: permite distinguir una respuesta enviada por el
 // servidor de una petición retenida en navegador o interceptación de pruebas.
 const HTTP_LOG = process.env.FUELSHIFT_E2E_HTTP_LOG;
@@ -80,13 +105,17 @@ createServer((request, response) => {
     found = null;
   }
   if (!found) {
-    response.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+    response.writeHead(404, {
+      ...commonHeaders,
+      "Content-Type": "text/html; charset=utf-8",
+    });
     createReadStream(join(ROOT, "404.html"))
       .on("error", () => response.end("No encontrado"))
       .pipe(response);
     return;
   }
   response.writeHead(200, {
+    ...commonHeaders,
     "Content-Type": TYPES[extname(found)] ?? "application/octet-stream",
     "Cache-Control": "no-store",
   });

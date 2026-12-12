@@ -42,6 +42,10 @@ se distinguen de los datos oficiales y de los resultados calculados por FuelShif
 - **Recarga:** catálogo oficial RIPREE con operadores, conectores, potencia y detalle
   provincial bajo demanda; el mapa energético está implementado. No se inventan tarifas
   ni disponibilidad en tiempo real.
+- **Servicios preparados, desactivados:** sugerencias privadas con consulta y auditoría
+  de retención/capacidad; Web Analytics y eventos de uso sin texto libre ni identificadores.
+  Su activación y la decisión propuesta de analítica requieren revisión del propietario:
+  [operación de sugerencias](docs/sugerencias-operacion.md), [analítica](docs/analitica.md).
 
 **Implementación y publicación son estados distintos.** Las capturas acreditan la web
 publicada el 16/11/2026; la publicación posterior del catálogo RIPREE consta en la
