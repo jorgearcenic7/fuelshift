@@ -9,6 +9,16 @@ publicar el texto en `/privacidad`. Hasta entonces la web no muestra ningún acc
 a las sugerencias y el Worker responde 503. No modifica el Worker de rutas ni sus
 cuotas (ADR 0007).
 
+Preparación V2 (12-12-2026): recepción privada y comprobación de conservación listas
+en [operación de sugerencias](../sugerencias-operacion.md), con consultas SQL de
+solo lectura probadas. Se conserva el estado **aceptada parcialmente**: completar
+la preparación técnica no resuelve los puntos legales ni autoriza recursos,
+secretos, cambios de CSP, publicación o activación.
+
+La [ADR 0015](0015-capacidad-sugerencias.md), aprobada después, añade el techo
+atómico de 5000 sugerencias conservadas. No modifica los plazos ni autoriza la
+activación pendiente de esta decisión.
+
 ## Contexto
 
 La web es estática ([ADR 0001](0001-exportacion-estatica.md)) y no tiene base de
@@ -76,9 +86,10 @@ Se recomienda crear la base con `--jurisdiction=eu`. La documentación indica qu
 entonces la base «only run and store data within a region». Es una opción que
 solo puede elegirse al crearla ([ubicación de datos](https://developers.cloudflare.com/d1/configuration/data-location/)).
 Ni esa página ni la de [precios](https://developers.cloudflare.com/d1/platform/pricing/)
-dicen si está disponible en Workers Free ni si tiene coste. Hay que comprobarlo al
-crearla; si no fuera gratuita, se crea sin jurisdicción y se refleja en el texto de
-privacidad. La jurisdicción no limita dónde se ejecuta el Worker: solo la base.
+dicen expresamente si está disponible en Workers Free ni si tiene coste. Hay que
+confirmarlo antes de crearla; si no fuera gratuita o no estuviera disponible,
+detenerse para que el propietario decida. No se crea automáticamente una base en
+otra ubicación. La jurisdicción no limita dónde se ejecuta el Worker: solo la base.
 
 ### D3. Antispam y límites
 
@@ -102,6 +113,10 @@ privacidad. La jurisdicción no limita dónde se ejecuta el Worker: solo la base
   - Las pruebas lanzan 6 envíos simultáneos de un visitante y 3 de redes
     distintas con el total casi agotado. Con el código anterior (recuento y
     guardado separados) las dos pruebas fallaban; con la reserva atómica pasan.
+- **Capacidad conservada (ADR 0015):** hasta 5000 sugerencias de cualquier estado.
+  Un guard atómico en el INSERT definitivo evita superar el techo con envíos
+  simultáneos. Al llenarse se libera la reserva y se responde 503 `disabled`, sin
+  modificar ni borrar registros existentes para admitir otro.
 - **Reutilización del token.** Cloudflare avisa de que dos validaciones casi
   simultáneas del mismo token pueden tener éxito antes de que se propague su uso.
   La reserva atómica, posterior a Turnstile, acota ese caso al límite por
@@ -189,22 +204,17 @@ No hay datos en el repositorio ni en GitHub. Desde la raíz del repositorio:
 $db = "fuelshift-sugerencias"
 $cfg = "workers/feedback/wrangler.toml"
 
-# Nuevas, de la más reciente a la más antigua
-npx wrangler d1 execute $db --remote --config $cfg --command "SELECT id, datetime(created_at/1000, 'unixepoch') AS fecha, category, message, email, context FROM suggestions WHERE status = 'nueva' ORDER BY created_at DESC LIMIT 50"
-
-# Marcar como revisada
-npx wrangler d1 execute $db --remote --config $cfg --command "UPDATE suggestions SET status = 'revisada' WHERE id = '<id>'"
-
-# Supresión a petición de quien dejó su correo: localizar y borrar
-npx wrangler d1 execute $db --remote --config $cfg --command "SELECT id, datetime(created_at/1000, 'unixepoch') AS fecha FROM suggestions WHERE email = '<correo>'"
-npx wrangler d1 execute $db --remote --config $cfg --command "DELETE FROM suggestions WHERE email = '<correo>'"
-
-# Retirar solo el correo de una sugerencia y conservar el mensaje
-npx wrangler d1 execute $db --remote --config $cfg --command "UPDATE suggestions SET email = NULL WHERE id = '<id>'"
-
-# Borrar una sugerencia concreta (p. ej., con datos personales en el mensaje)
-npx wrangler d1 execute $db --remote --config $cfg --command "DELETE FROM suggestions WHERE id = '<id>'"
+# Bandeja acotada con el estado, sin correo ni contexto por defecto
+npx wrangler d1 execute $db --remote --config $cfg --file workers/feedback/queries/recientes.sql
+# Agregados y posibles incumplimientos de conservación, sin datos personales
+npx wrangler d1 execute $db --remote --config $cfg --file workers/feedback/queries/estado.sql
+npx wrangler d1 execute $db --remote --config $cfg --file workers/feedback/queries/purga-pendiente.sql
 ```
+
+Los comandos para consultar correo/contexto cuando sea necesario, marcar revisada
+y borrar un registro por UUID están en la guía de operación. El UUID se valida
+antes de interpolarlo en SQL; no se interpolan correos libres. No se añaden
+endpoints, tablas ni registros de aplicación para estas consultas privadas.
 
 Al gestionar estas peticiones:
 
@@ -214,6 +224,31 @@ Al gestionar estas peticiones:
 - Tras un borrado, el dato desaparece del historial de D1 a los 7 días (D4).
 - No usar `wrangler d1 export` salvo necesidad: crea una copia local que también
   habría que borrar.
+
+### D6. Operación sin panel ni datos nuevos
+
+La guía de operación prepara la activación del sistema existente y tres consultas
+privadas: bandeja de 50 mensajes, recuentos por estado y registros que superan la
+conservación más la hora del cron. No añade endpoints, tablas ni telemetría
+persistida; D1 sigue dedicado exclusivamente a las sugerencias.
+
+El propietario consulta **Cron Events** del Worker (últimas 100 invocaciones) para
+comprobar la purga, las métricas de Workers para peticiones/CPU/excepciones, y D1
+para filas y capacidad. No se activan Workers Logs. Cero registros vencidos no
+acredita que la purga haya corrido: se contrasta con Cron Events. Los errores
+controlados de D1/Turnstile devuelven 502 sin excepción y no tienen un contador
+persistido propio. El preflight público preparado para la vigilancia solo prueba
+CORS/disponibilidad: no verifica D1, Turnstile ni la purga. Automatizar alertas
+internas requeriría autorizar acceso privado a las métricas pertinentes.
+
+Se prepara, sin activarlo, `workers/feedback/scripts/audit.mjs`: consulta únicamente
+los recuentos de conservación y el tamaño de D1 con un token **D1 Read** autorizado
+por el propietario. La API actual de consultas admite ese permiso; no se exige
+D1 Write/Edit. No obtiene contenido de sugerencias ni expone respuestas API en
+los avisos. Devuelve comprobaciones agregadas para la vigilancia existente y
+avisa por datos fuera de plazo o capacidad desde el 70 % (85 % crítico). No
+acredita la última purga ni sustituye Cron Events. El token permite leer D1 más
+allá de este script; habilitarlo sigue siendo una decisión expresa de seguridad.
 
 ## Seguridad: comprobaciones realizadas (10-12-2026)
 
@@ -229,15 +264,15 @@ Al gestionar estas peticiones:
 | CSP actual           | No cambia con el servicio desactivado: sin URL ni clave en el build, la web no carga Turnstile ni llama al Worker. La pantalla de carga solo añade un `<style>` en línea (permitido por `style-src 'unsafe-inline'`).                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | CSP al activar       | Según la [guía de CSP de Turnstile](https://developers.cloudflare.com/turnstile/reference/content-security-policy/): `https://challenges.cloudflare.com` en `script-src` y en una nueva directiva `frame-src`. Además, el origen exacto del Worker en `connect-src`. Probado en local (Chromium, build E2E, widget simulado que inserta un iframe de `challenges.cloudflare.com`), añadiendo una directiva cada vez: con la CSP actual se bloquea `api.js` (`script-src`); con solo `script-src`, el iframe (`frame-src`) y el envío (`connect-src`); con la CSP completa, ninguna violación y el envío llega. No sustituye a la prueba con el widget real. |
 
-## Verificación de coste (documentación oficial, 10-12-2026)
+## Verificación de coste (documentación oficial, revisada 12-12-2026)
 
-| Servicio           | Límite Free                                                                                     | Al superarlo                                                         | Fuente                                                                                        |
-| ------------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Workers            | 100 000 peticiones/día por cuenta (se reinicia a medianoche UTC); 10 ms de CPU; 5 Cron Triggers | Error 1027 (peticiones) o 1102 (CPU); no se describe ningún cargo    | [Límites](https://developers.cloudflare.com/workers/platform/limits/)                         |
-| D1                 | 5 M filas leídas y 100 000 escritas al día; 5 GB; 10 bases                                      | «you will not be able to run queries against D1»; Free no se factura | [Precios](https://developers.cloudflare.com/d1/platform/pricing/)                             |
-| D1 Time Travel     | 7 días; siempre activo                                                                          | «no additional costs»                                                | [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)                    |
-| Turnstile          | Gratuito; 20 widgets; desafíos ilimitados                                                       | —                                                                    | [Planes](https://developers.cloudflare.com/turnstile/plans/)                                  |
-| Token de Turnstile | Válido 300 s y de un solo uso (detección de reutilización eventualmente consistente)            | —                                                                    | [Validación](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) |
+| Servicio           | Límite Free                                                                                     | Al superarlo                                                         | Fuente                                                                                                                              |
+| ------------------ | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Workers            | 100 000 peticiones/día por cuenta (se reinicia a medianoche UTC); 10 ms de CPU; 5 Cron Triggers | Error 1027 (peticiones) o 1102 (CPU); no se describe ningún cargo    | [Límites](https://developers.cloudflare.com/workers/platform/limits/)                                                               |
+| D1                 | 5 M filas leídas y 100 000 escritas al día; 500 MB por base, 5 GB por cuenta; 10 bases          | «you will not be able to run queries against D1»; Free no se factura | [Precios](https://developers.cloudflare.com/d1/platform/pricing/), [límites](https://developers.cloudflare.com/d1/platform/limits/) |
+| D1 Time Travel     | 7 días; siempre activo                                                                          | «no additional costs»                                                | [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)                                                          |
+| Turnstile          | Gratuito; 20 widgets; 10 dominios por widget; desafíos ilimitados; analítica de 7 días          | —                                                                    | [Planes](https://developers.cloudflare.com/turnstile/plans/)                                                                        |
+| Token de Turnstile | Válido 300 s y de un solo uso (detección de reutilización eventualmente consistente)            | —                                                                    | [Validación](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)                                       |
 
 Ninguna página indica si hace falta un medio de pago en el plan Free. Antes de
 activar, el propietario debe comprobar en el panel que la cuenta sigue en Workers
@@ -253,8 +288,14 @@ Uso de D1 por petición:
 - **Purga horaria:** 3 sentencias por índice; solo escriben las filas que borran o
   modifican.
 
-Con el total de 300 envíos al día, el uso queda muy lejos de los límites de D1. El
-Worker empaquetado ocupó unos 13 KiB en la comprobación anterior
+El total de 300 envíos al día acota las escrituras normales. La ADR 0015 añade un
+techo atómico de 5000 sugerencias conservadas, antes de poder acumular las 109.500
+que permitía solo la retención anual. El techo reduce el crecimiento, pero no
+garantiza matemáticamente un tamaño SQLite menor que 500 MB: hay que vigilar el
+tamaño real, índices, fragmentación y cuotas compartidas. El recuento en cada
+INSERT y las consultas privadas consumen también filas leídas. No se recortan
+plazos ni se amplía presupuesto automáticamente. El Worker empaquetado ocupó
+unos 13 KiB en la comprobación anterior
 (`wrangler deploy --dry-run`, sin publicar); no se ha repetido.
 
 ## Privacidad
@@ -365,9 +406,10 @@ comprobación de cookies de Turnstile (punto 4 de «Requiere decisión») van ju
 en el mismo cambio que active las sugerencias.
 
 1. Resolver los puntos de «Requiere decisión» y aprobar el texto de privacidad.
-2. `npx wrangler d1 create fuelshift-sugerencias --jurisdiction=eu`, si D2 lo
-   confirma. Copiar el identificador en `wrangler.toml` y aplicar `migrations` en
-   remoto.
+2. Seguir la [guía operativa](../sugerencias-operacion.md), que reúne consultas,
+   configuración, comprobaciones y rollback. Crear D1 con jurisdicción `eu` solo
+   si D2 queda confirmado sin coste. Copiar el identificador en `wrangler.toml` y
+   aplicar `migrations` en remoto.
 3. Crear un widget Turnstile (modo gestionado) solo para el dominio de la web.
 4. Crear los dos secretos con `wrangler secret put TURNSTILE_SECRET_KEY` y
    `wrangler secret put VISITOR_SALT`. La sal es aleatoria y nueva, distinta de la
@@ -381,8 +423,14 @@ en el mismo cambio que active las sugerencias.
    `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, y publicar `/privacidad`, con lo que resulte de
    la comprobación de cookies, en el mismo cambio. Sin ambas variables no se
    muestra ningún acceso.
+   El publicador en GitHub solo incorpora esas variables públicas si la variable
+   de repositorio `FEEDBACK_ENABLED` vale `true`; no modifica el interruptor del
+   Worker. Valores del panel de Pages no se transfieren al build Direct Upload.
 8. Tras desplegar, un envío real de prueba. Comprobar en la consola de D1 que se
    guarda y borrarlo con D5.
+9. Tras la comprobación, habilitar el preflight de vigilancia con
+   `FEEDBACK_MONITOR_ENABLED` y `FEEDBACK_URL`; mantener el control privado de
+   purga, excepciones y cuotas de D6.
 
 ## Alternativas descartadas
 

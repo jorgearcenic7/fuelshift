@@ -1,4 +1,5 @@
 "use client";
+import { trackAnalytics } from "@/data/analytics-client";
 
 // Comparador de gasto energético (gasolina, diésel y eléctrico).
 // Solo calcula lo que cuesta la energía; no entra en precio de compra, seguros
@@ -181,8 +182,14 @@ export function EnergyCalculator() {
   const invalidFields = new Set(findInvalidFields(inputs));
   const result = calculateEnergyComparison(inputs);
 
-  const updateValue = (field: EnergyField, value: string) =>
+  const updateValue = (field: EnergyField, value: string) => {
+    trackAnalytics({
+      event: "comparison_used",
+      page: "comparador",
+      detail: "updated",
+    });
     setEdits((current) => ({ ...current, [field]: value }));
+  };
   const reset = () => {
     setEdits({});
     setStationDismissed(true);

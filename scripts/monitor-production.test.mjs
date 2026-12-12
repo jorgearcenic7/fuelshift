@@ -7,6 +7,9 @@ import {
   checkDataAge,
   checkHistoryLag,
   checkIngestionRuns,
+  checkFeedbackAccess,
+  checkAnalyticsAccess,
+  checkFeedbackAudit,
   extractStaticAssets,
   renderReport,
   runChecks,
@@ -142,9 +145,208 @@ describe("runChecks", () => {
     });
     expect(
       results.every(
-        (result) => !result.ok || result.name.startsWith("Ejecuciones"),
+        (result) =>
+          !result.ok ||
+          result.name.startsWith("Ejecuciones") ||
+          result.name === "Acceso a sugerencias" ||
+          result.name === "Acceso a analítica",
       ),
     ).toBe(true);
+  });
+});
+
+describe("checkFeedbackAccess", () => {
+  const endpoint = "https://feedback.example/sugerencias";
+  const cors = {
+    "Access-Control-Allow-Origin": SITE,
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  };
+
+  it("no consulta el Worker desactivado aunque haya URL", async () => {
+    const result = await checkFeedbackAccess({
+      siteUrl: SITE,
+      endpoint,
+      fetchImpl: () => {
+        throw new Error("no debe consultar");
+      },
+    });
+    expect(result.ok).toBe(true);
+    expect(result.detail).toContain("desactivada");
+  });
+
+  it.each([
+    null,
+    "http://feedback.example/sugerencias",
+    `${endpoint}?token=x`,
+    "https://feedback.example/",
+    "https://user:password@feedback.example/sugerencias",
+  ])(
+    "rechaza una URL de vigilancia inválida %s sin consultarla",
+    async (url) => {
+      const result = await checkFeedbackAccess({
+        siteUrl: SITE,
+        endpoint: url,
+        enabled: true,
+        fetchImpl: () => {
+          throw new Error("no debe consultar");
+        },
+      });
+      expect(result.ok).toBe(false);
+    },
+  );
+
+  it("comprueba preflight con el origen real sin cuerpo ni credenciales", async () => {
+    let request;
+    const result = await checkFeedbackAccess({
+      siteUrl: SITE,
+      endpoint,
+      enabled: true,
+      fetchImpl: async (url, options) => {
+        request = { url: url.href, ...options };
+        return new Response(null, { status: 204, headers: cors });
+      },
+    });
+    expect(result.ok).toBe(true);
+    expect(request.url).toBe(endpoint);
+    expect(request.method).toBe("OPTIONS");
+    expect(request.redirect).toBe("error");
+    expect(request.headers.Origin).toBe(SITE);
+    expect(request.body).toBeUndefined();
+    expect(request.headers.Authorization).toBeUndefined();
+    expect(result.detail).toContain("no comprueba D1");
+  });
+
+  it.each([503, 404, 403])("alerta con preflight HTTP %s", async (status) => {
+    const result = await checkFeedbackAccess({
+      siteUrl: SITE,
+      endpoint,
+      enabled: true,
+      fetchImpl: async () => new Response(null, { status }),
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it.each([
+    { ...cors, "Access-Control-Allow-Origin": "*" },
+    { ...cors, "Access-Control-Allow-Methods": "GET" },
+    { ...cors, "Access-Control-Allow-Headers": "Authorization" },
+  ])("alerta con CORS que no admite el formulario", async (headers) => {
+    const result = await checkFeedbackAccess({
+      siteUrl: SITE,
+      endpoint,
+      enabled: true,
+      fetchImpl: async () => new Response(null, { status: 204, headers }),
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it("integra una caída de red como alerta sin abortar la vigilancia", async () => {
+    const fake = fakeSite();
+    const results = await runChecks({
+      siteUrl: SITE,
+      now: NOW,
+      feedbackEnabled: true,
+      feedbackUrl: endpoint,
+      fetchImpl: async (url, options) => {
+        if (new URL(url).origin === "https://feedback.example")
+          throw new Error("sin conexión");
+        return fake(url, options);
+      },
+    });
+    expect(failures(results)).toEqual(["Acceso a sugerencias"]);
+  });
+});
+
+describe("servicios privados y analítica", () => {
+  const checks = [
+    {
+      name: "Purga de sugerencias",
+      ok: true,
+      detail: "Sin filas fuera de plazo.",
+    },
+    { name: "Capacidad D1", ok: true, detail: "Tamaño por debajo del umbral." },
+  ];
+
+  it("reutiliza el preflight para analítica sin afirmar persistencia", async () => {
+    const result = await checkAnalyticsAccess({
+      siteUrl: SITE,
+      endpoint: "https://analytics.example/eventos",
+      enabled: true,
+      fetchImpl: async (url, options) => {
+        expect(new URL(url).pathname).toBe("/eventos");
+        expect(options.method).toBe("OPTIONS");
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": SITE,
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+          },
+        });
+      },
+    });
+    expect(result.ok).toBe(true);
+    expect(result.detail).toContain("no comprueba la persistencia");
+  });
+
+  it("incorpora únicamente los agregados privados del auditor", () => {
+    expect(checkFeedbackAudit({ enabled: true, ok: true, checks })).toEqual(
+      checks,
+    );
+    const failed = [{ ...checks[0], ok: false }, checks[1]];
+    expect(
+      checkFeedbackAudit({ enabled: true, ok: false, checks: failed }),
+    ).toEqual(failed);
+  });
+
+  it.each([
+    null,
+    {},
+    { enabled: false, ok: true, checks: [] },
+    { enabled: true, ok: true, checks: [checks[0], checks[0]] },
+    {
+      enabled: true,
+      ok: true,
+      checks: [{ ...checks[0], name: "error API privado" }, checks[1]],
+    },
+    { enabled: true, ok: false, checks },
+  ])(
+    "una auditoría ausente, inválida o inconsistente siempre alerta",
+    (audit) => {
+      const result = checkFeedbackAudit(audit);
+      expect(result).toHaveLength(1);
+      expect(result[0].ok).toBe(false);
+      expect(result[0].detail).not.toContain("error API privado");
+    },
+  );
+
+  it("no acepta el auditor como sano si el paso habilitado no produjo datos", async () => {
+    const results = await runChecks({
+      siteUrl: SITE,
+      now: NOW,
+      fetchImpl: fakeSite(),
+      feedbackAuditEnabled: true,
+    });
+    expect(failures(results)).toEqual(["Auditoría privada de sugerencias"]);
+    expect(
+      results.some((result) => result.name === "Antigüedad de los datos"),
+    ).toBe(true);
+  });
+
+  it("conserva la alerta de ingesta aunque la auditoría privada sea correcta", async () => {
+    const results = await runChecks({
+      siteUrl: SITE,
+      now: NOW,
+      fetchImpl: fakeSite(),
+      runs: [
+        { status: "completed", conclusion: "failure" },
+        { status: "completed", conclusion: "failure" },
+      ],
+      feedbackAuditEnabled: true,
+      feedbackAudit: { enabled: true, ok: true, checks },
+    });
+    expect(failures(results)).toEqual(["Ejecuciones de la ingesta"]);
   });
 });
 

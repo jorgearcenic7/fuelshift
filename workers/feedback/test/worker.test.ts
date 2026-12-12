@@ -496,6 +496,76 @@ describe("límite de envíos", () => {
   });
 });
 
+describe("capacidad conservada (ADR 0015)", () => {
+  function fill(count: number = FEEDBACK_POLICY.maxStoredSuggestions) {
+    db.prepare(
+      `WITH RECURSIVE seq(n) AS (
+         SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n + 1 < ?
+       )
+       INSERT INTO suggestions (id, created_at, category, message, status)
+       SELECT 'conservada-' || n, ?, 'idea', 'Conservar sin cambios',
+              CASE WHEN n % 2 = 0 THEN 'nueva' ELSE 'revisada' END FROM seq`,
+    ).run(count, now - 1);
+  }
+
+  it("acepta el último hueco exacto y rechaza el siguiente liberando su reserva", async () => {
+    expect(FEEDBACK_POLICY.maxStoredSuggestions).toBe(5_000);
+    fill(FEEDBACK_POLICY.maxStoredSuggestions - 1);
+    expect((await handle(post(), env, deps)).status).toBe(201);
+    const response = await handle(post(body, { ip: "203.0.113.8" }), env, deps);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "disabled" });
+    expect(rows()).toHaveLength(5_000);
+    expect(logRows()).toHaveLength(1);
+  });
+
+  it("lleno no borra ni modifica datos existentes, cualquiera que sea su estado", async () => {
+    fill();
+    const before = rows();
+    const response = await handle(post(), env, deps);
+    expect(response.status).toBe(503);
+    expect(rows()).toEqual(before);
+    expect(logRows()).toHaveLength(0);
+  });
+
+  it("el INSERT protege el último hueco frente a envíos simultáneos de varias redes", async () => {
+    fill(FEEDBACK_POLICY.maxStoredSuggestions - 1);
+    const results = await Promise.all(
+      Array.from({ length: 6 }, (_, index) =>
+        handle(post(body, { ip: `203.0.113.${index + 10}` }), env, deps),
+      ),
+    );
+    expect(results.filter((result) => result.status === 201)).toHaveLength(1);
+    expect(results.filter((result) => result.status === 503)).toHaveLength(5);
+    expect(rows()).toHaveLength(5_000);
+    expect(logRows()).toHaveLength(1);
+    expect(
+      rows().filter((row) => row.message === "Conservar sin cambios"),
+    ).toHaveLength(4_999);
+  });
+
+  it("la purga ordinaria libera espacio, sin desalojar mensajes antes de su plazo", async () => {
+    fill();
+    db.prepare(
+      "UPDATE suggestions SET created_at = ? WHERE id = 'conservada-0'",
+    ).run(now - (FEEDBACK_POLICY.retentionDays + 1) * DAY);
+    expect((await handle(post(), env, deps)).status).toBe(503);
+    expect(rows()).toHaveLength(5_000);
+    await purge(env.FEEDBACK_DB!, now);
+    expect(rows()).toHaveLength(4_999);
+    expect((await handle(post(), env, deps)).status).toBe(201);
+    expect(rows()).toHaveLength(5_000);
+    expect(logRows()).toHaveLength(1);
+  });
+
+  it("si una base anterior supera el techo, conserva los datos y rechaza nuevas altas", async () => {
+    fill(FEEDBACK_POLICY.maxStoredSuggestions + 1);
+    expect((await handle(post(), env, deps)).status).toBe(503);
+    expect(rows()).toHaveLength(5_001);
+    expect(logRows()).toHaveLength(0);
+  });
+});
+
 describe("protección de las cuotas de D1", () => {
   it.each([
     [
@@ -679,6 +749,19 @@ describe("conservación", () => {
     db.prepare("UPDATE suggestions SET created_at = 0").run();
     await worker.scheduled({}, env);
     expect(rows()).toHaveLength(0);
+  });
+
+  it("mantiene la purga cuando se desactiva la recepción", async () => {
+    await handle(post(), env, deps);
+    db.prepare("UPDATE suggestions SET created_at = 0").run();
+    await worker.scheduled({}, { ...env, FEEDBACK_ENABLED: "false" });
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("propaga el fallo de purga para que Cron Events lo registre", async () => {
+    await expect(
+      worker.scheduled({}, { ...env, FEEDBACK_DB: d1(db, true) }),
+    ).rejects.toThrow("D1 caído");
   });
 
   it("la entrada fetch usa el reloj y el fetch del entorno", async () => {

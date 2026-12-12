@@ -28,7 +28,12 @@ window.turnstile = {
 };
 `;
 
-export type FeedbackScenario = "ok" | "rate-limited" | "error" | "slow";
+export type FeedbackScenario =
+  | "ok"
+  | "rate-limited"
+  | "error"
+  | "slow"
+  | "capacity";
 
 /**
  * Turnstile simulado: "ok"; "load-fails-once", el primer intento de descargar
@@ -74,11 +79,21 @@ export async function mockFeedback(
     if (scenario === "slow")
       await new Promise((done) => setTimeout(done, 1_500));
     const status =
-      scenario === "rate-limited" ? 429 : scenario === "error" ? 500 : 201;
+      scenario === "rate-limited"
+        ? 429
+        : scenario === "error"
+          ? 500
+          : scenario === "capacity"
+            ? 503
+            : 201;
     return route.fulfill({
       status,
       headers: { ...cors, "Content-Type": "application/json" },
-      body: JSON.stringify(status === 201 ? { ok: true } : { error: "x" }),
+      body: JSON.stringify(
+        status === 201
+          ? { ok: true }
+          : { error: scenario === "capacity" ? "disabled" : "x" },
+      ),
     });
   });
   return log;

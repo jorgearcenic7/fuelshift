@@ -161,6 +161,12 @@ export async function runChecks({
   simulate = false,
   ripreeEnabled = false,
   ripreeRuns = null,
+  feedbackEnabled = false,
+  feedbackUrl = null,
+  analyticsEnabled = false,
+  analyticsUrl = null,
+  feedbackAuditEnabled = false,
+  feedbackAudit = null,
 }) {
   const base = new URL(siteUrl);
   const at = (pathname) => new URL(pathname, base);
@@ -306,6 +312,30 @@ export async function runChecks({
     const result = checkIngestionRuns(ripreeRuns, options.consecutiveFailures);
     results.push({ ...result, name: "Ejecuciones RIPREE" });
   }
+  results.push(
+    await guard("Acceso a sugerencias", () =>
+      checkFeedbackAccess({
+        siteUrl,
+        endpoint: feedbackUrl,
+        enabled: feedbackEnabled,
+        fetchImpl,
+        timeoutMs,
+      }),
+    ),
+  );
+
+  results.push(
+    await guard("Acceso a analítica", () =>
+      checkAnalyticsAccess({
+        siteUrl,
+        endpoint: analyticsUrl,
+        enabled: analyticsEnabled,
+        fetchImpl,
+        timeoutMs,
+      }),
+    ),
+  );
+  if (feedbackAuditEnabled) results.push(...checkFeedbackAudit(feedbackAudit));
 
   // Simulacro manual para probar de punta a punta que la alerta llega.
   if (simulate) {
@@ -315,6 +345,121 @@ export async function runChecks({
   }
 
   return results;
+}
+
+// El preflight no envía mensajes, verifica Turnstile ni consulta D1. No acredita
+// el funcionamiento de la purga: esa comprobación sigue siendo privada.
+export async function checkFeedbackAccess(options) {
+  return checkServiceAccess({
+    ...options,
+    name: "Acceso a sugerencias",
+    pathname: "/sugerencias",
+    scope: "D1, Turnstile ni la purga",
+  });
+}
+
+export async function checkAnalyticsAccess(options) {
+  return checkServiceAccess({
+    ...options,
+    name: "Acceso a analítica",
+    pathname: "/eventos",
+    scope: "la persistencia ni las cuotas de Analytics Engine",
+  });
+}
+
+export function checkFeedbackAudit(audit) {
+  const name = "Auditoría privada de sugerencias";
+  if (
+    audit?.enabled !== true ||
+    typeof audit.ok !== "boolean" ||
+    !Array.isArray(audit.checks) ||
+    audit.checks.length !== 2 ||
+    audit.checks.some(
+      (check) =>
+        !["Purga de sugerencias", "Capacidad D1"].includes(check?.name) ||
+        typeof check.ok !== "boolean" ||
+        typeof check.detail !== "string" ||
+        check.detail.length > 500,
+    ) ||
+    new Set(audit.checks.map((check) => check.name)).size !== 2 ||
+    audit.ok !== audit.checks.every((check) => check.ok)
+  )
+    return [
+      fail(
+        name,
+        "No se obtuvo una auditoría privada válida; revisar su paso de ejecución.",
+      ),
+    ];
+  // El auditor propio emite solo conteos agregados y mensajes cerrados; nunca
+  // copiamos el cuerpo ni el error original de la API de Cloudflare al informe.
+  return audit.checks.map((check) => ({
+    name: check.name,
+    ok: check.ok,
+    detail: check.detail,
+  }));
+}
+
+async function checkServiceAccess({
+  siteUrl,
+  endpoint = null,
+  enabled = false,
+  fetchImpl = fetch,
+  timeoutMs = DEFAULTS.timeoutMs,
+  name,
+  pathname,
+  scope,
+}) {
+  if (!enabled)
+    return ok(name, "Vigilancia desactivada; no se ha consultado el Worker.");
+  let url;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    return fail(name, "Falta configurar la URL HTTPS del servicio.");
+  }
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    url.pathname !== pathname ||
+    url.search ||
+    url.hash
+  )
+    return fail(
+      name,
+      `La URL debe ser HTTPS y terminar en ${pathname}, sin parámetros.`,
+    );
+  const origin = new URL(siteUrl).origin;
+  const response = await fetchImpl(url, {
+    method: "OPTIONS",
+    redirect: "error",
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: {
+      Origin: origin,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "Content-Type",
+      "User-Agent": "fuelshift-vigilancia",
+    },
+  });
+  if (response.status !== 204)
+    return fail(
+      name,
+      `Preflight HTTP ${response.status}; revisar el servicio.`,
+    );
+  const allows = (header, expected) =>
+    (response.headers.get(header) ?? "")
+      .split(",")
+      .some((value) => value.trim().toLowerCase() === expected);
+  if (
+    response.headers.get("Access-Control-Allow-Origin") !== origin ||
+    !allows("Access-Control-Allow-Methods", "post") ||
+    !allows("Access-Control-Allow-Headers", "content-type")
+  )
+    return fail(
+      name,
+      "El servicio no admite el origen, método o cabecera del formulario.",
+    );
+  return ok(name, `Preflight correcto; no comprueba ${scope}.`);
 }
 
 // Vigilancia ligera: el publicador ya valida todos los archivos y esquemas.
@@ -408,6 +553,7 @@ function parseArgs(argv) {
     report: null,
     simulate: false,
     ripreeRuns: null,
+    feedbackAudit: null,
   };
   for (let index = 1; index < argv.length; index += 1) {
     const flag = argv[index];
@@ -415,6 +561,7 @@ function parseArgs(argv) {
     else if (flag === "--report") args.report = argv[++index];
     else if (flag === "--simulate") args.simulate = true;
     else if (flag === "--ripree-runs") args.ripreeRuns = argv[++index];
+    else if (flag === "--feedback-audit") args.feedbackAudit = argv[++index];
     else throw new Error(`Argumento desconocido: ${flag}`);
   }
   if (!args.siteUrl) throw new Error("Falta la URL del sitio.");
@@ -425,6 +572,14 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const runs = args.runs ? JSON.parse(await readFile(args.runs, "utf8")) : null;
   const now = new Date();
+  let feedbackAudit = null;
+  if (process.env.FEEDBACK_AUDIT_ENABLED === "true" && args.feedbackAudit) {
+    try {
+      feedbackAudit = JSON.parse(await readFile(args.feedbackAudit, "utf8"));
+    } catch {
+      // Un auditor sin salida o roto debe alertar sin omitir la ingesta.
+    }
+  }
 
   const results = await runChecks({
     siteUrl: args.siteUrl,
@@ -435,6 +590,12 @@ async function main() {
     ripreeRuns: args.ripreeRuns
       ? JSON.parse(await readFile(args.ripreeRuns, "utf8"))
       : null,
+    feedbackEnabled: process.env.FEEDBACK_MONITOR_ENABLED === "true",
+    feedbackUrl: process.env.FEEDBACK_URL,
+    analyticsEnabled: process.env.ANALYTICS_MONITOR_ENABLED === "true",
+    analyticsUrl: process.env.ANALYTICS_URL,
+    feedbackAuditEnabled: process.env.FEEDBACK_AUDIT_ENABLED === "true",
+    feedbackAudit,
   });
   // En GitHub el enlace a la guía debe ser absoluto para funcionar en la incidencia.
   const { GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository } =

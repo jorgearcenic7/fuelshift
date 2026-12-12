@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { trackAnalytics } from "@/data/analytics-client";
+import { analyticsPage } from "@/domain/analytics";
 
 import { withRoutingCache } from "@/data/road-routing/cache";
 import {
@@ -87,6 +89,18 @@ export function useRefuelSearch(
           })
         : await findNearbyRefuel(provider, base);
     if (current.signal.aborted) return;
+    if (result.status === "ok")
+      trackAnalytics({
+        event: "plan_completed",
+        page: "mapa",
+        detail: "refuel",
+      });
+    else if (result.status === "error")
+      trackAnalytics({
+        event: "functional_error",
+        page: "mapa",
+        detail: "routing",
+      });
     setState({ phase: "done", request, result });
   }
 
@@ -178,7 +192,26 @@ export function useAddressSearch() {
             controller.current?.abort();
             const current = new AbortController();
             controller.current = current;
-            return search(text, current.signal);
+            return search(text, current.signal)
+              .then((results) => {
+                if (!current.signal.aborted && results.length === 0) {
+                  trackAnalytics({
+                    event: "search_empty",
+                    page: analyticsPage(window.location.pathname),
+                    detail: "address",
+                  });
+                }
+                return results;
+              })
+              .catch((error: unknown) => {
+                if (!current.signal.aborted)
+                  trackAnalytics({
+                    event: "functional_error",
+                    page: analyticsPage(window.location.pathname),
+                    detail: "geocoding",
+                  });
+                throw error;
+              });
           }
         : null,
     [search],

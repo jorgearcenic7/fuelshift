@@ -57,11 +57,30 @@ Falta comprobarlo en producción tras el despliegue (véase [`release.md`](relea
 ## Limitaciones conocidas
 
 - `script-src 'unsafe-inline'` reduce la protección frente a XSS: un script inyectado en el HTML
-  se ejecutaría. El riesgo es bajo porque la web no tiene formularios que se guarden, sesiones ni
-  contenido de usuarios, y todos los datos se escapan al renderizar. Mejora posible: calcular en
+  se ejecutaría. La web no presenta contenido de sugerencias ni sesiones; si se activa el
+  formulario, ese envío privado no se vuelve a renderizar como contenido público. Los datos
+  visibles se escapan al renderizar. Mejora posible: calcular en
   el build los hashes de cada script en línea y escribirlos en `_headers`, a cambio de un paso de
   build más y de vigilar el límite de 2.000 caracteres por línea.
 - Si se cambia de proveedor de mapa o se añade cualquier recurso externo, hay que añadir su
   origen exacto a `img-src` o `connect-src` y repetir las pruebas.
+
+## Servicios opcionales, desactivados
+
+`public/_headers` sigue siendo la política base. Tras `npm run build`,
+`scripts/prepare-service-headers.mjs` genera `out/_headers` sin ampliaciones si no
+hay configuración. No activar servicios automáticamente desde Cloudflare Pages.
+
+- CWA habilitado: `script-src https://static.cloudflareinsights.com` y
+  `connect-src https://cloudflareinsights.com` (se conservan los orígenes previos).
+- Colector habilitado: añadir solo su origen HTTPS exacto a `connect-src`.
+- Sugerencias configuradas: añadir `https://challenges.cloudflare.com` a
+  `script-src` y `frame-src`, y el origen exacto del Worker a `connect-src`.
+
+El generador falla con configuración incompleta, credenciales en URL, rutas o
+protocolos distintos de HTTPS; no añade comodines ni modifica `frame-ancestors`.
+Revisar CSP, privacidad y comportamiento real del navegador conjuntamente antes
+de autorizar la publicación. Véanse [analítica](analitica.md) y ADR 0013.
+
 - `*.pages.dev` está en la lista de precarga HSTS del dominio `.dev`, así que no hace falta
   `Strict-Transport-Security`. Si se usa un dominio propio, conviene añadirla.

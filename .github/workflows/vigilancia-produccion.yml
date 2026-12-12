@@ -38,13 +38,21 @@ jobs:
       ALERT_LABEL: alerta-produccion
       SITE_URL: https://fuelshift.pages.dev
       RIPREE_ENABLED: ${{ vars.RIPREE_ENABLED }}
+      # Preparado, sin llamadas al Worker mientras el propietario no lo active.
+      FEEDBACK_MONITOR_ENABLED: ${{ vars.FEEDBACK_MONITOR_ENABLED }}
+      FEEDBACK_URL: ${{ vars.FEEDBACK_URL }}
+      ANALYTICS_MONITOR_ENABLED: ${{ vars.ANALYTICS_MONITOR_ENABLED }}
+      ANALYTICS_URL: ${{ vars.ANALYTICS_URL }}
+      FEEDBACK_AUDIT_ENABLED: ${{ vars.FEEDBACK_AUDIT_ENABLED }}
 
     steps:
       - name: Obtener los scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            workers/feedback
 
       - name: Preparar Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -69,6 +77,16 @@ jobs:
             echo null > "$RUNNER_TEMP/ripree-runs.json"
           fi
 
+      # Solo lectura privada y agregada. No se configura ni ejecuta por defecto.
+      - name: Auditar la retención y capacidad de sugerencias
+        if: vars.FEEDBACK_AUDIT_ENABLED == 'true'
+        continue-on-error: true
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          FEEDBACK_DATABASE_ID: ${{ vars.FEEDBACK_DATABASE_ID }}
+          CLOUDFLARE_FEEDBACK_AUDIT_TOKEN: ${{ secrets.CLOUDFLARE_FEEDBACK_AUDIT_TOKEN }}
+        run: node workers/feedback/scripts/audit.mjs > "$RUNNER_TEMP/feedback-audit.json"
+
       # Si el propio script fallara, el paso siguiente lo trata como alerta.
       - name: Comprobar la web publicada
         id: check
@@ -80,6 +98,9 @@ jobs:
           set -euo pipefail
           args=("$SITE_URL" --runs "$RUNNER_TEMP/runs.json" --report "$RUNNER_TEMP/informe.md")
           args+=(--ripree-runs "$RUNNER_TEMP/ripree-runs.json")
+          if [[ "$FEEDBACK_AUDIT_ENABLED" == "true" ]]; then
+            args+=(--feedback-audit "$RUNNER_TEMP/feedback-audit.json")
+          fi
           if [[ "$SIMULATE" == "true" ]]; then args+=(--simulate); fi
           node scripts/monitor-production.mjs "${args[@]}"
 

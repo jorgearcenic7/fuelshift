@@ -2,7 +2,7 @@ name: Actualización MITECO en Cloudflare Pages
 
 on:
   schedule:
-    - cron: "0 */4 * * *"
+    - cron: "13 */4 * * *"
   workflow_run:
     workflows: ["Histórico mensual MITECO", "Actualización RIPREE"]
     branches: [main]
@@ -210,6 +210,13 @@ jobs:
         # URL pública del Worker de rutas (ADR 0007); Next.js la incrusta al compilar.
         env:
           NEXT_PUBLIC_ROUTING_URL: https://fuelshift-rutas.jorgearcenic7.workers.dev
+          # Solo variables públicas; las compuertas permanecen OFF si no se configuran.
+          NEXT_PUBLIC_ANALYTICS_ENABLED: ${{ vars.NEXT_PUBLIC_ANALYTICS_ENABLED || 'false' }}
+          NEXT_PUBLIC_ANALYTICS_URL: ${{ vars.NEXT_PUBLIC_ANALYTICS_URL }}
+          NEXT_PUBLIC_WEB_ANALYTICS_ENABLED: ${{ vars.NEXT_PUBLIC_WEB_ANALYTICS_ENABLED || 'false' }}
+          NEXT_PUBLIC_WEB_ANALYTICS_TOKEN: ${{ vars.NEXT_PUBLIC_WEB_ANALYTICS_TOKEN }}
+          NEXT_PUBLIC_FEEDBACK_URL: ${{ vars.FEEDBACK_ENABLED == 'true' && vars.NEXT_PUBLIC_FEEDBACK_URL || '' }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.FEEDBACK_ENABLED == 'true' && vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY || '' }}
         run: |
           npm run build
           python -m fuelshift_data.monthly_delivery check --root out/data/historico-miteco --against public/data/historico-miteco

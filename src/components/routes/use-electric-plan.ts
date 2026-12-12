@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { trackAnalytics } from "@/data/analytics-client";
 import { routingServiceUrl } from "@/data/road-routing/worker-client";
 import type { ElectricPlanResult } from "@/domain/electric-trip-plan/planner";
 import type { RoutingErrorKind } from "@/domain/refuel/road-routing";
@@ -73,6 +74,27 @@ export function useElectricPlan(inputKey: string) {
     const active = worker.current;
     active.onmessage = ({ data }) => {
       if (data.id !== requestId.current) return;
+      // Solo un cálculo terminado, no progreso ni confirmaciones o recálculos visuales.
+      if (
+        data.kind === "failure" ||
+        (!data.validation && data.result?.status === "error")
+      ) {
+        trackAnalytics({
+          event: "functional_error",
+          page: "rutas",
+          detail: "planning",
+        });
+      } else if (
+        data.kind !== "stage" &&
+        !data.validation &&
+        data.result?.status === "ok"
+      ) {
+        trackAnalytics({
+          event: "plan_completed",
+          page: "rutas",
+          detail: "electric",
+        });
+      }
       setStored((previous) => {
         const old = previous.key === inputKey ? previous.state : EMPTY;
         if (data.kind === "stage")
@@ -112,6 +134,11 @@ export function useElectricPlan(inputKey: string) {
       });
     };
     active.onerror = () => {
+      trackAnalytics({
+        event: "functional_error",
+        page: "rutas",
+        detail: "planning",
+      });
       setStored({
         key: inputKey,
         state: {

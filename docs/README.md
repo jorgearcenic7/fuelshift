@@ -8,7 +8,7 @@ El [CHANGELOG](../CHANGELOG.md) describe cambios del código, no acredita despli
 
 | Referencia                                                                   | Contenido                                                         |
 | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [Decisiones de arquitectura](decisions/README.md)                            | Las 12 ADR, su estado y las alternativas consideradas             |
+| [Decisiones de arquitectura](decisions/README.md)                            | ADR, su estado y las alternativas consideradas                    |
 | [Diseño vigente](../DESIGN.md)                                               | Mapa, Rutas, accesibilidad y decisiones visuales aprobadas        |
 | [Rutas y optimización](rutas-research.md)                                    | Arquitectura, investigación, licencias y límites del planificador |
 | [Dominio](../src/domain/README.md) y [acceso a datos](../src/data/README.md) | Responsabilidades y entradas locales de las capas                 |
@@ -34,6 +34,9 @@ El [CHANGELOG](../CHANGELOG.md) describe cambios del código, no acredita despli
 | [Despliegue en Pages](deployment-cloudflare.md)                | Publicador estático, desencadenantes y protección de datos              |
 | [Automatización RIPREE](ripree-automation.md)                  | Entrega al publicador único, presupuestos, respaldos y rollback         |
 | [Monitorización](monitoring.md)                                | Vigilancia, diagnóstico y recuperación                                  |
+| [Sugerencias privadas](sugerencias-operacion.md)               | Configuración pendiente, consulta, estados y auditoría privada          |
+| [Analítica privada](analitica.md)                              | Web Analytics y eventos, preparados y desactivados                      |
+| [Cuotas de servicios](cuotas-servicios.md)                     | Límites compartidos y riesgos de agotamiento                            |
 | [Versiones](release.md)                                        | Preparación, publicación y vuelta atrás bajo control humano             |
 
 El catálogo RIPREE consta como publicado en la [ADR 0011](decisions/0011-planificador-electrico-unificado.md).

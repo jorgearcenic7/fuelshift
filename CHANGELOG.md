@@ -7,6 +7,23 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Preparado (V2, servicios y analítica; sin activación)
+
+- Consulta y auditoría privada de sugerencias: recuentos de purga y capacidad D1,
+  estado de revisión y guía de activación. Auditoría integrada en la vigilancia
+  existente, desactivada hasta configurar y autorizar un token de lectura.
+- Protección de capacidad aprobada en ADR 0015: máximo de 5000 sugerencias
+  conservadas, con rechazo atómico de nuevas altas al llenarse. No borra datos
+  para aceptar otro envío ni cambia los plazos; mantiene el servicio OFF.
+- Analítica optativa con Web Analytics y Worker independiente para Analytics
+  Engine: catálogo cerrado de acciones, sin direcciones, coordenadas ni usuarios.
+  Instrumentación de mapa, filtros, rutas, estrategias, comparador y sugerencias;
+  consultas privadas con muestreo ponderado. ADR 0014 propuesta para revisión.
+- CSP y privacidad preparadas de forma condicional en el build: sin configurar
+  servicios no se cargan terceros nuevos ni se amplían los orígenes permitidos.
+- Cron MITECO al minuto 13 cada cuatro horas, sin cambiar timeouts ni arquitectura
+  de ingesta. No acredita recuperación de la fuente ni cierre de la incidencia #81.
+
 ### Añadido (sugerencias, fase 1; ADR 0013 aceptada parcialmente)
 
 - Formulario de sugerencias reutilizable en un diálogo modal accesible (foco

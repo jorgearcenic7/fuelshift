@@ -7,6 +7,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 
 import { FeedbackProvider } from "@/components/feedback/feedback-provider";
+import { AnalyticsProvider } from "@/components/analytics/analytics-provider";
 
 import { pageMetadata, SITE_NAME, SITE_URL } from "./site-metadata";
 
@@ -56,6 +57,7 @@ export default function RootLayout({
       <body>
         {/* Sugerencias: sin servicio configurado no añade nada a la página. */}
         <FeedbackProvider>{children}</FeedbackProvider>
+        <AnalyticsProvider />
       </body>
     </html>
   );

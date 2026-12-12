@@ -1,4 +1,6 @@
 "use client";
+import { trackAnalytics } from "@/data/analytics-client";
+import { analyticsPage } from "@/domain/analytics";
 
 // Un único formulario de sugerencias por página. Cabecera, pie del panel y
 // fichas lo abren con `useFeedback().open(...)`; la página aporta los filtros
@@ -82,6 +84,12 @@ export function FeedbackProvider({
 
   const open = useCallback(
     (options: OpenFeedbackOptions = {}, opener?: HTMLElement | null) => {
+      if (config)
+        trackAnalytics({
+          event: "feedback_used",
+          page: analyticsPage(window.location.pathname),
+          detail: "opened",
+        });
       openerRef.current =
         opener ??
         (document.activeElement instanceof HTMLElement
@@ -99,7 +107,7 @@ export function FeedbackProvider({
         }),
       });
     },
-    [],
+    [config],
   );
 
   const close = useCallback(() => setRequest(null), []);
@@ -118,8 +126,17 @@ export function FeedbackProvider({
   }, []);
 
   const submit = useCallback<FeedbackSubmit>(
-    (submission) =>
-      config ? sendFeedback(config, submission) : Promise.reject(),
+    async (submission) => {
+      if (!config) throw new Error("Servicio desactivado");
+      const page = analyticsPage(window.location.pathname);
+      try {
+        await sendFeedback(config, submission);
+        trackAnalytics({ event: "feedback_used", page, detail: "submitted" });
+      } catch (error) {
+        trackAnalytics({ event: "feedback_used", page, detail: "failed" });
+        throw error;
+      }
+    },
     [config],
   );
 
