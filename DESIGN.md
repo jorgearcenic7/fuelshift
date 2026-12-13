@@ -53,6 +53,11 @@ manda.
   selección de una estación o un botón del usuario.
 - **Marcadores del itinerario:** paradas numeradas en azul por orden cronológico; ámbar si la
   parada compra poco; puntos blancos para las paradas de otras estrategias.
+- **Leyenda móvil:** abierta, deja libre la columna de controles de la derecha.
+- **Aviso de analítica:** en móvil, sobre la barra de pestañas y nunca más alto que el hueco
+  disponible (se desplaza dentro). En el mapa de tableta y escritorio ocupa el pie de la
+  columna lateral, sin tapar el mapa, sus controles, la leyenda ni la atribución; mientras está
+  abierto, la columna reserva su alto al final para que el pie y el foco se puedan sacar de debajo.
 - **Atribución:** el control de MapLibre en escritorio y en Rutas sin hoja; con la hoja móvil
   abierta, `MapCredits` en su cabecera, visible en las tres posiciones y enfocable.
 - **Encuadre del recorrido:** uno solo por resultado, 150 ms después del último cambio del hueco
@@ -66,11 +71,27 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
   reservado al precio de los carburantes); los cargadores, cuadrados redondeados con un rayo
   blanco en tres violetas según la potencia máxima: `#7b5cc4` hasta 49 kW, `#5a37a6` de 50 a
   149 kW y `#3b1d7d` desde 150 kW. Forma e icono distinguen el tipo sin depender del color.
-- **Grupos:** un solo clúster cuenta ambos tipos. Si mezcla, muestra el total en azul marino
-  y una insignia violeta (`#4a2b94`) con los cargadores; si solo hay cargadores, es violeta.
-  Al pasar el ratón, el grupo indica cuántas gasolineras y cuántos cargadores contiene.
+- **Grupos:** un solo clúster cuenta ambos tipos (radio de agrupación de 56 px, hasta el zoom
+  13), con el total en cifras españolas y nada superpuesto al número. Solo gasolineras:
+  círculo blanco o azul marino según el tamaño. Mixto: el mismo círculo con un segundo anillo
+  violeta (`#4a2b94`) separado por un borde blanco y, debajo, «rayo + nº de cargadores» con
+  halo blanco, que se omite si choca con otra etiqueta. Solo cargadores: cuadrado redondeado
+  violeta, la forma de su marcador. Forma, anillo e icono distinguen el contenido sin depender
+  del color; al pasar el ratón, el grupo indica cuántas gasolineras y cargadores contiene.
+- **Jerarquía por zoom:** las gasolineras sueltas crecen con el zoom (4,5 px de radio a zoom
+  6, 7 px a zoom 15). Desde el zoom 13, cada una muestra su precio al lado («1,459», tres
+  decimales; la unidad está en la leyenda y el tooltip): prueba cuatro posiciones y se omite
+  si pisaría otra etiqueta, un icono de recarga o un total. Las más baratas se colocan primero.
+  No se añade un surtidor dentro del círculo: el blanco no contrasta con el amarillo de la
+  rampa y la forma ya separa los tipos.
+- **Selección:** capas propias por encima de todos los marcadores, filtradas por identificador
+  con `setFilter` (la fuente no se reconstruye): halo azul con contorno marino y el marcador
+  ampliado. Sin animaciones. Elegir una instalación vuela hasta ella al zoom 14, también si un
+  filtro la oculta cuando se conoce su ubicación (favoritos, enlaces compartidos).
 - **Tipos de instalación:** dos botones conmutables (`aria-pressed`) con su recuento filtrado,
-  también cuando el tipo está oculto. Los filtros de un tipo nunca ocultan el otro.
+  también cuando el tipo está oculto, y «de N» si un filtro lo reduce; el lector oye
+  «Gasolineras, 1234 de 11.495». Si no cabe en una línea (320 px), el recuento baja a la
+  siguiente dentro del botón. Los filtros de un tipo nunca ocultan el otro.
 - **Lista:** con los dos tipos visibles, un control segmentado «Gasolineras / Cargadores». Las
   filas de recarga muestran nombre, municipio, conectores agrupados y potencia máxima.
 - **Mismo punto:** si varias instalaciones comparten coordenadas, `OverlapChooser` las lista

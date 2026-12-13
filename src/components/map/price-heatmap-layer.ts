@@ -8,6 +8,8 @@ import {
   type PriceScale,
 } from "@/domain/price-heatmap";
 
+import { ENERGY_LAYER_IDS } from "./energy-layers";
+
 export type MapView = "stations" | "heat";
 
 /**
@@ -27,19 +29,8 @@ const STOP_RGB = HEAT_COLOR_STOPS.map((color) => [
 
 export const HEAT_GRADIENT_CSS = `linear-gradient(to right, ${HEAT_COLOR_STOPS.join(", ")})`;
 
-export const STATION_LAYER_IDS = [
-  "station-cluster-halo",
-  "station-clusters",
-  "station-cluster-count",
-  "station-points-halo",
-  "station-points",
-  // Cargadores del mapa energético (energy-layers.ts), en la misma fuente.
-  "cluster-charging-badge",
-  "cluster-charging-badge-count",
-  "charging-points-halo",
-  "charging-points",
-  "charging-points-warning",
-] as const;
+// Gasolineras, cargadores, grupos y selección comparten fuente (energy-layers.ts).
+export const STATION_LAYER_IDS = ENERGY_LAYER_IDS;
 export const HEAT_LAYER_IDS = HEATMAP_REGIONS.map(
   (region) => `price-heat-${region.id}`,
 );

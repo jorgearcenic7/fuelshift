@@ -21,6 +21,50 @@ import { AlertIcon, BoltIcon, FuelPumpIcon } from "./icons";
 
 const fieldLabel = "mb-1.5 block text-[0.75rem] font-bold text-muted";
 
+/**
+ * Recuento de un tipo: el filtrado y, si difiere, el total («1.234 de 11.495»).
+ * Sin recuento (cargando o sin datos) devuelve `null`.
+ */
+export function installationCount(
+  count: number | null,
+  total: number | null,
+): { shown: string; total: string | null } | null {
+  if (count === null) return null;
+  const shown = count.toLocaleString("es-ES");
+  return total !== null && total !== count
+    ? { shown, total: total.toLocaleString("es-ES") }
+    : { shown, total: null };
+}
+
+/** Contenido de un interruptor: nombre y recuento, que baja de línea si no cabe. */
+function ToggleLabel({
+  label,
+  count,
+}: {
+  label: string;
+  count: ReturnType<typeof installationCount>;
+}) {
+  return (
+    <span className="type-toggle-text">
+      <span className="optical">{label}</span>
+      {count ? (
+        <>
+          {/* La versión visual se oculta al lector, que oye la frase completa. */}
+          <span className="num type-toggle-count" aria-hidden="true">
+            {count.shown}
+            {count.total ? (
+              <span className="type-toggle-total"> de {count.total}</span>
+            ) : null}
+          </span>
+          <span className="sr-only">
+            {`, ${count.shown}${count.total ? ` de ${count.total}` : ""}`}
+          </span>
+        </>
+      ) : null}
+    </span>
+  );
+}
+
 /** Gasolineras y cargadores visibles por defecto; cada tipo se puede ocultar. */
 export function InstallationToggles({
   showFuel,
@@ -28,14 +72,22 @@ export function InstallationToggles({
   chargingAvailable,
   fuelCount,
   chargingCount,
+  fuelTotal = null,
+  chargingTotal = null,
   onToggleFuel,
   onToggleCharging,
 }: {
   showFuel: boolean;
   showCharging: boolean;
   chargingAvailable: boolean;
+  /** Gasolineras que cumplen los filtros (`null` mientras cargan). */
   fuelCount: number | null;
+  /** Cargadores que cumplen los filtros (`null` sin catálogo). */
   chargingCount: number | null;
+  /** Total publicado de gasolineras; si difiere del filtrado se muestra «de N». */
+  fuelTotal?: number | null;
+  /** Total publicado de cargadores; si difiere del filtrado se muestra «de N». */
+  chargingTotal?: number | null;
   onToggleFuel: () => void;
   onToggleCharging: () => void;
 }) {
@@ -53,12 +105,10 @@ export function InstallationToggles({
         data-kind="fuel"
       >
         <FuelPumpIcon className="size-4 shrink-0" />
-        <span className="optical">Gasolineras</span>
-        {fuelCount !== null ? (
-          <span className="num type-toggle-count">
-            {fuelCount.toLocaleString("es-ES")}
-          </span>
-        ) : null}
+        <ToggleLabel
+          label="Gasolineras"
+          count={installationCount(fuelCount, fuelTotal)}
+        />
       </button>
       <button
         type="button"
@@ -69,12 +119,14 @@ export function InstallationToggles({
         data-kind="charging"
       >
         <BoltIcon className="size-4 shrink-0" />
-        <span className="optical">Cargadores</span>
-        {chargingCount !== null && chargingAvailable ? (
-          <span className="num type-toggle-count">
-            {chargingCount.toLocaleString("es-ES")}
-          </span>
-        ) : null}
+        <ToggleLabel
+          label="Cargadores"
+          count={
+            chargingAvailable
+              ? installationCount(chargingCount, chargingTotal)
+              : null
+          }
+        />
       </button>
     </div>
   );
