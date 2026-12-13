@@ -99,7 +99,7 @@ test("volumen nacional: índice, filtros, navegación y memoria", async ({
   const filterButton = page.getByRole("button", { name: /^Filtros/ });
   await filterButton.click();
   const actions: { label: string; run: () => Promise<void> }[] = [];
-  const connector = page.getByLabel("Conector");
+  const connector = page.getByLabel("Conector", { exact: true });
   const power = page.getByLabel("Potencia mínima");
   for (const value of ["IEC_62196_T2_COMBO", "CHADEMO", "IEC_62196_T2", ""]) {
     actions.push({

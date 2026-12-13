@@ -90,7 +90,9 @@ test.describe("mapa energético", () => {
     await openFilters(page);
 
     // Tipo 2 existe (22 kW) y 50 kW existe (CCS2), pero no en el mismo conector.
-    await page.getByLabel("Conector").selectOption("IEC_62196_T2");
+    await page
+      .getByLabel("Conector", { exact: true })
+      .selectOption("IEC_62196_T2");
     await page.getByLabel("Potencia mínima").selectOption("50");
     await showChargingList(page);
     await expect(chargingRows(page)).toHaveCount(0);
@@ -98,7 +100,9 @@ test.describe("mapa energético", () => {
       page.getByText("No hay puntos de recarga que cumplan estos filtros."),
     ).toBeVisible();
 
-    await page.getByLabel("Conector").selectOption("IEC_62196_T2_COMBO");
+    await page
+      .getByLabel("Conector", { exact: true })
+      .selectOption("IEC_62196_T2_COMBO");
     await expect(chargingRows(page)).toHaveCount(3);
     await page.getByRole("button", { name: "AC", exact: true }).click();
     await expect(chargingRows(page)).toHaveCount(0);
@@ -364,7 +368,7 @@ test.describe("mapa energético", () => {
     // Pasado el retardo, la respuesta antigua no aparece.
     await page.waitForTimeout(2_500);
     await expect(
-      page.getByRole("list", { name: "Direcciones encontradas" }),
+      page.getByRole("list", { name: "Direcciones del servicio externo" }),
     ).toHaveCount(0);
     await expect(page.getByText("Buscando direcciones…")).toHaveCount(0);
     await expect(search).toHaveValue("Madrid centro");
@@ -390,7 +394,9 @@ test.describe("mapa energético", () => {
 
     await search.fill("Madrid");
     await search.press("Enter");
-    const places = page.getByRole("list", { name: "Direcciones encontradas" });
+    const places = page.getByRole("list", {
+      name: "Direcciones del servicio externo",
+    });
     await expect(places).toBeVisible();
     expect(routing.autocomplete).toBe(1);
     await places.getByRole("button").first().click();
@@ -427,9 +433,9 @@ test.describe("mapa energético", () => {
       }, toledo);
     await expect.poll(rendered, { timeout: 20_000 }).toBe(1);
     await openFilters(page);
-    await page.getByLabel("Conector").selectOption("CHADEMO");
+    await page.getByLabel("Conector", { exact: true }).selectOption("CHADEMO");
     await expect.poll(rendered, { timeout: 20_000 }).toBe(0);
-    await page.getByLabel("Conector").selectOption("");
+    await page.getByLabel("Conector", { exact: true }).selectOption("");
     await expect.poll(rendered, { timeout: 20_000 }).toBe(1);
   });
 
