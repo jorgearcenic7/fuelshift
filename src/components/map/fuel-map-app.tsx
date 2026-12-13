@@ -36,11 +36,23 @@ import {
   filterChargingSites,
   formatKw,
   isChargingKey,
+  standardLabel,
   type ChargingFilters,
   type ChargingResult,
   type ChargingSiteSummary,
 } from "@/domain/charging";
 import { isStale } from "@/domain/freshness";
+import {
+  provinceLabel,
+  suggest,
+  SuggestionCollector,
+  type SearchSuggestion,
+} from "@/domain/search";
+import {
+  parseShareTarget,
+  resolveSharedInstallation,
+  type ShareTarget,
+} from "@/domain/share-link";
 import { summarizePrices } from "@/domain/fuel-statistics";
 import { PRICE_UNIT_NAMES, priceUnit } from "@/domain/fuel-units";
 import type { RefuelFeatureCollection } from "@/domain/refuel/map-features";
@@ -51,10 +63,13 @@ import {
 import {
   FUEL_LABELS,
   PRIMARY_FUELS,
+  describeProvinces,
   filterAndSortStations,
+  formatStraightDistance,
   getBrands,
   getStationPrice,
   normalizeSearch,
+  provincesInScope,
   rankByPrice,
   type Coordinates,
   type FuelCode,
@@ -70,6 +85,7 @@ import type {
   BootStepStatus,
 } from "@/components/splash/splash-controller";
 
+import { ActiveFilters, type ActiveFilter } from "./active-filters";
 import { BrandMark } from "./brand-mark";
 import {
   describeChargingStatus,
@@ -77,6 +93,7 @@ import {
   type DataStatusTone,
 } from "./data-status";
 import { ChargingDetail } from "./charging-detail";
+import { FavoritesList, type FavoritesSourceState } from "./favorites-list";
 import {
   ChargingFilterFields,
   ChargingResultsList,
@@ -97,8 +114,10 @@ import { PriceHeatmapLegend } from "./price-heatmap-legend";
 import { StationColorLegend } from "./station-color-legend";
 import { StationDetail } from "./station-detail";
 import { OverlapChooser, type OverlapItem } from "./overlap-chooser";
+import { SearchSuggestions } from "./search-suggestions";
 import { StationMap } from "./station-map";
 import { useChargingData } from "./use-charging-data";
+import { useFavorites } from "./use-favorites";
 import { useSheetDrag } from "./use-sheet-drag";
 
 /** Estaciones de la lista por tanda; «Mostrar más estaciones» añade otra. */
@@ -114,7 +133,7 @@ const RANKING_SCOPE_CONTEXT: Record<RankingScope, string> = {
   visible: "en la zona visible",
   all: "en los resultados filtrados",
 };
-type ResultsTab = "fuel" | "charging";
+type ResultsTab = "fuel" | "charging" | "favorites";
 const MAP_VIEWS: readonly [MapView, string][] = [
   ["stations", "Instalaciones"],
   ["heat", "Mapa de calor"],
@@ -167,12 +186,15 @@ function describeRanking({
   rankingScope,
   fuel,
   filtersActive,
+  area,
 }: {
   waitingForData: boolean;
   ranking: PriceRanking | null;
   rankingScope: RankingScope;
   fuel: FuelCode;
   filtersActive: boolean;
+  /** Provincias del ámbito ya descritas («Madrid y Toledo»), si se conocen. */
+  area: string | null;
 }): string {
   if (waitingForData) return "Cargando datos oficiales…";
   if (ranking === null) {
@@ -183,7 +205,21 @@ function describeRanking({
       ? `No hay estaciones con precio de ${FUEL_LABELS[fuel]} en la zona visible. Mueve o aleja el mapa.`
       : `No hay estaciones con precio de ${FUEL_LABELS[fuel]} para estos filtros.`;
   }
-  return `Las ${ranking.entries.length} más baratas de ${ranking.total.toLocaleString("es-ES")} estaciones ${RANKING_SCOPE_CONTEXT[rankingScope]}${filtersActive ? ", con los filtros activos" : ""}.`;
+  const where =
+    rankingScope === "visible"
+      ? `en la zona visible del mapa${area ? ` (${area})` : ""}`
+      : !filtersActive
+        ? area === "toda España"
+          ? "en toda España"
+          : `en las provincias cargadas${area ? ` (${area})` : ""}`
+        : `en los resultados filtrados${area ? ` (${area})` : ""}`;
+  const suffix = `${where}${filtersActive ? ", con los filtros activos" : ""}.`;
+  if (ranking.total === 1) return `Una sola estación con precio ${suffix}`;
+  const shown =
+    ranking.entries.length === ranking.total
+      ? `Las ${ranking.total.toLocaleString("es-ES")} estaciones`
+      : `Las ${ranking.entries.length} más baratas de ${ranking.total.toLocaleString("es-ES")} estaciones`;
+  return `${shown} ${suffix}`;
 }
 
 function RankBadge({
@@ -307,11 +343,22 @@ export function FuelMapApp({
   const [flyTo, setFlyTo] = useState<{
     location: Coordinates;
     nonce: number;
+    bounds?: MapBounds | null;
   } | null>(null);
   const charging = useChargingData();
   const [baseMapStatus, setBaseMapStatus] = useState<BootStepStatus>("loading");
   const chargingIndex =
     charging.state.status === "ready" ? charging.state.index : null;
+  const favorites = useFavorites();
+  // Enlace compartido (?gasolinera= o ?cargador=): se lee una vez y se aplica
+  // en cuanto hay datos para localizar la instalación. No afecta al primer
+  // pintado, así que leerlo al hidratar no provoca diferencias con el HTML.
+  const [shareTarget, setShareTarget] = useState<ShareTarget>(() =>
+    typeof window === "undefined"
+      ? { kind: "none" }
+      : parseShareTarget(window.location.search),
+  );
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
 
   // Carga única al montar: primero el manifiesto y después las provincias, que
   // se van añadiendo al mapa según llegan. Al desmontar se cancela todo.
@@ -400,7 +447,24 @@ export function FuelMapApp({
     baseMapStatus,
   ]);
 
+  const unit = priceUnit(fuel);
   const brands = useMemo(() => getBrands(stations, fuel), [stations, fuel]);
+  // Índice por identificador del conjunto completo: la selección, los
+  // favoritos y los enlaces compartidos no dependen de los filtros.
+  const stationsById = useMemo(
+    () => new Map(stations.map((station) => [station.id, station])),
+    [stations],
+  );
+  // Total del combustible elegido (precio válido), para «N de total».
+  const fuelTotal = useMemo(
+    () =>
+      stations.reduce(
+        (count, station) =>
+          getStationPrice(station, fuel) === null ? count : count + 1,
+        0,
+      ),
+    [stations, fuel],
+  );
   const results = useMemo(
     () =>
       filterAndSortStations(
@@ -479,14 +543,14 @@ export function FuelMapApp({
   );
   const selectedStation =
     selectedId && !isChargingKey(selectedId)
-      ? (stations.find((station) => station.id === selectedId) ?? null)
+      ? (stationsById.get(selectedId) ?? null)
       : null;
   const selectedCharger = isChargingKey(selectedId)
     ? (chargingByKey.get(selectedId) ?? null)
     : null;
   const detailStation =
     detailId && !isChargingKey(detailId)
-      ? (stations.find((station) => station.id === detailId) ?? null)
+      ? (stationsById.get(detailId) ?? null)
       : null;
   const detailCharger = isChargingKey(detailId)
     ? (chargingByKey.get(detailId) ?? null)
@@ -505,6 +569,16 @@ export function FuelMapApp({
           ),
     [results, fuel, rankingScope, mapBounds],
   );
+  // Ámbito geográfico del ranking: provincias de los resultados en la zona
+  // visible o en todos los filtrados.
+  const rankingArea = useMemo(() => {
+    if (ranking === null || ranking.total === 0) return null;
+    const names = provincesInScope(
+      results,
+      rankingScope === "visible" ? mapBounds : null,
+    ).map(provinceLabel);
+    return describeProvinces(names, manifest?.province_count ?? null);
+  }, [ranking, results, rankingScope, mapBounds, manifest]);
   const rankPositions = useMemo(
     () =>
       new Map(
@@ -549,6 +623,205 @@ export function FuelMapApp({
       mapView === "heat" ? "Vista: mapa de calor" : null,
     ].filter((item): item is string => item !== null),
   );
+
+  // Sugerencias locales: municipios, provincias, marcas y operadores de los
+  // datos cargados. Se preparan una vez con la carga completa y se filtran con
+  // el texto diferido para no frenar la escritura.
+  const suggestionSources = useMemo(() => {
+    if (loading) return [];
+    const collector = new SuggestionCollector();
+    for (const station of stations) {
+      const province = provinceLabel(station.provinceName);
+      collector.add("municipality", station.municipality, province, station);
+      collector.add("province", province, null, station);
+      // Solo marcas que venden el combustible elegido: son las que ofrece el
+      // selector de marca y las que el filtro puede mostrar.
+      if (station.brand && getStationPrice(station, fuel) !== null)
+        collector.add("brand", station.brand, null, station);
+    }
+    for (const site of chargingIndex?.sites ?? []) {
+      const province = chargingIndex?.provinces.get(site.provinceId)?.name;
+      const label = province ? provinceLabel(province) : null;
+      collector.add("municipality", site.municipality, label, site);
+      if (label) collector.add("province", label, null, site);
+      collector.add("operator", site.operator, null, site);
+    }
+    return collector.sources();
+  }, [loading, stations, chargingIndex, fuel]);
+  const deferredSearch = useDeferredValue(search);
+  const suggestions = useMemo(
+    () => suggest(suggestionSources, deferredSearch, 5),
+    [suggestionSources, deferredSearch],
+  );
+
+  function clearAllFilters() {
+    trackAnalytics({ event: "filter_used", page: "mapa", detail: "reset" });
+    setSearch("");
+    setBrand("");
+    setMinPrice("");
+    setMaxPrice("");
+    setChargingFilters(DEFAULT_CHARGING_FILTERS);
+    invalidatePlaces();
+  }
+
+  // Filtros activos a la vista: los de un tipo oculto no cuentan, igual que
+  // en el recuento del botón «Filtros».
+  const activeFilters: ActiveFilter[] = [
+    search.trim() ? { id: "search", label: `Texto: «${search.trim()}»` } : null,
+    showFuel && brand ? { id: "brand", label: `Marca: ${brand}` } : null,
+    showFuel && (minPrice || maxPrice)
+      ? {
+          id: "price",
+          label: `Precio: ${minPrice || "…"}–${maxPrice || "…"} ${unit}`,
+        }
+      : null,
+    showCharging && chargingFilters.operator
+      ? { id: "operator", label: `Operador: ${chargingFilters.operator}` }
+      : null,
+    showCharging && chargingFilters.standard
+      ? {
+          id: "standard",
+          label: `Conector: ${standardLabel(chargingFilters.standard)}`,
+        }
+      : null,
+    showCharging && chargingFilters.current !== "any"
+      ? { id: "current", label: `Corriente: ${chargingFilters.current}` }
+      : null,
+    showCharging && chargingFilters.minPowerKw !== null
+      ? { id: "power", label: `Desde ${formatKw(chargingFilters.minPowerKw)}` }
+      : null,
+  ].filter((item): item is ActiveFilter => item !== null);
+
+  function clearFilter(id: string) {
+    if (id === "search") {
+      setSearch("");
+      invalidatePlaces();
+    } else if (id === "brand") {
+      setBrand("");
+      setPlaceStatus(null);
+    } else if (id === "price") {
+      setMinPrice("");
+      setMaxPrice("");
+    } else if (id === "operator") {
+      setChargingFilters((current) => ({ ...current, operator: "" }));
+      setPlaceStatus(null);
+    } else if (id === "standard")
+      setChargingFilters((current) => ({ ...current, standard: "" }));
+    else if (id === "current")
+      setChargingFilters((current) => ({ ...current, current: "any" }));
+    else if (id === "power")
+      setChargingFilters((current) => ({ ...current, minPowerKw: null }));
+  }
+
+  // Elegir una sugerencia local: los lugares mueven el mapa (y el ranking de
+  // la zona visible lo sigue); marcas y operadores pasan a ser un filtro. En
+  // ambos casos el texto se retira para que no siga filtrando por palabras.
+  function chooseSuggestion(suggestion: SearchSuggestion) {
+    invalidatePlaces();
+    setSearch("");
+    if (suggestion.kind === "brand") {
+      trackAnalytics({ event: "filter_used", page: "mapa", detail: "brand" });
+      setShowFuel(true);
+      setBrand(suggestion.label);
+      setPlaceStatus(`Filtro aplicado: marca ${suggestion.label}.`);
+      return;
+    }
+    if (suggestion.kind === "operator") {
+      trackAnalytics({
+        event: "filter_used",
+        page: "mapa",
+        detail: "charging",
+      });
+      setShowCharging(true);
+      setChargingFilters((current) => ({
+        ...current,
+        operator: suggestion.label,
+      }));
+      setPlaceStatus(`Filtro aplicado: operador ${suggestion.label}.`);
+      return;
+    }
+    const bounds = suggestion.bounds!;
+    setFlyTo((previous) => ({
+      location: {
+        latitude: (bounds.south + bounds.north) / 2,
+        longitude: (bounds.west + bounds.east) / 2,
+      },
+      bounds,
+      nonce: (previous?.nonce ?? 0) + 1,
+    }));
+    setRankingScope("visible");
+    setPlaceStatus(
+      `Mapa centrado en ${suggestion.label}${suggestion.kind === "province" ? " (provincia)" : ""}.`,
+    );
+  }
+
+  // Aplica el enlace compartido cuando la fuente de esa instalación está
+  // lista. Si la gasolinera no vende el combustible elegido, se cambia a uno
+  // principal que sí venda para que aparezca en el mapa. Después se retira el
+  // parámetro de la dirección: recargar no vuelve a abrir la ficha.
+  const chargingSettled = charging.state.status !== "loading";
+  useEffect(() => {
+    if (shareTarget.kind === "none") return;
+    const forget = () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("gasolinera");
+      url.searchParams.delete("cargador");
+      window.history.replaceState(window.history.state, "", url);
+    };
+    /* eslint-disable react-hooks/set-state-in-effect -- aplica un dato externo (la dirección) cuando llegan los datos asíncronos */
+    if (shareTarget.kind === "invalid") {
+      forget();
+      setShareTarget({ kind: "none" });
+      setShareNotice(
+        "El enlace compartido no es válido. Puedes buscar la instalación por su nombre, dirección o municipio.",
+      );
+      return;
+    }
+    const { key, type } = shareTarget;
+    if (type === "fuel" ? loading : !chargingSettled) return;
+    setShareTarget({ kind: "none" });
+    const station = type === "fuel" ? stationsById.get(key) : undefined;
+    const site = type === "charging" ? chargingByKey.get(key) : undefined;
+    const resolution = resolveSharedInstallation(type, {
+      found: Boolean(station ?? site),
+      sourceFailed: type === "fuel" ? Boolean(loadError) : !chargingIndex,
+      partial: failedProvinces.length > 0,
+    });
+    // Con datos incompletos el enlace se queda en la URL: recargar reintenta.
+    if (resolution.kind !== "retry") forget();
+    if (resolution.kind !== "open") {
+      setShareNotice(resolution.message);
+      return;
+    }
+    if (station) {
+      setShowFuel(true);
+      if (getStationPrice(station, fuel) === null) {
+        const sold = PRIMARY_FUELS.find(
+          (code) => getStationPrice(station, code) !== null,
+        );
+        if (sold) setFuel(sold);
+      }
+    } else {
+      setShowCharging(true);
+    }
+    setShareNotice(null);
+    setSheetExpanded(true);
+    focusRequest.current = { to: "detail" };
+    setOverlapKeys(null);
+    setSelectedId(key);
+    setDetailId(key);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [
+    shareTarget,
+    loading,
+    loadError,
+    failedProvinces,
+    chargingSettled,
+    chargingIndex,
+    stationsById,
+    chargingByKey,
+    fuel,
+  ]);
 
   // Escala del mapa de calor: P5–P95 de la superficie nacional del combustible.
   // Solo depende de las estaciones cargadas y del combustible, así que no
@@ -599,9 +872,9 @@ export function FuelMapApp({
     rankingScope,
     fuel,
     filtersActive,
+    area: rankingArea,
   });
   const stale = manifest !== null && isStale(manifest.retrieved_at);
-  const unit = priceUnit(fuel);
 
   function changeFuel(nextFuel: FuelCode) {
     trackAnalytics({ event: "filter_used", page: "mapa", detail: "fuel" });
@@ -788,7 +1061,7 @@ export function FuelMapApp({
             ]
           : [];
       }
-      const station = stations.find((candidate) => candidate.id === key);
+      const station = stationsById.get(key);
       const price = station ? getStationPrice(station, fuel) : null;
       return station
         ? [
@@ -802,12 +1075,54 @@ export function FuelMapApp({
         : [];
     },
   );
-  // Con un solo tipo activo, la lista es la de ese tipo.
-  const activeTab: ResultsTab = !showFuel
-    ? "charging"
-    : !showCharging || !chargingIndex
-      ? "fuel"
-      : resultsTab;
+  // Pestañas de la lista: un tipo oculto no tiene pestaña; «Favoritos»
+  // siempre está disponible. Con un solo tipo activo, la lista es la suya.
+  const typeTabs: [ResultsTab, string][] = [
+    ...(showFuel ? [["fuel", "Gasolineras"] as [ResultsTab, string]] : []),
+    ...(showCharging && chargingIndex
+      ? [["charging", "Cargadores"] as [ResultsTab, string]]
+      : []),
+  ];
+  const resultsTabs: [ResultsTab, string][] = [
+    ...typeTabs,
+    [
+      "favorites",
+      favorites.keys.length > 0
+        ? `Favoritos (${favorites.keys.length})`
+        : "Favoritos",
+    ],
+  ];
+  const activeTab: ResultsTab =
+    resultsTab === "favorites" || typeTabs.some(([tab]) => tab === resultsTab)
+      ? resultsTab
+      : (typeTabs[0]?.[0] ?? "favorites");
+  const resultsCount =
+    activeTab === "favorites"
+      ? null
+      : activeTab === "fuel"
+        ? {
+            shown: results.length,
+            total: loading ? null : fuelTotal,
+            noun: "gasolineras",
+          }
+        : {
+            shown: visibleChargers.length,
+            total: chargingIndex?.sites.length ?? null,
+            noun: "cargadores",
+          };
+  const favoritesFuelState: FavoritesSourceState = loadError
+    ? "failed"
+    : loading
+      ? "loading"
+      : failedProvinces.length > 0
+        ? "partial"
+        : "ready";
+  const favoritesChargingState: FavoritesSourceState =
+    charging.state.status === "loading"
+      ? "loading"
+      : chargingIndex
+        ? "ready"
+        : "failed";
   const chargingListKey = [
     search,
     chargingFilters.operator,
@@ -868,7 +1183,10 @@ export function FuelMapApp({
           </span>
         </button>
 
-        <div className="relative min-h-0 flex-1">
+        {/* Recorta las vistas ocultas, desplazadas 2 rem a los lados. `clip` y
+            no `hidden`: un contenedor oculto aún se desplaza al enfocar o al
+            llevar un elemento a la vista, y movía el panel en horizontal. */}
+        <div className="relative min-h-0 flex-1 overflow-clip">
           {/* Vista 1: lista. Sale hacia la izquierda al abrir una ficha. */}
           <section
             aria-labelledby="map-title"
@@ -951,6 +1269,19 @@ export function FuelMapApp({
                     </p>
                   </div>
                 ) : null}
+                {shareNotice ? (
+                  <div className={noticeClass} role="status">
+                    <AlertIcon className="mt-px size-4 shrink-0 text-amber-600" />
+                    <p className="min-w-0 flex-1">{shareNotice}</p>
+                    <button
+                      type="button"
+                      className="link-action press -my-2 min-h-11 shrink-0 px-1"
+                      onClick={() => setShareNotice(null)}
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               {/* Buscar y filtrar */}
@@ -994,15 +1325,9 @@ export function FuelMapApp({
                     </button>
                     <button
                       type="button"
-                      className="link-action press"
-                      onClick={() => {
-                        setSearch("");
-                        setBrand("");
-                        setMinPrice("");
-                        setMaxPrice("");
-                        setChargingFilters(DEFAULT_CHARGING_FILTERS);
-                        invalidatePlaces();
-                      }}
+                      className="link-action press disabled:text-muted disabled:no-underline"
+                      onClick={clearAllFilters}
+                      disabled={activeFilters.length === 0}
                     >
                       Limpiar filtros
                     </button>
@@ -1049,12 +1374,26 @@ export function FuelMapApp({
                   aria-live="polite"
                 >
                   {placeStatus ??
-                    "Filtra al escribir. Intro o «Buscar» localiza además una dirección."}
+                    "Filtra al escribir por marca, dirección, municipio, provincia o código postal. Intro o «Buscar» consulta además direcciones en un servicio externo."}
                 </p>
+                <SearchSuggestions
+                  suggestions={
+                    search.trim().length >= 2 && deferredSearch === search
+                      ? suggestions
+                      : []
+                  }
+                  onChoose={chooseSuggestion}
+                />
                 {places && places.length > 0 ? (
                   <div className="-mt-1 flex flex-col gap-1">
+                    <h3
+                      id="address-results-title"
+                      className="text-muted text-[0.75rem] font-bold"
+                    >
+                      Direcciones del servicio externo
+                    </h3>
                     <ul
-                      aria-label="Direcciones encontradas"
+                      aria-labelledby="address-results-title"
                       className="-mx-2.5 flex flex-col"
                     >
                       {places.map((place) => (
@@ -1076,12 +1415,18 @@ export function FuelMapApp({
                   </div>
                 ) : null}
 
+                <ActiveFilters filters={activeFilters} onClear={clearFilter} />
+
                 <InstallationToggles
                   showFuel={showFuel}
                   showCharging={showCharging}
                   chargingAvailable={chargingIndex !== null}
                   fuelCount={loading ? null : results.length}
+                  fuelTotal={loading ? null : fuelTotal}
                   chargingCount={chargingIndex ? chargingResults.length : null}
+                  chargingTotal={
+                    chargingIndex ? chargingIndex.sites.length : null
+                  }
                   onToggleFuel={() => {
                     trackAnalytics({
                       event: "filter_used",
@@ -1137,6 +1482,7 @@ export function FuelMapApp({
                               detail: "brand",
                             });
                             setBrand(event.target.value);
+                            setPlaceStatus(null);
                           }}
                           className="control"
                         >
@@ -1277,6 +1623,103 @@ export function FuelMapApp({
                 </div>
               </section>
 
+              {/* Ranking por precio (solo carburantes). Va justo después de
+                  los filtros para no obligar a desplazarse. */}
+              {showFuel ? (
+                <section
+                  aria-labelledby="ranking-title"
+                  className="map-ranking flex flex-col gap-3 px-5 pt-4 pb-5 shadow-[inset_0_1px_0_var(--line-soft)]"
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h2
+                      id="ranking-title"
+                      className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
+                    >
+                      Ranking por precio
+                    </h2>
+                    <span className="text-muted text-[0.75rem]">
+                      Top {RANKING_SIZE} · {FUEL_LABELS[fuel]} · {unit}
+                    </span>
+                  </div>
+                  <Segmented
+                    name="ranking-scope"
+                    legend="Ámbito del ranking"
+                    options={RANKING_SCOPES}
+                    value={rankingScope}
+                    onChange={setRankingScope}
+                    className="seg-sm"
+                  />
+                  <p
+                    className="num text-muted text-[0.8125rem] leading-[1.15rem]"
+                    aria-live="polite"
+                  >
+                    {rankingContext}
+                  </p>
+                  {manifest ? (
+                    <p
+                      className={`num text-[0.75rem] leading-4 ${stale ? "font-bold text-amber-800" : "text-muted"}`}
+                    >
+                      {stale
+                        ? `Precios comunicados a MITECO hasta el ${manifest.source.reported_at.raw}: no son los actuales.`
+                        : `Precios comunicados a MITECO hasta el ${manifest.source.reported_at.raw}.`}
+                      {userLocation
+                        ? " Distancias en línea recta, no por carretera."
+                        : null}
+                    </p>
+                  ) : null}
+                  {ranking && ranking.entries.length > 0 ? (
+                    <ol className="-mx-2.5" aria-label="Estaciones más baratas">
+                      {ranking.entries.map(({ station, price, position }) => {
+                        const selected = selectedId === station.id;
+                        return (
+                          <li key={`${station.provinceId}-${station.id}`}>
+                            <button
+                              type="button"
+                              onClick={() => selectStation(station.id)}
+                              onPointerEnter={mouseOnly(() =>
+                                setHoveredId(station.id),
+                              )}
+                              onPointerLeave={mouseOnly(() =>
+                                setHoveredId(null),
+                              )}
+                              aria-pressed={selected}
+                              data-hot={hoveredId === station.id}
+                              className={`station-row grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${selected ? "bg-accent-soft" : ""}`}
+                            >
+                              <RankBadge position={position} />
+                              <BrandMark
+                                identity={getBrandIdentity(station.brand)}
+                              />
+                              <span className="min-w-0">
+                                <span className="text-ink optical block truncate text-[0.9375rem] leading-tight font-bold">
+                                  {station.brand ?? "Sin rótulo"}
+                                </span>
+                                <span className="text-muted mt-0.5 block truncate text-[0.8125rem]">
+                                  {placeLabel(station)}
+                                  {station.distanceKm !== null ? (
+                                    <span className="num text-accent-strong font-bold">
+                                      {`, ${formatStraightDistance(station.distanceKm)}`}
+                                      <span className="sr-only">
+                                        {" "}
+                                        en línea recta
+                                      </span>
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </span>
+                              <span className="num text-positive optical text-[1.25rem] leading-none font-extrabold tracking-[-0.025em]">
+                                {formatPrice(price)}
+                                <PriceUnitLabel unit={unit} visuallyHidden />
+                              </span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : null}
+                </section>
+              ) : null}
+
               {/* Acceso al cálculo de repostaje con ahorro neto */}
               <section
                 aria-labelledby="refuel-entry-title"
@@ -1313,81 +1756,6 @@ export function FuelMapApp({
                 </div>
               </section>
 
-              {/* Ranking por precio (solo carburantes) */}
-              {showFuel ? (
-                <section
-                  aria-labelledby="ranking-title"
-                  className="map-ranking flex flex-col gap-3 px-5 pt-4 pb-5 shadow-[inset_0_1px_0_var(--line-soft)]"
-                >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <h2
-                      id="ranking-title"
-                      className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
-                    >
-                      Ranking por precio
-                    </h2>
-                    <span className="text-muted text-[0.75rem]">
-                      Top {RANKING_SIZE} · {FUEL_LABELS[fuel]} · {unit}
-                    </span>
-                  </div>
-                  <Segmented
-                    name="ranking-scope"
-                    legend="Ámbito del ranking"
-                    options={RANKING_SCOPES}
-                    value={rankingScope}
-                    onChange={setRankingScope}
-                    className="seg-sm"
-                  />
-                  <p
-                    className="num text-muted text-[0.8125rem] leading-[1.15rem]"
-                    aria-live="polite"
-                  >
-                    {rankingContext}
-                  </p>
-                  {ranking && ranking.entries.length > 0 ? (
-                    <ol className="-mx-2.5" aria-label="Estaciones más baratas">
-                      {ranking.entries.map(({ station, price, position }) => {
-                        const selected = selectedId === station.id;
-                        return (
-                          <li key={`${station.provinceId}-${station.id}`}>
-                            <button
-                              type="button"
-                              onClick={() => selectStation(station.id)}
-                              onPointerEnter={mouseOnly(() =>
-                                setHoveredId(station.id),
-                              )}
-                              onPointerLeave={mouseOnly(() =>
-                                setHoveredId(null),
-                              )}
-                              aria-pressed={selected}
-                              data-hot={hoveredId === station.id}
-                              className={`station-row grid w-full grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl px-2.5 py-2 text-left ${selected ? "bg-accent-soft" : ""}`}
-                            >
-                              <RankBadge position={position} />
-                              <BrandMark
-                                identity={getBrandIdentity(station.brand)}
-                              />
-                              <span className="min-w-0">
-                                <span className="text-ink optical block truncate text-[0.9375rem] leading-tight font-bold">
-                                  {station.brand ?? "Sin rótulo"}
-                                </span>
-                                <span className="text-muted mt-0.5 block truncate text-[0.8125rem]">
-                                  {placeLabel(station)}
-                                </span>
-                              </span>
-                              <span className="num text-positive optical text-[1.25rem] leading-none font-extrabold tracking-[-0.025em]">
-                                {formatPrice(price)}
-                                <PriceUnitLabel unit={unit} visuallyHidden />
-                              </span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  ) : null}
-                </section>
-              ) : null}
-
               {/* Lista de resultados */}
               <section
                 aria-labelledby="results-title"
@@ -1398,29 +1766,33 @@ export function FuelMapApp({
                     id="results-title"
                     className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
                   >
-                    Resultados
+                    {activeTab === "favorites" ? "Favoritos" : "Resultados"}
                     {activeTab === "fuel" ? (
                       <small className="text-muted ml-1.5 text-[0.75rem] font-medium tracking-normal">
                         · precios en {unit}
                       </small>
                     ) : null}
                   </h2>
-                  <span className="num text-muted text-[0.75rem] font-bold">
-                    {(activeTab === "fuel"
-                      ? results.length
-                      : visibleChargers.length
-                    ).toLocaleString("es-ES")}
-                  </span>
+                  {resultsCount ? (
+                    <span className="num text-muted shrink-0 text-right text-[0.75rem] font-bold">
+                      {resultsCount.shown.toLocaleString("es-ES")}
+                      {resultsCount.total !== null &&
+                      resultsCount.total !== resultsCount.shown ? (
+                        <span className="font-medium">
+                          {" "}
+                          de {resultsCount.total.toLocaleString("es-ES")}
+                        </span>
+                      ) : null}
+                      <span className="sr-only"> {resultsCount.noun}</span>
+                    </span>
+                  ) : null}
                 </div>
-                {showFuel && showCharging && chargingIndex ? (
+                {resultsTabs.length > 1 ? (
                   <div className="px-5">
                     <Segmented
                       name="results-tab"
                       legend="Lista de resultados"
-                      options={[
-                        ["fuel", "Gasolineras"],
-                        ["charging", "Cargadores"],
-                      ]}
+                      options={resultsTabs}
                       value={activeTab}
                       onChange={setResultsTab}
                       className="seg-sm"
@@ -1428,13 +1800,36 @@ export function FuelMapApp({
                   </div>
                 ) : null}
                 <p className="text-muted px-5 text-[0.8125rem] leading-[1.15rem]">
-                  <strong className="text-ink-2 font-bold">
-                    Selecciona una instalación.
-                  </strong>{" "}
-                  {activeTab === "fuel"
-                    ? "Pulsa un marcador o un resultado para consultar su dirección, horario y todos los precios comunicados."
-                    : "Pulsa un marcador o un resultado para ver operador, horario, potencia y conectores."}
+                  {activeTab === "favorites" ? (
+                    "Guardados en este navegador. Se muestran aunque los filtros los oculten del mapa."
+                  ) : (
+                    <>
+                      <strong className="text-ink-2 font-bold">
+                        Selecciona una instalación.
+                      </strong>{" "}
+                      {activeTab === "fuel"
+                        ? "Pulsa un marcador o un resultado para consultar su dirección, horario y todos los precios comunicados."
+                        : "Pulsa un marcador o un resultado para ver operador, horario, potencia y conectores."}
+                    </>
+                  )}
                 </p>
+                {activeTab === "favorites" ? (
+                  <div className="px-2.5">
+                    <FavoritesList
+                      keys={favorites.keys}
+                      blocked={favorites.status === "blocked"}
+                      stationsById={stationsById}
+                      chargingByKey={chargingByKey}
+                      fuel={fuel}
+                      unit={unit}
+                      fuelState={favoritesFuelState}
+                      chargingState={favoritesChargingState}
+                      selectedId={selectedId}
+                      onSelect={selectStation}
+                      onRemove={favorites.remove}
+                    />
+                  </div>
+                ) : null}
                 {activeTab === "charging" ? (
                   <ChargingResultsList
                     results={visibleChargers}
@@ -1497,7 +1892,11 @@ export function FuelMapApp({
                                 {station.municipality}
                                 {station.distanceKm !== null ? (
                                   <span className="num text-accent-strong font-bold">
-                                    {` · ${station.distanceKm.toFixed(1)} km`}
+                                    {`, ${formatStraightDistance(station.distanceKm)}`}
+                                    <span className="sr-only">
+                                      {" "}
+                                      en línea recta
+                                    </span>
                                   </span>
                                 ) : null}
                               </span>
@@ -1513,7 +1912,7 @@ export function FuelMapApp({
                             <span
                               className={`num optical text-[1.25rem] leading-none font-extrabold tracking-[-0.025em] ${selected ? "text-accent-strong" : "text-ink"}`}
                             >
-                              {formatPrice(Number(station.fuels[fuel]))}
+                              {formatPrice(getStationPrice(station, fuel) ?? 0)}
                               <PriceUnitLabel unit={unit} visuallyHidden />
                             </span>
                             <ChevronRight />
@@ -1673,6 +2072,9 @@ export function FuelMapApp({
           flyTo={flyTo}
           fuel={fuel}
           selectedId={selectedId}
+          selectedLocation={
+            selectedStation?.location ?? selectedCharger?.location ?? null
+          }
           hoveredId={hoveredId}
           userLocation={userLocation}
           onSelect={selectStation}
@@ -1747,7 +2149,7 @@ export function FuelMapApp({
         ) : null}
         {loading && !loadError ? (
           <div
-            className="glass text-ink num pointer-events-none absolute top-[4.25rem] left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full px-3.5 pt-2 pb-1.5 text-[0.8125rem] font-bold whitespace-nowrap md:left-3 md:translate-x-0"
+            className="glass text-ink num pointer-events-none absolute top-[4.25rem] left-3 z-10 inline-flex max-w-[calc(100%-4.5rem)] items-center gap-2 rounded-full px-3.5 pt-2 pb-1.5 text-[0.8125rem] font-bold"
             aria-hidden="true"
           >
             <span className="border-accent -mt-0.5 size-3 animate-spin rounded-full border-2 border-t-transparent" />
@@ -1758,7 +2160,7 @@ export function FuelMapApp({
           // Con los cargadores disponibles, el fallo de carburantes es un
           // aviso que no tapa el mapa (cada fuente falla por separado).
           <div
-            className="glass text-ink pointer-events-none absolute top-[4.25rem] left-1/2 z-10 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-start gap-2 rounded-2xl px-3.5 py-2.5 text-[0.8125rem] leading-5 md:left-3 md:translate-x-0"
+            className="glass text-ink pointer-events-none absolute top-[4.25rem] left-3 z-10 flex max-w-[calc(100%-4.5rem)] items-start gap-2 rounded-2xl px-3.5 py-2.5 text-[0.8125rem] leading-5"
             role="alert"
           >
             <AlertIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />

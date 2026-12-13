@@ -90,6 +90,11 @@ const RETENTION: readonly (readonly [string, string, string])[] = [
     "Tu navegador (almacenamiento local)",
     "Hasta que lo cambies o borres los datos del sitio. No se envía a ningún servicio",
   ],
+  [
+    "Favoritos: identificadores públicos de las gasolineras y puntos de recarga que guardas, sin fechas ni identificador tuyo",
+    "Tu navegador (almacenamiento local, «fuelshift.favoritos»)",
+    "Hasta que los quites o borres los datos del sitio. No se envían a ningún servicio",
+  ],
 ];
 
 export default function PrivacidadPage() {
@@ -320,6 +325,36 @@ export default function PrivacidadPage() {
             </External>{" "}
             con tu punto de salida en el enlace, o un enlace de navegación de un
             itinerario de Rutas (siguiente apartado).
+          </p>
+        </Section>
+
+        <Section id="favoritos" title="Favoritos y enlaces para compartir">
+          <p>
+            Si pulsas «Guardar en favoritos» en la ficha de una gasolinera o de
+            un punto de recarga, se guarda su identificador público (el de
+            MITECO o el del registro RIPREE) en el almacenamiento local de este
+            navegador, con la clave «fuelshift.favoritos». No se guardan
+            coordenadas, búsquedas, fechas ni ningún identificador tuyo, y no se
+            envía a ningún servidor ni se sincroniza con otros dispositivos. Se
+            borran al quitarlos de favoritos o al borrar los datos del sitio en
+            tu navegador. Si el navegador bloquea ese almacenamiento, los
+            favoritos duran solo hasta cerrar la página.
+          </p>
+          <p>
+            No es una cookie, pero sí almacenamiento en tu dispositivo. Se usa
+            únicamente para prestar el servicio que pides de forma expresa al
+            pulsar el botón, no para medir ni personalizar. Según la
+            interpretación habitual del art. 22.2 LSSI, que exceptúa el
+            almacenamiento estrictamente necesario para un servicio solicitado
+            expresamente, no requiere consentimiento.
+          </p>
+          <p>
+            «Compartir» crea un enlace a FuelShift que solo contiene el
+            identificador público de la instalación (por ejemplo,
+            «?gasolinera=1234»). No incluye tu ubicación, búsquedas, filtros ni
+            favoritos. Si el navegador lo permite, se abre su menú de compartir;
+            si no, el enlace se copia al portapapeles. Lo que ocurra después
+            depende de la aplicación con la que lo compartas.
           </p>
         </Section>
 

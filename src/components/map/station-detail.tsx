@@ -6,21 +6,23 @@ import { describeStationPrice } from "@/domain/fill-phrases";
 import { priceUnit } from "@/domain/fuel-units";
 import { scalePosition, type PriceScale } from "@/domain/price-heatmap";
 import {
+  distanceInKm,
   FUEL_LABELS,
   getStationPrice,
   type Coordinates,
   type FuelCode,
   type Station,
 } from "@/domain/stations";
-import { formatPrice } from "@/lib/format";
+import { formatKilometres, formatPrice } from "@/lib/format";
 
 import { BrandMark } from "./brand-mark";
 import { ClockIcon, CloseIcon, PinIcon, RouteIcon } from "./icons";
+import { InstallationActions } from "./installation-actions";
 import { HEAT_GRADIENT_CSS } from "./price-heatmap-layer";
 
 // Ficha de una estación: tótem con todos sus precios, posición en la escala
-// nacional, horario, dirección, cómo llegar y enlace al comparador con el
-// precio de esta estación ya rellenado.
+// nacional, favorito y compartir, horario, dirección, cómo llegar y enlace al
+// comparador con el precio de esta estación ya rellenado.
 
 /** Ruta en OpenStreetMap; si hay ubicación de la persona, sale desde ahí. */
 function directionsUrl(
@@ -32,6 +34,28 @@ function directionsUrl(
     ? `${userLocation.latitude},${userLocation.longitude}`
     : "";
   return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${encodeURIComponent(origin)}%3B${encodeURIComponent(destination)}`;
+}
+
+/** Ubicación utilizable: coordenadas finitas dentro de su rango. */
+function isValidLocation(
+  location: Coordinates | null,
+): location is Coordinates {
+  return (
+    location !== null &&
+    Number.isFinite(location.latitude) &&
+    Number.isFinite(location.longitude) &&
+    Math.abs(location.latitude) <= 90 &&
+    Math.abs(location.longitude) <= 180
+  );
+}
+
+/** Dirección completa para copiarla, como se muestra en la ficha. */
+function fullAddress(station: Station): string | null {
+  if (!station.address) return null;
+  const place = [station.postal_code, station.municipality]
+    .filter(Boolean)
+    .join(" ");
+  return [station.address, place].filter(Boolean).join(", ");
 }
 
 /** Texto para lectores de pantalla equivalente al indicador visual. */
@@ -86,6 +110,10 @@ export function StationDetail({
       : describeStationPrice({ price: selectedPrice, unit, nationalMean });
   const flatScale =
     nationalScale !== null && nationalScale.high - nationalScale.low < 1e-9;
+  // Distancia geométrica, no por carretera: se dice expresamente.
+  const straightKm = isValidLocation(userLocation)
+    ? distanceInKm(userLocation, station.location)
+    : null;
 
   return (
     <div className="flex flex-col gap-5 px-5 pt-2 pb-6">
@@ -188,6 +216,13 @@ export function StationDetail({
         </p>
       </div>
 
+      <InstallationActions
+        installationKey={station.id}
+        name={station.brand ?? "Gasolinera sin rótulo"}
+        address={fullAddress(station)}
+        kind="fuel"
+      />
+
       {rankPosition !== null || (nationalScale && selectedPrice !== null) ? (
         <div className="flex flex-col gap-3">
           {rankPosition !== null ? (
@@ -274,6 +309,12 @@ export function StationDetail({
                 ? ` · ${station.locality}`
                 : ""}
             </span>
+            {straightKm !== null ? (
+              <span className="num text-muted block text-[0.8125rem]">
+                A {formatKilometres(straightKm * 1000)} en línea recta de tu
+                ubicación
+              </span>
+            ) : null}
           </dd>
         </div>
         <div className="flex gap-2.5">
