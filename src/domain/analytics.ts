@@ -65,6 +65,53 @@ export function parseAnalyticsEvent(value: unknown): AnalyticsEvent | null {
   } as AnalyticsEvent;
 }
 
+/**
+ * Lote agrupado: cada combinación aparece una vez con su recuento. Un lote por
+ * envío reduce las peticiones a la cuota diaria de Workers que comparten rutas,
+ * sugerencias y analítica. Los topes coinciden con el límite de 60 eventos por
+ * carga del cliente.
+ */
+export const MAX_BATCH_ITEMS = 30;
+export const MAX_EVENTS_PER_LOAD = 60;
+export type AnalyticsBatchItem = AnalyticsEvent & { count: number };
+
+export function parseAnalyticsBatch(
+  value: unknown,
+): AnalyticsBatchItem[] | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  const events = record.events;
+  if (
+    Object.keys(record).length !== 1 ||
+    !Array.isArray(events) ||
+    events.length === 0 ||
+    events.length > MAX_BATCH_ITEMS
+  )
+    return null;
+  const seen = new Set<string>();
+  const items: AnalyticsBatchItem[] = [];
+  let total = 0;
+  for (const entry of events) {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry))
+      return null;
+    const { count, ...rest } = entry as Record<string, unknown>;
+    const event = parseAnalyticsEvent(rest);
+    if (
+      !event ||
+      !Number.isInteger(count) ||
+      (count as number) < 1 ||
+      (count as number) > MAX_EVENTS_PER_LOAD
+    )
+      return null;
+    const key = `${event.event}:${event.page}:${event.detail}`;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    total += count as number;
+    items.push({ ...event, count: count as number });
+  }
+  return total > MAX_EVENTS_PER_LOAD ? null : items;
+}
+
 export function analyticsPage(pathname: string): AnalyticsPage {
   switch (pathname.replace(/\/$/, "")) {
     case "":

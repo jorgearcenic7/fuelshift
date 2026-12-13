@@ -17,7 +17,9 @@ async function setup(page: Page, scenario: FeedbackScenario = "ok") {
   await mockRouting(page);
   await page.route("https://analitica.e2e.test/**", async (route) => {
     if (route.request().method() === "POST") {
-      events.push(route.request().postDataJSON());
+      // El cliente agrupa eventos en lotes; se desagregan para las aserciones.
+      const batch = JSON.parse(route.request().postData() ?? "{}");
+      events.push(...(batch.events ?? []));
       headers.push(await route.request().allHeaders());
     }
     await route.fulfill({
@@ -45,6 +47,20 @@ async function setup(page: Page, scenario: FeedbackScenario = "ok") {
   return { events, headers, externalScripts, feedback };
 }
 
+/** Simula ocultar la página: el cliente envía el lote pendiente. */
+async function flush(page: Page) {
+  await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
+}
+
+async function sent(
+  page: Page,
+  events: Record<string, unknown>[],
+  match: (event: Record<string, unknown>) => boolean,
+) {
+  await flush(page);
+  return events.some(match);
+}
+
 test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async ({
   page,
 }) => {
@@ -53,12 +69,14 @@ test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async 
   await page.goto("/");
   await waitForMapApp(page);
   await expect
-    .poll(() => log.events.some((event) => event.event === "page_view"))
+    .poll(() => sent(page, log.events, (event) => event.event === "page_view"))
     .toBe(true);
   await expect.poll(() => log.externalScripts.length).toBe(1);
   await page.getByRole("searchbox").first().fill(PRIVATE_TEXT);
   await expect
-    .poll(() => log.events.some((event) => event.event === "search_empty"))
+    .poll(() =>
+      sent(page, log.events, (event) => event.event === "search_empty"),
+    )
     .toBe(true);
   await page
     .getByRole("banner")
@@ -76,7 +94,9 @@ test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async 
   await expect(dialog.getByText("Gracias, lo revisamos.")).toBeVisible();
   await expect
     .poll(() =>
-      log.events.some(
+      sent(
+        page,
+        log.events,
         (event) =>
           event.event === "feedback_used" && event.detail === "submitted",
       ),
@@ -87,7 +107,12 @@ test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async 
     /dirección|prueba@example|Sugerencia simulada|latitude|longitude|token|message/i,
   );
   for (const event of log.events)
-    expect(Object.keys(event).sort()).toEqual(["detail", "event", "page"]);
+    expect(Object.keys(event).sort()).toEqual([
+      "count",
+      "detail",
+      "event",
+      "page",
+    ]);
   for (const headers of log.headers) {
     expect(headers.cookie).toBeUndefined();
     expect(headers.referer).toBeUndefined();
@@ -115,7 +140,9 @@ test("ON: capacidad agotada no muestra éxito ni pierde el mensaje", async ({
   await expect(dialog.getByLabel("Mensaje")).toHaveValue(PRIVATE_TEXT);
   await expect
     .poll(() =>
-      log.events.some(
+      sent(
+        page,
+        log.events,
         (event) => event.event === "feedback_used" && event.detail === "failed",
       ),
     )
@@ -145,6 +172,7 @@ test("ON: privacidad y CSP coherentes; GPC impide analítica", async ({
   await expect(
     page.getByRole("banner").getByRole("button", { name: "Sugerencias" }),
   ).toBeVisible();
+  await flush(page);
   expect(log.events).toHaveLength(0);
   expect(log.externalScripts).toHaveLength(0);
 });

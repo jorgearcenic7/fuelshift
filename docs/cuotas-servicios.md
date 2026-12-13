@@ -13,14 +13,20 @@ referencia prepara la operación: no activa servicios ni aumenta límites aproba
 
 [Analytics Engine Free](https://developers.cloudflare.com/analytics/analytics-engine/pricing/)
 incluye 100 000 puntos escritos/día y 10 000 consultas/día. La página indica que
-todavía no factura y publica precios futuros: revisar antes de activar. Cada
-evento válido escribe un punto, sin un contador global propio. Los datos se
+todavía no factura y publica precios futuros: revisar antes de activar. Desde el
+13-12-2026 el navegador agrupa los eventos: cada lote es **una** petición Worker
+(`text/plain`, sin preflight) y escribe un punto por combinación, con el recuento
+en `double1`. El colector admite como mucho 120 lotes por minuto e isolate, sin
+contador global propio. Los datos se
 [conservan tres meses](https://developers.cloudflare.com/analytics/analytics-engine/limits/).
-Las consultas privadas ponderan `_sample_interval` porque puede haber muestreo.
+Las consultas privadas usan `SUM(_sample_interval * double1)` porque puede haber
+muestreo.
 Sin identificadores no es posible contar visitantes únicos con estos eventos.
 No se almacenan eventos en D1 ni se amplía el Durable Object de rutas. Los filtros
 y límites del navegador no protegen contra clientes hostiles que falsifiquen el
-origen: podrían agotar la cuota compartida de Workers.
+origen: podrían agotar la cuota compartida de Workers. Ninguna medida del código
+lo impide, porque cada invocación cuenta aunque se rechace; véase la protección
+frente al abuso en la [ADR 0014](decisions/0014-analitica-privada.md).
 
 El límite de 300 sugerencias guardadas cada 24 h no limita todas las peticiones
 HTTP. Para evitar el crecimiento anual a 109 500 mensajes, el propietario aprobó

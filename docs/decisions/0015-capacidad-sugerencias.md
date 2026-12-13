@@ -71,6 +71,12 @@ existentes, liberación de reservas y recuperación tras la purga ordinaria. La
 auditoría conserva su contrato de dos comprobaciones agregadas y no expone
 mensajes, correos ni respuestas API brutas.
 
+Aviso previo (13-12-2026): la auditoría privada marca la capacidad como fallo desde
+**4000 sugerencias conservadas** (80 % del techo, `warnStoredSuggestions`). Como el
+informe de vigilancia es público, solo dice que se superó el umbral, nunca el
+recuento exacto, que se consulta en privado con `estado.sql`. El aviso no cambia la
+recepción ni los plazos.
+
 Fuentes oficiales: [límites D1](https://developers.cloudflare.com/d1/platform/limits/),
 [filas leídas y escritas](https://developers.cloudflare.com/d1/platform/pricing/).
 Operación privada: [guía de sugerencias](../sugerencias-operacion.md).

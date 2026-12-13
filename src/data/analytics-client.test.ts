@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   analyticsServiceConfig,
   createAnalyticsReporter,
+  FLUSH_DELAY_MS,
   webAnalyticsToken,
 } from "./analytics-client";
 
@@ -27,46 +28,81 @@ describe("analítica inerte y sin datos identificativos", () => {
   });
   it("no hace peticiones con servicio desactivado", () => {
     const fetcher = vi.fn();
-    expect(createAnalyticsReporter(null, fetcher)(event)).toBe(false);
+    const reporter = createAnalyticsReporter(null, fetcher);
+    expect(reporter.track(event)).toBe(false);
+    expect(reporter.flush()).toBe(false);
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it("envía solo tres etiquetas, sin cookies ni Referer", () => {
+  it("agrupa en un lote sin cookies, Referer ni preflight", () => {
     const fetcher = vi
       .fn()
       .mockResolvedValue(new Response(null, { status: 204 }));
-    const report = createAnalyticsReporter(
-      { url: "https://analytics.example.org/eventos" },
-      fetcher,
-    );
-    expect(report(event)).toBe(true);
-    expect(fetcher.mock.calls[0][1]).toMatchObject({
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      body: JSON.stringify(event),
-    });
-    expect(report({ ...event, query: "calle privada" } as typeof event)).toBe(
-      false,
-    );
-  });
-  it("limita repetición y solicitudes a 60 por carga, sin reintentar", async () => {
-    const fetcher = vi.fn().mockRejectedValue(new Error("offline"));
+    const schedule = vi.fn();
     let time = 0;
-    const report = createAnalyticsReporter(
+    const reporter = createAnalyticsReporter(
       { url: "https://analytics.example.org/eventos" },
       fetcher,
       () => time,
+      schedule,
     );
-    expect(report(event)).toBe(true);
-    expect(report(event)).toBe(false);
+    expect(reporter.track(event)).toBe(true);
+    time += 2_000;
+    expect(reporter.track(event)).toBe(true);
+    expect(
+      reporter.track({ ...event, query: "calle privada" } as typeof event),
+    ).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(schedule).toHaveBeenCalledExactlyOnceWith(
+      reporter.flush,
+      FLUSH_DELAY_MS,
+    );
+    expect(reporter.flush()).toBe(true);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(fetcher.mock.calls[0][1]).toMatchObject({
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      keepalive: true,
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({ events: [{ ...event, count: 2 }] }),
+    });
+    expect(reporter.flush()).toBe(false);
+  });
+  it("envía al reunir 30 combinaciones y limita a 60 eventos por carga", async () => {
+    const fetcher = vi.fn().mockRejectedValue(new Error("offline"));
+    let time = 0;
+    const reporter = createAnalyticsReporter(
+      { url: "https://analytics.example.org/eventos" },
+      fetcher,
+      () => time,
+      vi.fn(),
+    );
+    expect(reporter.track(event)).toBe(true);
+    expect(reporter.track(event)).toBe(false);
     for (let index = 1; index < 70; index++) {
       time += 2_000;
-      report(event);
+      reporter.track(event);
     }
+    reporter.flush();
     await Promise.resolve();
-    expect(fetcher).toHaveBeenCalledTimes(60);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).events[0].count).toBe(60);
+
+    const many = createAnalyticsReporter(
+      { url: "https://analytics.example.org/eventos" },
+      fetcher,
+      () => time,
+      vi.fn(),
+    );
+    const pages = ["mapa", "rutas", "comparador", "estadisticas", "otra"];
+    const details = ["fuel", "brand", "price", "sort", "charging", "layers"];
+    for (const page of pages)
+      for (const detail of details)
+        many.track({ event: "filter_used", page, detail } as typeof event);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetcher.mock.calls[1][1].body).events).toHaveLength(30);
   });
-  it.each([{ doNotTrack: "1" }, { globalPrivacyControl: true }])(
-    "la preferencia %j impide enviar incluso con servicio configurado",
+  it.each([{}, { doNotTrack: "1" }, { globalPrivacyControl: true }])(
+    "con servicio configurado, la preferencia %j decide si se envía",
     async (privacy) => {
       vi.stubEnv("NEXT_PUBLIC_ANALYTICS_ENABLED", "true");
       vi.stubEnv("NEXT_PUBLIC_ANALYTICS_URL", "https://analytics.example.org");
@@ -77,9 +113,12 @@ describe("analítica inerte y sin datos identificativos", () => {
         .mockResolvedValue(new Response(null, { status: 204 }));
       vi.stubGlobal("fetch", fetcher);
       vi.resetModules();
-      const { trackAnalytics } = await import("./analytics-client");
+      const { flushAnalytics, trackAnalytics } = await import(
+        "./analytics-client"
+      );
       trackAnalytics(event);
-      expect(fetcher).not.toHaveBeenCalled();
+      flushAnalytics();
+      expect(fetcher).toHaveBeenCalledTimes(Object.keys(privacy).length ? 0 : 1);
     },
   );
 });

@@ -19,7 +19,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0011](0011-planificador-electrico-unificado.md) | Planificador eléctrico unificado y migración compatible de recarga     | Aceptada              |
 | [0012](0012-tolerancia-economica-electrica.md)   | Tolerancia económica de 0,50 € en la estrategia eléctrica              | Aceptada              |
 | [0013](0013-sugerencias.md)                      | Sugerencias: Worker independiente, D1 y Turnstile                      | Aceptada parcialmente |
-| [0014](0014-analitica-privada.md)                | Analítica privada: Web Analytics y colector con Analytics Engine       | Propuesta             |
+| [0014](0014-analitica-privada.md)                | Analítica privada: Web Analytics y colector con Analytics Engine       | Aceptada parcialmente |
 | [0015](0015-capacidad-sugerencias.md)            | Techo atómico de 5000 sugerencias conservadas, sin activar el servicio | Aceptada              |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
