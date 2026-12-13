@@ -13,11 +13,8 @@
 // de tres valores. Los datos 1.1.0 solo traen el booleano y se adaptan en
 // memoria sin suponer coherencia: true → inconsistent, false → unverified.
 
-import {
-  distanceInKm,
-  normalizeSearch,
-  type Coordinates,
-} from "@/domain/stations";
+import { matchesTokens, queryTokens } from "@/domain/search";
+import { distanceInKm, type Coordinates } from "@/domain/stations";
 
 export type PowerType =
   | "AC_1_PHASE"
@@ -92,7 +89,10 @@ export interface ChargingSiteSummary {
   coherentMaxPowerKw: number;
   /** La máxima declarada solo la alcanzan conectores incoherentes. */
   powerInconsistent: boolean;
-  /** Nombre, operador, dirección y municipio normalizados para buscar. */
+  /**
+   * Nombre, operador, dirección, municipio y provincia normalizados con
+   * `normalizeQuery` para buscar.
+   */
   searchText: string;
 }
 
@@ -270,11 +270,11 @@ export function filterChargingSites(
   filters: ChargingFilters,
   userLocation: Coordinates | null,
 ): ChargingResult[] {
-  const query = normalizeSearch(filters.search);
+  const tokens = queryTokens(filters.search);
   const results: ChargingResult[] = [];
   for (const site of sites) {
     if (filters.operator && site.operator !== filters.operator) continue;
-    if (query && !site.searchText.includes(query)) continue;
+    if (tokens.length > 0 && !matchesTokens(site.searchText, tokens)) continue;
     if (!matchesConnectorFilters(site, filters)) continue;
     results.push(
       userLocation
