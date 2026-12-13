@@ -7,6 +7,50 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (V2, bloque 3: rutas y vehículos)
+
+- Autocompletado de salida y destino mientras se escribe: los municipios salen de
+  los datos oficiales ya cargados (sin peticiones), con tildes, mayúsculas y
+  espacios normalizados («Gi» → Gijón, Girona). Si lo escrito no coincide con un
+  municipio, tras 700 ms de pausa (o con Intro o la lupa) se piden direcciones al
+  servicio externo: como mucho 8 consultas automáticas por visita, con caché, sin
+  repetir una consulta en curso y descartando respuestas desfasadas. Intro sobre
+  un municipio que ya coincide lo elige sin consultar fuera. Ante cuota o límite
+  dejan de hacerse solas y los municipios siguen disponibles. Un municipio se
+  sitúa en una de sus gasolineras (punto aproximado, no el centro oficial), y el
+  campo elegido lo indica. El Worker y sus cuotas no cambian.
+- Campos de lugar como combobox accesible: flechas, Intro, Escape, opciones de
+  44 px agrupadas en «Municipios» y «Direcciones», y estados de búsqueda, sin
+  resultados y cuota agotada.
+- Perfiles de vehículo locales con nombre (hasta 10): crear, editar, elegir,
+  duplicar y eliminar, de combustión o eléctricos. Se recuerda el elegido. Las
+  preferencias anteriores se migran sin perder lo válido; datos dañados,
+  versiones futuras y almacenamiento bloqueado tienen una alternativa segura.
+- El nivel del depósito o de la batería al salir pasa al buscador como condición
+  del viaje, separada de las características del vehículo.
+- Primeros pasos en el estado inicial y botón «Planificar la vuelta», que
+  prepara el regreso como viaje independiente: no suma costes ni supone el
+  nivel de llegada, y solo calcula al pulsar «Calcular».
+- Itinerario: las tarjetas de estrategia muestran duración, distancia, paradas,
+  gasto y energía al llegar. En eléctrico, conducción, desvíos y recarga van por
+  separado y la línea de tiempo es la misma que en combustión. Se distingue la
+  energía comprada en las paradas del coste energético completo estimado, con su
+  supuesto, o «Sin valorar» si faltan tarifas. Hay un aviso destacado si los
+  precios o el catálogo de cargadores tienen más de 48 horas, y enlaces de
+  navegación externos también en eléctrico, con aviso de qué coordenadas reciben.
+
+### Cambiado (V2, bloque 3: rutas y vehículos)
+
+- Cambiar salida o destino retira el itinerario anterior y avisa de que hay que
+  volver a calcular; en eléctrico, también cambiar de vehículo o de nivel al
+  salir. En combustión, depósito, consumo, reserva y nivel (también al elegir
+  otro perfil) se siguen recalculando en el navegador sin nuevas consultas;
+  cambiar de combustible pide calcular de nuevo, y una confirmación solo se
+  conserva si sus tramos siguen siendo los mismos.
+- Nombres, direcciones y cifras del itinerario y del vehículo ya no se recortan.
+- `/privacidad` describe el autocompletado (municipios sin envío; direcciones
+  tras una pausa o con Intro) y los perfiles con nombre.
+
 ### Añadido (V2, bloque 2: mapa y búsqueda)
 
 - Búsqueda normalizada: ignora mayúsculas, tildes, signos y espacios repetidos, y

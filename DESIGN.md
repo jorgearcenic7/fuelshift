@@ -117,6 +117,16 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
 - **Escritorio (≥ 1024 px):** buscador y panel del viaje en una columna de 376 px a la
   izquierda; el resto es mapa. **Tableta:** el panel ocupa la franja inferior.
   **Móvil:** hoja inferior de tres posiciones bajo el buscador recogido.
+- **Buscador:** salida y destino como combobox; primero los municipios de los datos
+  cargados y, aparte, «Direcciones · servicio externo» tras 700 ms de pausa, con la lupa
+  o con Intro si ningún municipio coincide (máximo 8 automáticas por visita). Un
+  municipio elegido muestra «Punto aproximado: una gasolinera del municipio». Debajo,
+  el perfil elegido (nombre, energía y cifras) y el control del nivel al salir, que es
+  condición del viaje y no del perfil. Sin salida ni destino, tres primeros pasos. Tras
+  un cálculo, «Planificar la vuelta».
+- **Perfiles:** el diálogo «Tu vehículo» lista los perfiles (radios) con «Nuevo perfil»,
+  «Duplicar» y «Eliminar» con confirmación en línea; el tipo de un perfil existente no
+  cambia.
 - **Cabecera del viaje:** duración, distancia, estado, repostajes, gasto y ahorro («Ahorro
   estimado» si el itinerario o la referencia usan tramos aproximados). Siempre visible, también
   con el detalle plegado. En móvil, el asa mide 44 px de alto.
