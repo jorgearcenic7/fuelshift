@@ -50,6 +50,12 @@ export interface FeedbackSubmission {
   category: FeedbackCategory;
   message: string;
   email: string | null;
+  /**
+   * Consentimiento específico para usar el correo solo para responder. Es
+   * obligatorio si hay correo; sin correo vale `false`. No se guarda en D1:
+   * el Worker no acepta un correo sin él.
+   */
+  emailConsent: boolean;
   /** `null` si el usuario decide no enviarlo. */
   context: FeedbackContext | null;
   turnstileToken: string;
@@ -127,6 +133,10 @@ export function messageError(message: string): string | null {
   }
   return null;
 }
+
+/** Correo escrito sin marcar la casilla de consentimiento. */
+export const EMAIL_CONSENT_ERROR =
+  "Marca la casilla para que podamos usar tu correo, o déjalo vacío.";
 
 export function emailError(email: string): string | null {
   const value = email.trim();
@@ -218,6 +228,7 @@ export function prepareFeedback(input: {
   category: FeedbackCategory;
   message: string;
   email: string;
+  emailConsent: boolean;
   context: FeedbackContext | null;
   turnstileToken: string;
 }): FeedbackSubmission {
@@ -226,6 +237,7 @@ export function prepareFeedback(input: {
     category: input.category,
     message: normalizeMessage(input.message),
     email: email === "" ? null : email,
+    emailConsent: email !== "" && input.emailConsent,
     context: input.context ? prepareFeedbackContext(input.context) : null,
     turnstileToken: input.turnstileToken,
   };
@@ -257,6 +269,8 @@ export function validateFeedback(raw: unknown): FeedbackValidation {
       const problem = emailError(raw.email);
       if (problem) errors.email = problem;
       email = raw.email.trim() === "" ? null : raw.email.trim();
+      if (!problem && email !== null && raw.emailConsent !== true)
+        errors.email = EMAIL_CONSENT_ERROR;
     }
   }
 
@@ -279,6 +293,7 @@ export function validateFeedback(raw: unknown): FeedbackValidation {
       category: category!,
       message: normalizeMessage(message),
       email,
+      emailConsent: email !== null,
       context: context ?? null,
       turnstileToken: token as string,
     },

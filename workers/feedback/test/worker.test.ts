@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  EMAIL_CONSENT_ERROR,
   feedbackBodyBytes,
   FEEDBACK_LIMITS,
   messageError,
@@ -89,6 +90,7 @@ const body = {
   category: "data-error",
   message: "El precio del gasóleo está desactualizado.",
   email: "persona@ejemplo.es",
+  emailConsent: true,
   context: { view: "/", filters: ["Combustible: Gasóleo A"], stationId: "77" },
   turnstileToken: "token-valido",
 };
@@ -291,6 +293,20 @@ describe("envío de sugerencias", () => {
     const result = (await response.json()) as { fields: object };
     expect(Object.keys(result.fields).sort()).toEqual(["email", "message"]);
     expect(siteverify).not.toHaveBeenCalled();
+  });
+
+  it("no guarda un correo sin su consentimiento específico", async () => {
+    const withoutConsent: Record<string, unknown> = { ...body };
+    delete withoutConsent.emailConsent;
+    for (const payload of [withoutConsent, { ...body, emailConsent: false }]) {
+      const response = await handle(post(payload), env, deps);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        fields: { email: EMAIL_CONSENT_ERROR },
+      });
+    }
+    expect(siteverify).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(0);
   });
 
   it("sin token es un fallo de verificación", async () => {
@@ -615,6 +631,7 @@ describe("límites compartidos con el formulario", () => {
   const base = {
     category: "idea" as const,
     email: "",
+    emailConsent: true,
     context: null,
     turnstileToken: "token-valido",
   };

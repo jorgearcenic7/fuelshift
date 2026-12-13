@@ -5,6 +5,15 @@ import {
   type AnalyticsBatchItem,
   type AnalyticsEvent,
 } from "@/domain/analytics";
+import {
+  ANALYTICS_CONSENT_KEY,
+  hasPrivacySignal,
+} from "@/domain/analytics-consent";
+
+import {
+  createAnalyticsConsentStore,
+  type AnalyticsConsentStore,
+} from "./analytics-consent";
 
 export function analyticsServiceConfig(
   enabled = process.env.NEXT_PUBLIC_ANALYTICS_ENABLED,
@@ -43,7 +52,9 @@ export const FLUSH_DELAY_MS = 15_000;
 type Schedule = (callback: () => void, delay: number) => unknown;
 
 /**
- * Contadores en memoria: sin cookies, IDs, almacenamiento local ni reintentos.
+ * Contadores en memoria: sin cookies, IDs ni reintentos. Solo funciona con el
+ * consentimiento aceptado (`trackAnalytics`), y `canSend` lo comprueba otra vez
+ * antes de enviar cada lote: si ya no hay permiso, el lote se descarta.
  * Los eventos iguales se agrupan con su recuento y salen en un único lote: al
  * ocultar la página, a los 15 s o al reunir 30 combinaciones. Se envían como
  * `text/plain`, tipo que no exige preflight CORS: cada lote cuesta una sola
@@ -54,6 +65,7 @@ export function createAnalyticsReporter(
   fetcher: typeof fetch = (input, init) => fetch(input, init),
   now: () => number = Date.now,
   schedule: Schedule = (callback, delay) => setTimeout(callback, delay),
+  canSend: () => boolean = () => true,
 ) {
   let accepted = 0;
   let scheduled = false;
@@ -63,6 +75,10 @@ export function createAnalyticsReporter(
   const flush = (): boolean => {
     scheduled = false;
     if (!config || pending.size === 0) return false;
+    if (!canSend()) {
+      pending.clear();
+      return false;
+    }
     const events = [...pending.values()];
     pending.clear();
     try {
@@ -101,32 +117,84 @@ export function createAnalyticsReporter(
     return true;
   };
 
-  return { track, flush };
+  /** Descarta lo pendiente sin enviarlo (consentimiento retirado). */
+  const clear = (): void => {
+    pending.clear();
+  };
+
+  return { track, flush, clear };
 }
 
-const reporter = createAnalyticsReporter(analyticsServiceConfig());
-
-if (
-  typeof window !== "undefined" &&
-  typeof document !== "undefined" &&
-  analyticsServiceConfig()
+/**
+ * Aplica la retirada del consentimiento, venga de esta pestaña, de otra o de
+ * DNT/GPC: descarta lo pendiente y, si Web Analytics ya se había cargado,
+ * recarga la página una vez, porque su script no puede descargarse de una
+ * pestaña abierta. Tras recargar ya no se inserta.
+ */
+export function createWithdrawalGuard(
+  consent: Pick<AnalyticsConsentStore, "granted" | "webAnalyticsLoaded">,
+  discard: () => void,
+  reload: () => void,
 ) {
-  // Lo pendiente sale al ocultar o abandonar la página; sin reintentos.
-  window.addEventListener("pagehide", reporter.flush);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") reporter.flush();
+  let reloading = false;
+  return (): void => {
+    if (consent.granted()) return;
+    discard();
+    if (!reloading && consent.webAnalyticsLoaded()) {
+      reloading = true;
+      reload();
+    }
+  };
+}
+
+/**
+ * Consentimiento de toda la analítica (Web Analytics y eventos). Sin servicio
+ * configurado queda en "off" y no se pregunta nada.
+ */
+export const analyticsConsent = createAnalyticsConsentStore({
+  configured: analyticsServiceConfig() !== null || webAnalyticsToken() !== null,
+  storage: () => (typeof window === "undefined" ? null : window.localStorage),
+  // DNT y GPC prevalecen sobre cualquier elección guardada.
+  signal: () =>
+    typeof navigator !== "undefined" &&
+    hasPrivacySignal(
+      navigator as Navigator & { globalPrivacyControl?: boolean },
+    ),
+});
+
+const reporter = createAnalyticsReporter(
+  analyticsServiceConfig(),
+  undefined,
+  undefined,
+  undefined,
+  // Cada lote vuelve a leer la elección guardada y DNT/GPC antes de salir.
+  () => analyticsConsent.verify(),
+);
+
+analyticsConsent.subscribe(
+  createWithdrawalGuard(analyticsConsent, reporter.clear, () =>
+    window.location.reload(),
+  ),
+);
+
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+  if (analyticsServiceConfig()) {
+    // Lo pendiente sale al ocultar o abandonar la página; sin reintentos.
+    window.addEventListener("pagehide", reporter.flush);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") reporter.flush();
+    });
+  }
+  window.addEventListener("storage", (event) => {
+    if (event.key === ANALYTICS_CONSENT_KEY || event.key === null)
+      analyticsConsent.refresh();
   });
 }
 
 export function trackAnalytics(event: AnalyticsEvent): void {
   if (typeof window === "undefined") return;
-  // La preferencia de privacidad prevalece sobre la configuración del sitio.
-  if (
-    navigator.doNotTrack === "1" ||
-    (navigator as Navigator & { globalPrivacyControl?: boolean })
-      .globalPrivacyControl
-  )
-    return;
+  // Antes de aceptar (o con DNT/GPC) el evento se descarta: no se guarda en cola.
+  if (!analyticsConsent.granted()) return;
   reporter.track(event);
 }
 

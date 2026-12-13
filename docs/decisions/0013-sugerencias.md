@@ -26,6 +26,17 @@ con `FEEDBACK_ENABLED=false` (OPTIONS 204 y POST 503 comprobados) y cron de purg
 registrado. El formulario sigue apagado: faltan los puntos de privacidad pendientes
 de la revisión del 13-12-2026 y la autorización expresa de activación.
 
+Cierre de privacidad (13-12-2026): la prueba del widget real ya está hecha y
+`localhost` se ha retirado del widget (véase [evidencias reales](#evidencias-reales-del-widget-y-del-worker-13-12-2026)).
+El propietario ha tomado las [decisiones de privacidad](#decisiones-del-propietario-13-12-2026):
+DPA por el contrato Self-Serve, D1 en la UE, aceptación informada antes de cargar
+Turnstile con el correo como alternativa y casilla propia para el correo. Están
+implementadas y el texto de `/privacidad` solo aparece en un build con el servicio
+configurado. La comprobación del registro del Marco de Privacidad está completada:
+Cloudflare, Inc. figura activa (véase [comprobación del DPF](#comprobación-del-data-privacy-framework-revisor-independiente-13-12-2026)).
+Quedan la verificación de `siteverify` con el primer envío real y la autorización
+expresa de activación. Nada de esto certifica el cumplimiento legal.
+
 ## Contexto
 
 La web es estática ([ADR 0001](0001-exportacion-estatica.md)) y no tiene base de
@@ -368,59 +379,205 @@ Lo que sigue es lo que dicen los documentos, no una conclusión jurídica.
 
 Solo se da por resuelto lo que acredita un hecho o un texto oficial leído ese día.
 
-| Punto                          | Estado                            | Evidencia                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| ------------------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. DPA en cuenta Free          | **Pendiente** (propietario)       | DPA v6.4 (3-4-2026) «forms part of the Main Agreement», que puede ser el «Self-Serve Subscription Agreement»; no menciona el plan Free. Recomendación: aceptarlo o descargarlo expresamente en el panel si se ofrece                                                                                                                                                                                                                                                                     |
-| 2. Roles e interés legítimo    | **Pendiente** (decisión jurídica) | Anexo de Turnstile (18-6-2025): encargado para detectar robots y «data controller» para mejorarlo, con interés legítimo propio; el cliente determina la base del primer tratamiento                                                                                                                                                                                                                                                                                                      |
-| 3. Transferencias de Turnstile | **Evidencia parcial**             | El anexo se declara complementario de la política general. La [política](https://www.cloudflare.com/privacypolicy/) (4-11-2025, §7) se ampara en el Marco de Privacidad UE-EE. UU. y, si decae, en cláusulas tipo; el DPA (§6.4) declara cumplir el Marco. El listado oficial del Marco no se pudo leer sin navegador: comprobarlo en dataprivacyframework.gov                                                                                                                           |
-| 4. Cookies y almacenamiento    | **Pendiente de prueba**           | La documentación de [pre-clearance de Turnstile](https://developers.cloudflare.com/turnstile/concepts/pre-clearance-support/) (redirige a «Clearance») (23-10-2026) indica que el widget emite por defecto un token de un solo uso y solo con pre-clearance añade `cf_clearance`. El widget se creó sin pre-clearance. Ninguna página afirma que no use ningún almacenamiento: decide la prueba controlada de [operación](../sugerencias-operacion.md#prueba-controlada-del-widget-real) |
-| 5. Bases jurídicas             | **Pendiente** (decisión jurídica) | Art. 22.2 LSSI (versión de 11-5-2014) exime el acceso «estrictamente necesario» para un servicio «expresamente solicitado». La guía de cookies de la AEPD (julio de 2023) se identificó, pero su PDF no se pudo extraer en esta revisión: no se cita su contenido                                                                                                                                                                                                                        |
-| 6. Jurisdicción UE de D1       | **Resuelto**                      | Base creada con `--jurisdiction=eu`. El texto propuesto deja de llevar corchetes en ese punto                                                                                                                                                                                                                                                                                                                                                                                            |
+| Punto                          | Estado                                      | Evidencia                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------ | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. DPA en cuenta Free          | **Pendiente** (propietario)                 | DPA v6.4 (3-4-2026) «forms part of the Main Agreement», que puede ser el «Self-Serve Subscription Agreement»; no menciona el plan Free. Recomendación: aceptarlo o descargarlo expresamente en el panel si se ofrece                                                                                                                                                                                                                                                                                                                                                                               |
+| 2. Roles e interés legítimo    | **Pendiente** (decisión jurídica)           | Anexo de Turnstile (18-6-2025): encargado para detectar robots y «data controller» para mejorarlo, con interés legítimo propio; el cliente determina la base del primer tratamiento                                                                                                                                                                                                                                                                                                                                                                                                                |
+| 3. Transferencias de Turnstile | **Evidencia parcial**                       | El anexo se declara complementario de la política general. La [política](https://www.cloudflare.com/privacypolicy/) (4-11-2025, §7) se ampara en el Marco de Privacidad UE-EE. UU. y, si decae, en cláusulas tipo; el DPA (§6.4) declara cumplir el Marco. El listado oficial del Marco no se pudo leer sin navegador (resuelto después: véase la comprobación del DPF del 13-12-2026)                                                                                                                                                                                                             |
+| 4. Cookies y almacenamiento    | **Hecho técnico resuelto** (ver evidencias) | La documentación de [pre-clearance de Turnstile](https://developers.cloudflare.com/turnstile/concepts/pre-clearance-support/) (redirige a «Clearance») (23-10-2026) indica que el widget emite por defecto un token de un solo uso y solo con pre-clearance añade `cf_clearance`. El widget se creó sin pre-clearance. La prueba real observó `cf.turnstile.u` en Local Storage (normal e incógnito), ninguna cookie de ese dominio en incógnito y cuatro cookies de Cloudflare de origen no determinado en la sesión normal ([evidencias](#evidencias-reales-del-widget-y-del-worker-13-12-2026)) |
+| 5. Bases jurídicas             | **Pendiente** (decisión jurídica)           | Art. 22.2 LSSI (versión de 11-5-2014) exime el acceso «estrictamente necesario» para un servicio «expresamente solicitado». Guía de cookies de la AEPD: no se pudo extraer en esa primera lectura; se analiza en el [análisis jurídico preliminar](#análisis-jurídico-preliminar-13-12-2026-no-es-asesoría-ni-declara-cumplimiento)                                                                                                                                                                                                                                                                |
+| 6. Jurisdicción UE de D1       | **Resuelto**                                | Base creada con `--jurisdiction=eu`. El texto propuesto deja de llevar corchetes en ese punto                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 Ninguna de estas fuentes sustituye una conclusión jurídica. Activar el formulario
 exige que el propietario decida expresamente los puntos 1, 2, 3 y 5 y que la prueba
-del punto 4 no contradiga el texto publicado.
+del punto 4 no contradiga el texto publicado. El punto 4 se cierra en el apartado
+siguiente como hecho técnico, y los puntos 1 a 5 en las
+[decisiones del propietario](#decisiones-del-propietario-13-12-2026).
 
-### Texto propuesto para `/privacidad` (no publicado)
+### Evidencias reales del widget y del Worker (13-12-2026)
 
-Se publicará en el mismo cambio que active el servicio, tras resolver los puntos
-anteriores. Los corchetes marcan lo que depende de ellos.
+Observaciones del propietario con el widget real (modo gestionado, pre-clearance
+desactivado), inspeccionando DevTools a mano. Son hechos técnicos limitados a
+Chrome, a su versión de ese día y a la configuración probada.
 
-> **Sugerencias.** Si usas el formulario de sugerencias, tratamos el tipo, el
-> mensaje y, si los incluyes, tu correo y el contexto de la página: vista, filtros
-> por nombre y gasolinera. Nunca tu ubicación ni lo que buscas. Lo usamos para
-> revisar tu sugerencia y, si dejas correo, responderte. La base jurídica es el
-> interés legítimo en mejorar el servicio (art. 6.1.f RGPD) para el mensaje y el
-> contexto, y tu consentimiento para el correo (art. 6.1.a), que puedes retirar
-> cuando quieras. No escribas en el mensaje datos personales que no sean
-> necesarios.
->
-> Para limitar abusos guardamos durante 24 horas un código seudónimo de tu red
-> (hash con secreto de la IP; en IPv6, de su red /64), sin enlazarlo con la
-> sugerencia. Conservamos las sugerencias 365 días y el correo 180 días. Al
-> cumplirse cada plazo se borran automáticamente en la hora siguiente. La base de
-> datos guarda además un historial técnico de 7 días para recuperarse de errores:
-> lo que borremos, por plazo o a petición tuya, sigue en ese historial 7 días más
-> y después desaparece.
->
-> **Destinatarios.** Cloudflare, como encargado del tratamiento, aloja el servicio
-> y la base de datos, creada con jurisdicción de la Unión Europea. Antes de enviar, Cloudflare Turnstile
-> comprueba que no eres un robot. Para ello trata señales técnicas como tu IP, la
-> huella TLS y el agente de usuario. Lo hace como encargado y, para mejorar
-> Turnstile, como responsable independiente con base en su interés legítimo
-> ([anexo de privacidad de Turnstile](https://www.cloudflare.com/turnstile-privacy-policy/)).
-> Las transferencias a EE. UU. se amparan en el Marco de Privacidad de Datos
-> UE-EE. UU. y, en su defecto, en cláusulas contractuales tipo
-> [pendiente de confirmar para Turnstile]. Puedes pedir el acceso, la
-> rectificación o la supresión de tu sugerencia o de tu correo en el contacto
-> indicado arriba.
+| Comprobación                                 | Resultado                                                         | Alcance y límites                                                                                                                 |
+| -------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Desafío gestionado                           | Superado en Chrome normal y en incógnito                          | Firefox y Safari no probados                                                                                                      |
+| Pre-clearance                                | Desactivado en el widget                                          | Según [Clearance](https://developers.cloudflare.com/cloudflare-challenges/concepts/clearance/), sin él no se emite `cf_clearance` |
+| Local Storage de `challenges.cloudflare.com` | Clave `cf.turnstile.u` en la sesión normal y en incógnito         | Cloudflare no documenta su contenido, finalidad ni duración (ver abajo)                                                           |
+| Cookies en incógnito                         | Ninguna de `challenges.cloudflare.com`                            | —                                                                                                                                 |
+| Cookies en la sesión normal                  | Cuatro cookies de Cloudflare                                      | Origen no determinado: no se pudo atribuir al widget ni descartar que vinieran de otros servicios o visitas de Cloudflare         |
+| Session Storage                              | Vacío en la prueba normal                                         | —                                                                                                                                 |
+| Prueba automatizada                          | `scripts/probe-turnstile-storage.mjs` no completó el desafío real | Las conclusiones proceden solo de la inspección manual                                                                            |
+| Hostnames del widget                         | `localhost` añadido para la prueba y retirado                     | Al activar, confirmar que solo queda el dominio de producción                                                                     |
+| Worker apagado                               | OPTIONS 204 y POST 503                                            | No ejercita D1 ni Turnstile                                                                                                       |
+| `siteverify` en el Worker                    | Implementado y cubierto con pruebas simuladas                     | **Pendiente** de verificar con un envío real (paso 4 de la activación definitiva)                                                 |
 
-Al publicarlo también habrá que:
+Documentación oficial leída el 13-12-2026 sobre ese almacenamiento:
 
-- Añadir las filas correspondientes a la tabla de conservación de `/privacidad`.
-- Revisar la frase «no usa cookies» según el punto 4.
-- Actualizar `docs/security-headers.md`. Su análisis de riesgo de
-  `'unsafe-inline'` dice que la web «no tiene formularios que se guarden».
+- La [lista de cookies de Cloudflare](https://developers.cloudflare.com/fundamentals/reference/policies-compliances/cloudflare-cookies/)
+  (modificada el 10-11-2026) no nombra Turnstile, `challenges.cloudflare.com`,
+  `cf.turnstile.u` ni el almacenamiento local.
+- La documentación completa de Turnstile no menciona `localStorage` ni
+  `cf.turnstile.u`. Su introducción dice que Turnstile «does not access, store, or
+  transmit user communications, form entries, or other page inputs». Solo las
+  guías para WebView de aplicaciones nativas piden habilitar «cookies and local
+  storage».
+- El [anexo de privacidad](https://www.cloudflare.com/turnstile-privacy-policy/)
+  (18-6-2025, §6) califica las señales de «strictly necessary for the purpose of
+  detecting and blocking bots», sin nombrar ninguna cookie ni almacenamiento.
+
+**Carga solo tras aceptar la verificación.** El script se inserta únicamente desde
+`TurnstileWidget`, que el formulario solo monta después de que la persona pulse
+«Aceptar y verificar», y nunca sin configuración del servicio. La prueba E2E
+«Turnstile solo se descarga tras aceptar la verificación» comprueba que ni la
+página, ni abrir el formulario, ni escribir e intentar enviar piden nada a
+`challenges.cloudflare.com`, y que al aceptar se pide `api.js` una vez.
+
+**Conclusiones técnicas.**
+
+- FuelShift no crea cookies. Tras aceptar la verificación, el código de Cloudflare
+  escribe al menos `cf.turnstile.u` en el almacenamiento local de su propio origen
+  y su script recoge y envía señales del navegador (IP, huella TLS, agente de
+  usuario, según el anexo). Las cuatro cookies de la sesión normal no pueden
+  atribuirse ni descartarse; la página informa de ellas sin atribuirlas.
+- Sin aceptar la verificación no se descarga nada de Turnstile.
+- «No usa cookies» es literalmente cierto, pero incompleto con el servicio activo:
+  la página lo sustituye por una descripción del almacenamiento observado.
+
+### Análisis jurídico preliminar (13-12-2026; no es asesoría ni declara cumplimiento)
+
+Fuentes oficiales leídas ese día:
+
+- **LSSI, art. 22.2** ([BOE, texto consolidado](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758);
+  el artículo se modificó por última vez con efectos de 11-5-2014): exige
+  consentimiento informado para «utilizar dispositivos de almacenamiento y
+  recuperación de datos en equipos terminales», salvo el acceso técnico para
+  transmitir una comunicación o «en la medida que resulte estrictamente necesario,
+  para la prestación de un servicio de la sociedad de la información expresamente
+  solicitado por el destinatario».
+- **AEPD, [Guía sobre el uso de las cookies](https://www.aepd.es/guias/guia-cookies.pdf)**
+  (el PDF vigente indica «Guía actualizada en mayo 2024»):
+  - Se aplica a «cookies y tecnologías similares» y también al fingerprinting (§1).
+  - Exceptúa las cookies para «Estrictamente prestar un servicio expresamente
+    solicitado por el usuario». Recoge del Dictamen 4/2012 del GT29 las «Cookies de
+    seguridad del usuario», con el ejemplo de «detectar intentos erróneos y
+    reiterados de conexión» (nota 13).
+  - Una cookie con varias finalidades solo queda exceptuada para las exentas (§1).
+  - Recomienda informar, al menos genéricamente, también de las exceptuadas.
+- **GT29, [Dictamen 4/2012](https://ec.europa.eu/justice/article-29/documentation/opinion-recommendation/files/2012/wp194_en.pdf)**
+  (WP194, §3.3): la exención se extiende a cookies «set for the specific task of
+  increasing the security of the service that has been explicitly requested by the
+  user», pero no a la seguridad de «third party services that have not been
+  explicitly requested». En publicidad de terceros, finalidades como «product
+  improvement» no se consideran exentas (§4.2).
+- **CEPD, [Directrices 2/2023](https://www.edpb.europa.eu/system/files/2024-10/edpb_guidelines_202302_technical_scope_art_53_eprivacydirective_v2_en_0.pdf)**
+  (versión 2.0, 7-10-2024): el código JavaScript que ordena al navegador enviar
+  información «clearly falls within the scope of Article 5(3)» (§33), igual que
+  recoger el agente de usuario para fingerprinting (§43). No analizan las
+  exenciones: remiten a cada caso y a las autoridades nacionales (§4 y §40).
+
+**Valoración del art. 22.2 LSSI para Turnstile.**
+
+1. _Aplicabilidad (lectura técnica bien fundada)._ La escritura de
+   `cf.turnstile.u` y la recogida de señales por JavaScript son almacenamiento y
+   acceso en el terminal según la AEPD (tecnologías similares y fingerprinting) y
+   el CEPD (§33 y §43). No basta con decir que no hay cookies.
+2. _A favor de la exención (interpretación)._ Se carga solo cuando la persona abre
+   el formulario, es decir, cuando solicita el servicio de envío; su finalidad es
+   proteger ese mismo servicio frente a abusos, análoga a las «cookies de seguridad
+   del usuario» y al «controlar el fraude vinculado a la seguridad del servicio»
+   que la guía de la AEPD incluye entre las cookies técnicas; hay un canal
+   alternativo (el correo del responsable).
+3. _En contra o sin resolver._ El almacenamiento es de un tercero, que además
+   actúa como responsable independiente para mejorar Turnstile: si esa segunda
+   finalidad usa el mismo dato, la exención no la cubriría (cookie polivalente).
+   El contenido y la finalidad de `cf.turnstile.u` no están documentados, así que
+   no puede verificarse que sirva solo a la detección. El ejemplo del GT29 es la
+   seguridad del inicio de sesión; aplicarlo a un formulario antispam es una
+   extensión. La calificación «strictly necessary» del proveedor no vincula.
+4. _Opciones del propietario:_ (a) aplicar la exención con la transparencia ya
+   preparada en `/privacidad`, asumiendo el riesgo descrito; (b) reducirlo
+   exigiendo una acción expresa e informada antes de cargar el widget (requiere un
+   cambio de interfaz y una revisión nueva); (c) pedir asesoría. Recomendación
+   técnica: (a) es defendible pero no segura; decidirla expresamente.
+5. _Decisión del propietario (13-12-2026):_ opción (b), implementada (véase el
+   apartado siguiente).
+
+### Decisiones del propietario (13-12-2026)
+
+Decisiones de cierre del bloque 1. Son decisiones del responsable con la
+justificación indicada, no una certificación de cumplimiento.
+
+| Punto                         | Decisión                                                                                            | Fundamento y alcance                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1. DPA en cuenta Free         | Se aplica por incorporación al contrato Self-Serve                                                  | [Self-Serve Subscription Agreement](https://www.cloudflare.com/terms/) («Last Updated September 12, 2025»): §2.6 regula los «Free Services» dentro del propio contrato; §6.1 dice que Cloudflare tratará los datos personales según el DPA, «which is hereby incorporated by reference into this Agreement». El §2.6 no menciona el DPA: la aplicación a Free se deduce de ambos apartados |
+| 2. Roles                      | Cloudflare, encargado para Worker, D1 y detección; responsable independiente para mejorar Turnstile | Anexo de Turnstile (§4 y §5). Se informa en `/privacidad`; con la aceptación previa la persona conoce ese segundo tratamiento antes de cargar el widget                                                                                                                                                                                                                                    |
+| 3. Transferencias             | Marco de Privacidad y, en su defecto, cláusulas tipo                                                | Política de privacidad (§7) y DPA (§6.2 y §6.4). Registro oficial: Cloudflare, Inc. activa a 13-12-2026 (véase el apartado siguiente)                                                                                                                                                                                                                                                      |
+| 4. Turnstile (art. 22.2 LSSI) | Aceptación informada específica antes de cargarlo; correo del responsable como alternativa          | Guía de cookies de la AEPD: consentimiento obtenido «antes del momento en que se vaya a descargar un servicio» incluido en la página. Evita depender de la exención discutida arriba                                                                                                                                                                                                       |
+| 5a. Mensaje, tipo y contexto  | Interés legítimo (art. 6.1.f RGPD)                                                                  | Recibir avisos de datos erróneos e ideas para un servicio público y gratuito; solo los campos del formulario, contexto visible y opcional, sin ubicación; 365 días, sin perfiles, oposición y supresión a petición                                                                                                                                                                         |
+| 5b. Correo opcional           | Consentimiento específico (art. 6.1.a RGPD) con casilla propia, sin marcar                          | Sin casilla no se envía el correo; el resto de la sugerencia puede enviarse sin él. El Worker rechaza un correo sin `emailConsent: true` (contrato compartido). Retirada: escribir al responsable                                                                                                                                                                                          |
+| 5c. Turnstile                 | Consentimiento (art. 22.2 LSSI y art. 6.1.a RGPD) mediante la aceptación anterior                   | Retirada: no volver a aceptar y borrar los datos del sitio `challenges.cloudflare.com`; cada token es de un solo uso                                                                                                                                                                                                                                                                       |
+| 5d. Seudónimo de red          | Interés legítimo (art. 6.1.f RGPD)                                                                  | Se calcula en el Worker a partir de la IP de la petición, sin acceder al terminal. Considerando 49 del RGPD (seguridad de la red); hash con secreto, 24 h, sin enlace con la sugerencia                                                                                                                                                                                                    |
+| 6. Jurisdicción UE de D1      | Se mantiene                                                                                         | Limitada a la base: el Worker puede ejecutarse en cualquier centro de datos y la documentación no detalla la ubicación del historial de recuperación                                                                                                                                                                                                                                       |
+
+**Implementación.**
+
+- `FeedbackForm` no monta `TurnstileWidget` hasta pulsar «Aceptar y verificar». El
+  bloque informa de que Cloudflare trata la IP y datos técnicos y guarda un dato en
+  el almacenamiento local de `challenges.cloudflare.com`, enlaza a `/privacidad` y
+  ofrece el correo del responsable (`src/domain/privacy-controller.ts`). Enviar sin
+  aceptar muestra un aviso y lleva el foco al botón. La aceptación vale para ese
+  formulario: no se guarda en el navegador.
+- La casilla del correo es independiente y no está marcada. `prepareFeedback` solo
+  envía `emailConsent: true` si hay correo; `validateFeedback` (web y Worker)
+  rechaza un correo sin él. No se guarda en D1: no requiere migración, pero el
+  Worker debe desplegarse con este contrato antes de activar la web.
+
+### Comprobación del Data Privacy Framework (revisor independiente, 13-12-2026)
+
+Es una **comprobación de hecho en un registro oficial**, distinta de las demás
+comprobaciones jurídicas de esta ADR:
+
+| Comprobación                                                                                         | Quién                                      | Naturaleza                                                                           |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Listado de Cloudflare, Inc. en [dataprivacyframework.gov](https://www.dataprivacyframework.gov/list) | Revisor independiente, en navegador        | Hecho verificable: estado de la certificación en la fecha de la consulta             |
+| Contrato Self-Serve, DPA, política de privacidad y anexo de Turnstile                                | Agente, en las fuentes oficiales citadas   | Lectura literal de los textos; la aplicación al plan Free es una deducción           |
+| Art. 22.2 LSSI, bases del art. 6 RGPD, exenciones y consentimiento                                   | Agente (análisis preliminar) y propietario | Interpretación jurídica no verificada por un profesional; decisiones del responsable |
+
+**Estado: completada.** Resultado de la comprobación independiente, confirmado
+por el propietario:
+
+| Campo                          | Resultado                                                                                          |
+| ------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Entidad                        | Cloudflare, Inc.                                                                                   |
+| EU-U.S. Data Privacy Framework | Active                                                                                             |
+| Próxima recertificación        | 15-09-2027                                                                                         |
+| Cobertura                      | HR Data y Non-HR Data                                                                              |
+| Fecha de la comprobación       | 13-12-2026                                                                                         |
+| Fuente oficial                 | [dataprivacyframework.gov/participant/5666](https://www.dataprivacyframework.gov/participant/5666) |
+
+- **Origen:** la hizo el revisor independiente del bloque de consentimiento; el
+  agente no la ha repetido (la consulta del 10-12-2026 no pudo leer el listado sin
+  navegador).
+- **Alcance:** acredita solo que Cloudflare, Inc. figuraba activa en el Marco, con
+  cobertura de datos no laborales (los de las sugerencias y Turnstile), en esa
+  fecha. Es un requisito de las transferencias del punto 3, no una certificación
+  del cumplimiento jurídico de FuelShift, y no resuelve las interpretaciones de la
+  tabla anterior.
+- **Vigencia:** repetirla si la activación se produce después del 15-09-2027 o si
+  el registro deja de mostrarla activa. Si decae el Marco, la política de
+  Cloudflare prevé cláusulas tipo (punto 3).
+
+### Texto de `/privacidad`
+
+El texto está en `src/app/privacidad/page.tsx` y solo se renderiza en un build con
+`NEXT_PUBLIC_FEEDBACK_URL` y `NEXT_PUBLIC_TURNSTILE_SITE_KEY` válidas. Sin esas
+variables, la página sigue diciendo «No usa cookies» y no menciona las sugerencias
+(lo comprueban sus pruebas). Describe la aceptación previa de Turnstile y su
+alternativa, el almacenamiento observado con sus límites (incluidas las cuatro
+cookies de origen no determinado), la casilla del correo, la jurisdicción UE de D1
+y el DPA incorporado al contrato Self-Serve.
 
 ## Activación (solo con autorización expresa)
 
@@ -428,6 +585,12 @@ Decisión del propietario (10-12-2026): este cambio no modifica `public/_headers
 ni `/privacidad`. La ampliación de la CSP (paso 6), el texto de privacidad y la
 comprobación de cookies de Turnstile (punto 4 de «Requiere decisión») van juntos
 en el mismo cambio que active las sugerencias.
+
+Actualización (13-12-2026): los pasos 2 a 4 están hechos, la CSP la amplía el
+`postbuild` solo cuando el build lleva las variables del servicio, y el texto de
+privacidad es condicional. El procedimiento vigente, con comprobaciones y rollback,
+es la [activación definitiva](../sugerencias-operacion.md#activación-definitiva-la-ejecuta-el-propietario).
+La lista siguiente se conserva como registro de la decisión original.
 
 1. Resolver los puntos de «Requiere decisión» y aprobar el texto de privacidad.
 2. Seguir la [guía operativa](../sugerencias-operacion.md), que reúne consultas,

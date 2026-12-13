@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { PRIVACY_CONTROLLER } from "@/domain/privacy-controller";
+
 import { describeContext, normalizeView, viewLabel } from "./feedback-context";
 import { FeedbackForm } from "./feedback-dialog";
 import { FeedbackProvider } from "./feedback-provider";
@@ -79,6 +81,22 @@ describe("FeedbackForm", () => {
     expect(html).toContain("Combustible: Gasóleo A");
     expect(html).toContain("4321");
     expect(html).toContain("Sin tu ubicación ni lo que hayas buscado.");
+  });
+
+  it("no monta Turnstile hasta aceptar la verificación y ofrece el correo", () => {
+    // El widget (su contenedor de 65 px) no existe antes de aceptar.
+    expect(html).not.toContain("min-h-[65px]");
+    expect(html).toContain("Aceptar y verificar");
+    expect(html).toContain("challenges.cloudflare.com");
+    expect(html).toContain(`mailto:${PRIVACY_CONTROLLER.contact}`);
+  });
+
+  it("pide una casilla propia para el correo, sin marcar por defecto", () => {
+    const consent =
+      html.match(/<input type="checkbox" class="mt-1"[^>]*>/)?.[0] ?? "";
+    expect(consent).not.toBe("");
+    expect(consent).not.toContain("checked");
+    expect(html).toContain("acepto que FuelShift lo use solo para responder");
   });
 
   it("incluye una trampa para robots oculta a las tecnologías de apoyo", () => {

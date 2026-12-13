@@ -4,111 +4,160 @@ El servicio permanece **desactivado**. Esta guía describe la operación del sis
 de la [ADR 0013](decisions/0013-sugerencias.md) y no autoriza activarlo. No hay
 panel propio, lectura pública ni correo saliente.
 
-**Estado (diciembre de 2026).** El propietario ha completado los pasos 2 a 5 y el
-despliegue del Worker apagado:
+**Estado (13-12-2026).** El propietario ha creado los recursos y desplegado el
+Worker apagado:
 
 | Recurso                    | Estado                                                                                                                  |
 | -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | D1 `fuelshift-sugerencias` | Jurisdicción UE, `database_id = da5234b7-c9e2-45d6-ac0c-d207308216f1`, migración 0001 aplicada                          |
-| Turnstile                  | Widget gestionado, sin pre-clearance                                                                                    |
+| Turnstile                  | Widget gestionado, sin pre-clearance; `localhost` retirado tras la prueba real                                          |
 | Secretos del Worker        | `TURNSTILE_SECRET_KEY` y `VISITOR_SALT` configurados (no se leen ni se guardan aquí)                                    |
 | Worker                     | `https://fuelshift-sugerencias.jorgearcenic7.workers.dev`, `FEEDBACK_ENABLED=false`; OPTIONS 204 y POST 503 comprobados |
 | Cron de purga              | Registrado (`17 * * * *`)                                                                                               |
+| `siteverify`               | Implementado y probado con simulaciones; pendiente de verificar con un envío real (paso 4)                              |
 
-Quedan el paso 1 (puntos de privacidad, véase la revisión del 13-12-2026 en la ADR),
-la [prueba controlada del widget](#prueba-controlada-del-widget-real) y los pasos 6
-a 8. El identificador de D1 no es secreto: sin un token de la cuenta no da acceso.
+La [prueba del widget real](#prueba-del-widget-real-hecha) ya está hecha y las
+decisiones de privacidad están tomadas e implementadas (ADR 0013, «Decisiones del
+propietario»). Quedan el paso 0 restante y los pasos 1 a 5. El identificador de D1 no es secreto:
+sin un token de la cuenta no da acceso.
 
-## Activación por el propietario
+## Activación definitiva (la ejecuta el propietario)
 
-1. Resolver y aprobar los puntos de privacidad de la ADR, incluidas las bases
-   jurídicas, el DPA, las transferencias y el comportamiento real de Turnstile en
-   el navegador. Aprobar también el texto y la CSP preparados para la activación.
-2. Confirmar que la cuenta sigue en **Workers Free** y que las cuotas compartidas
-   de [servicios](cuotas-servicios.md) tienen margen. No habilitar un plan de pago.
-3. Solo tras autorización, desde la raíz y con la sesión privada del propietario:
+Desde la raíz del repositorio, con la sesión privada de Wrangler del propietario.
+Ningún workflow de este repositorio despliega el Worker.
 
-   ```powershell
-   $cfg = "workers/feedback/wrangler.toml"
-   npx wrangler d1 create fuelshift-sugerencias --jurisdiction=eu
-   ```
+```powershell
+$cfg = "workers/feedback/wrangler.toml"
+$worker = "https://fuelshift-sugerencias.jorgearcenic7.workers.dev"
+$web = "https://fuelshift.pages.dev"
+```
 
-   Elegir `eu` es una decisión de creación irreversible. La documentación describe
-   la jurisdicción pero no confirma expresamente su disponibilidad y gratuidad en
-   Free: si el panel pide cambiar de plan o no ofrece EU, detener la activación y
-   consultar al propietario; no crear automáticamente una base en otra ubicación.
+### 0. Comprobaciones previas (bloqueantes)
 
-4. Copiar el UUID real en `database_id` de `wrangler.toml`, mantener
-   `FEEDBACK_ENABLED = "false"` y aplicar el esquema:
-
-   ```powershell
-   npx wrangler d1 migrations apply fuelshift-sugerencias --remote --config $cfg
-   ```
-
-5. Crear un único widget Turnstile Free gestionado, restringido al dominio real;
-   dejar desactivada la opción de pre-clearance. Su clave de sitio es pública;
-   la clave secreta no llega a la web. Configurar los dos secretos en el Worker:
+1. Las decisiones de privacidad ya están tomadas (ADR 0013). Registro del Marco
+   de Privacidad **comprobado** el 13-12-2026 por el revisor independiente:
+   Cloudflare, Inc. activa, cobertura HR y Non-HR, próxima recertificación el
+   15-09-2027 ([ficha oficial](https://www.dataprivacyframework.gov/participant/5666)).
+   Solo hay que repetirlo si la activación es posterior a esa fecha o hay noticia
+   de que el Marco ha decaído; si entonces no figura activa, detenerse. No
+   certifica el cumplimiento jurídico de FuelShift.
+2. Confirmar en el panel que la cuenta sigue en **Workers Free**, sin plan de pago,
+   y que las [cuotas compartidas](cuotas-servicios.md) tienen margen.
+3. Revisar el texto de `/privacidad` y la CSP que generará el build (sin
+   desplegar). La clave de sitio es pública:
 
    ```powershell
-   npx wrangler secret put TURNSTILE_SECRET_KEY --config $cfg
-   npx wrangler secret put VISITOR_SALT --config $cfg
+   $env:NEXT_PUBLIC_FEEDBACK_URL = $worker
+   $env:NEXT_PUBLIC_TURNSTILE_SITE_KEY = "<clave-de-sitio>"
+   npm run build
+   Select-String -Path out/_headers -Pattern "Content-Security-Policy"
+   Remove-Item Env:NEXT_PUBLIC_FEEDBACK_URL, Env:NEXT_PUBLIC_TURNSTILE_SITE_KEY
    ```
 
-   Usar una sal aleatoria nueva y distinta de la de rutas. No pasar secretos como
-   argumentos ni guardarlos en el repositorio. Ajustar `ALLOWED_ORIGINS` al origen
-   exacto de producción, sin previews ni comodines.
+   La CSP debe incluir `https://challenges.cloudflare.com` en `script-src` y
+   `frame-src`, y `$worker` en `connect-src`. Abrir `out/privacidad/index.html` y
+   leer la sección «Sugerencias» y la tabla de conservación.
 
-6. El propietario revisa el diff final antes de desplegar el Worker con el
-   interruptor aprobado en `true` y publicar la web con `NEXT_PUBLIC_FEEDBACK_URL`
-   y `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, la privacidad aprobada y la CSP correspondiente.
-   El Worker se despliega manualmente con `npx wrangler deploy --config $cfg`;
-   ningún workflow de este repositorio lo hace.
-   En el publicador Direct Upload, los valores públicos se configuran como
-   variables de GitHub Actions: `NEXT_PUBLIC_FEEDBACK_URL` y
-   `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. Además, `FEEDBACK_ENABLED=true` autoriza
-   incorporarlos al build; ausente o falso mantiene ambos vacíos. Este flag de
-   GitHub no cambia el interruptor del Worker: se revisan y activan por separado.
-   Las variables de Pages no llegan al build ejecutado por GitHub.
-7. Probar un envío real autorizado sin datos personales, comprobar su presencia
-   en la bandeja privada, marcarlo revisado y borrarlo por su UUID. Verificar el
-   widget en navegador: cookies, almacenamiento y solicitudes antes de abrir el
-   formulario y después. No publicar la afirmación «sin cookies» por suposición.
-8. Activar la vigilancia pública solo al finalizar: variables de GitHub
-   `FEEDBACK_MONITOR_ENABLED=true` y `FEEDBACK_URL=https://<worker>/sugerencias`.
-   El preflight comprueba disponibilidad/CORS; **no verifica D1, Turnstile ni purga**.
-   La auditoría privada opcional del apartado siguiente requiere una autorización
-   distinta para la credencial de lectura; no se activa con esas dos variables.
+### 1. Comprobación previa, con todo apagado
 
-## Prueba controlada del widget real
+- Panel de Turnstile: modo gestionado, pre-clearance desactivado y, como
+  hostname, solo `fuelshift.pages.dev`.
+- `npx wrangler secret list --config $cfg` muestra los dos nombres (no sus valores).
+- `ALLOWED_ORIGINS` en `wrangler.toml` es exactamente `$web`.
 
-Objetivo: comprobar qué guarda el widget real en el navegador antes de publicar
-cualquier frase sobre cookies (ADR 0013, punto 4). No activa el Worker, no envía
-el token a ningún servidor y no escribe en D1.
+### 2. Encender el Worker
 
-1. En el panel de Turnstile, añadir **temporalmente** `localhost` a los hostnames
-   del widget. Anotar la hora; retirarlo al terminar.
-2. En una sesión privada de Chrome y otra de Firefox, abrir las DevTools
-   (Application/Almacenamiento) y ejecutar desde la raíz:
+En una rama y PR propias, cambiar `FEEDBACK_ENABLED = "true"` en `wrangler.toml`.
+Tras revisar el diff y fusionar:
+
+```powershell
+npx wrangler deploy --config $cfg
+```
+
+El despliegue publica también el contrato con `emailConsent`: la web que exige la
+casilla del correo no debe publicarse contra un Worker anterior.
+
+Comprobaciones que no usan D1 ni guardan nada:
+
+```powershell
+# Sin origen permitido: 403 forbidden. Un 503 significaría apagado o configuración incompleta.
+curl.exe -s -i -X POST "$worker/sugerencias" -H "Content-Type: application/json" -d "{}"
+# Origen permitido y token falso: 403 verification-failed, rechazado por siteverify.
+curl.exe -s -i -X POST "$worker/sugerencias" -H "Origin: $web" -H "Content-Type: application/json" `
+  -d '{\"category\":\"idea\",\"message\":\"Prueba de verificacion antispam\",\"email\":null,\"context\":null,\"turnstileToken\":\"token-falso\"}'
+```
+
+Si la segunda devuelve 502, Turnstile no respondió o el secreto no es válido:
+volver al paso de rollback.
+
+### 3. Publicar la web
+
+Variables de GitHub Actions (Settings > Secrets and variables > Actions >
+Variables). Las de Pages no llegan al build Direct Upload:
+
+- `NEXT_PUBLIC_FEEDBACK_URL` = `$worker` (solo el origen, sin ruta).
+- `NEXT_PUBLIC_TURNSTILE_SITE_KEY` = clave de sitio pública.
+- `FEEDBACK_ENABLED` = `true` (autoriza incorporar las dos anteriores al build; no
+  cambia el interruptor del Worker).
+
+Lanzar el despliegue de Pages y comprobar:
+
+```powershell
+curl.exe -s -I "$web/" | Select-String "Content-Security-Policy"
+```
+
+- La CSP servida coincide con la revisada en el paso 0.
+- `/privacidad` muestra «Sugerencias», el dato técnico de Turnstile en la tabla y
+  la fecha de actualización vigente. Si el texto cambia por las decisiones del
+  paso 0, actualizar `UPDATED_AT` en la misma PR.
+
+### 4. Envío real de comprobación
+
+1. En Chrome, con DevTools > Network filtrado por `challenges.cloudflare.com`,
+   cargar la portada y abrir «Sugerencias»: **ninguna** petición. Pulsar
+   «Aceptar y verificar»: aparece `api.js` y el widget.
+2. Enviar una sugerencia de tipo «Otro» sin correo ni datos personales, por
+   ejemplo «Prueba de activación». Debe confirmar el envío (201). Esto verifica
+   `siteverify` con un token real. Opcional: escribir un correo sin marcar la
+   casilla debe impedir el envío en el propio formulario.
+3. Comprobarla y retirarla (véase [Consulta privada](#consulta-privada)):
 
    ```powershell
-   node scripts/probe-turnstile-storage.mjs <clave-de-sitio> <carpeta-de-evidencias>\turnstile.json
+   npx wrangler d1 execute fuelshift-sugerencias --remote --config $cfg --file workers/feedback/queries/recientes.sql
    ```
 
-   El script abre Chromium con una página local en `http://localhost:8788` que solo
-   carga el widget. Registra cookies de todos los dominios, `localStorage`,
-   `sessionStorage` e IndexedDB de la página y de los marcos accesibles en tres
-   momentos: antes de cargar el script, con el widget mostrado y tras obtener el
-   token. Nunca imprime el token, solo su longitud. Si el desafío no se supera en un
-   navegador automatizado, repetir los mismos pasos a mano en ambos navegadores.
+   Marcarla revisada y borrarla por su UUID. Recordar que sigue 7 días en Time
+   Travel.
 
-3. Guardar el JSON y capturas de DevTools en la carpeta de evidencias del trabajo.
-4. Retirar `localhost` del widget y confirmar en el panel que solo queda el dominio
-   de producción.
+4. Si el formulario muestra un error, no reintentar en bucle: revisar el código
+   devuelto en Network y aplicar el rollback si no se entiende.
 
-Lectura del resultado: si aparece `cf_clearance` u otro almacenamiento, documentarlo
-y revisar la frase «No usa cookies» y la exención del art. 22.2 LSSI antes de
-activar. Si no aparece nada, la conclusión se limita a ese navegador, versión y
-fecha; no convierte la prueba en una garantía general.
+### 5. Vigilancia
+
+Variables de GitHub: `FEEDBACK_MONITOR_ENABLED=true` y
+`FEEDBACK_URL=$worker/sugerencias`. El preflight comprueba disponibilidad/CORS;
+**no verifica D1, Turnstile ni purga**. Durante la primera semana, revisar a
+diario Cron Events, las métricas del Worker y las peticiones de la cuenta. La
+auditoría privada opcional requiere una autorización distinta para su credencial.
+
+## Prueba del widget real (hecha)
+
+El propietario la hizo en diciembre de 2026 con el widget real y `localhost`
+añadido temporalmente; después lo retiró. Resultados, límites y análisis en la
+[ADR 0013](decisions/0013-sugerencias.md#evidencias-reales-del-widget-y-del-worker-13-12-2026):
+
+- Desafío gestionado superado en Chrome normal y en incógnito.
+- Local Storage de `challenges.cloudflare.com`: clave `cf.turnstile.u` en ambos.
+- Incógnito: ninguna cookie de `challenges.cloudflare.com`. Sesión normal: cuatro
+  cookies de Cloudflare de origen no determinado. Session Storage vacío.
+- `scripts/probe-turnstile-storage.mjs` (Playwright) no completó el desafío real;
+  la conclusión procede de la inspección manual.
+
+Repetirla solo si Cloudflare cambia el widget o se activa pre-clearance, con el
+mismo procedimiento: añadir `localhost` temporalmente, ejecutar
+`node scripts/probe-turnstile-storage.mjs <clave-de-sitio> <carpeta-de-evidencias>\turnstile.json`
+o inspeccionar a mano Chrome y Firefox, guardar evidencias y retirar `localhost`.
+La conclusión se limita a ese navegador, versión y fecha.
 
 ## Consulta privada
 
@@ -216,12 +265,24 @@ apagados; no se ha configurado ninguna credencial de auditoría.
 
 ## Desactivación y rollback
 
-El propietario puede retirar las dos variables públicas de la compilación y
-desplegar el Worker con `FEEDBACK_ENABLED=false`; dejar la purga activa mientras
-existan datos. Desactivar `FEEDBACK_MONITOR_ENABLED` para detener el preflight.
-Un Worker desplegado sigue consumiendo peticiones aunque responda 503: ante una
-avalancha hay que revisar rutas y exposición, no solo el interruptor. No borrar
-D1 ni activar pago para recuperar disponibilidad sin decisión expresa.
+En orden, según la gravedad:
+
+1. **Ocultar el formulario:** variable de GitHub `FEEDBACK_ENABLED=false` y
+   relanzar el despliegue de Pages. El build sale sin las variables públicas, sin
+   accesos al formulario, con la CSP base y con `/privacidad` sin la sección de
+   sugerencias. Las páginas ya abiertas conservan el formulario hasta recargar.
+2. **Apagar el Worker:** `FEEDBACK_ENABLED = "false"` en `wrangler.toml` y
+   `npx wrangler deploy --config $cfg`. Comprobar que un POST devuelve 503. Mantener
+   el cron de purga mientras existan datos.
+3. **Detener la vigilancia:** `FEEDBACK_MONITOR_ENABLED=false`.
+4. **Ante una avalancha:** un Worker desplegado sigue consumiendo peticiones aunque
+   responda 503. Poner `workers_dev = false` en `wrangler.toml` y redesplegar;
+   revisar el uso de la cuenta. Comprobar después en Cron Events que la purga
+   sigue ejecutándose.
+
+No borrar D1, no rotar secretos ni activar pago para recuperar disponibilidad sin
+decisión expresa. Si se rota `VISITOR_SALT`, los recuentos del límite de envíos de
+las 24 h anteriores dejan de coincidir (efecto aceptable, sin datos perdidos).
 
 Fuentes oficiales comprobadas: [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/),
 [límites D1](https://developers.cloudflare.com/d1/platform/limits/),

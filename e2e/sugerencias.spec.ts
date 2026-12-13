@@ -18,6 +18,14 @@ const dialog = (page: Page) =>
   page.getByRole("dialog", { name: "Sugerencias" });
 const MESSAGE = "Sería útil filtrar por gasolineras abiertas 24 horas.";
 
+/** Turnstile solo se monta tras la aceptación informada (ADR 0013). */
+async function acceptVerification(form: ReturnType<typeof dialog>) {
+  await form.getByRole("button", { name: "Aceptar y verificar" }).click();
+  await expect(
+    form.getByText("Verificación simulada", { exact: true }),
+  ).toBeVisible();
+}
+
 async function openHome(
   page: Page,
   scenario: FeedbackScenario = "ok",
@@ -45,7 +53,7 @@ test("la cabecera abre el diálogo, atrapa el foco y se cierra con Esc", async (
   }
   await trigger.click();
   await expect(dialog(page)).toBeVisible();
-  await expect(dialog(page).getByText("Verificación simulada")).toBeVisible();
+  await acceptVerification(dialog(page));
 
   // El foco no sale del diálogo modal.
   for (let i = 0; i < 25; i += 1) {
@@ -61,6 +69,51 @@ test("la cabecera abre el diálogo, atrapa el foco y se cierra con Esc", async (
   await expect(trigger).toBeFocused();
 });
 
+// Privacidad (ADR 0013): Turnstile guarda datos técnicos en el navegador, así que
+// no se descarga nada de Cloudflare Challenges hasta aceptar la verificación.
+test("Turnstile solo se descarga tras aceptar la verificación", async ({
+  page,
+}) => {
+  const log = await openHome(page);
+  const trigger = page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sugerencias" });
+  await expect(trigger).toBeVisible();
+  await page.waitForLoadState("load");
+  const challenges = page.locator(
+    'script[src*="challenges.cloudflare.com"], iframe[src*="challenges.cloudflare.com"]',
+  );
+  expect(log.turnstileRequests).toEqual([]);
+  await expect(challenges).toHaveCount(0);
+
+  // Abrir el formulario y escribir tampoco lo carga.
+  await trigger.click();
+  const form = dialog(page);
+  await expect(form.getByText("challenges.cloudflare.com")).toBeVisible();
+  await expect(form.getByRole("link", { name: /@/ })).toHaveAttribute(
+    "href",
+    /^mailto:/,
+  );
+  await form.getByLabel("Mensaje").fill(MESSAGE);
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByRole("alert")).toContainText(
+    "acepta la verificación antispam",
+  );
+  await expect(
+    form.getByRole("button", { name: "Aceptar y verificar" }),
+  ).toBeFocused();
+  expect(log.turnstileRequests).toEqual([]);
+  await expect(challenges).toHaveCount(0);
+  expect(log.bodies).toHaveLength(0);
+
+  await acceptVerification(form);
+  expect(log.turnstileRequests).toHaveLength(1);
+  expect(log.turnstileRequests[0]).toContain("/turnstile/v0/api.js");
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+  expect(log.bodies[0]).toMatchObject({ email: null, emailConsent: false });
+});
+
 test("valida el mensaje y envía tipo, correo y contexto sin ubicación", async ({
   page,
 }, testInfo) => {
@@ -73,7 +126,7 @@ test("valida el mensaje y envía tipo, correo y contexto sin ubicación", async 
     .getByRole("button", { name: "¿Ideas o fallos? Cuéntanoslo" })
     .click();
   const form = dialog(page);
-  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await acceptVerification(form);
 
   // El contexto visible no incluye el texto buscado.
   await expect(form.getByText("Combustible: Gasolina 95 E5")).toBeVisible();
@@ -92,6 +145,15 @@ test("valida el mensaje y envía tipo, correo y contexto sin ubicación", async 
   await form.getByText("Otro", { exact: true }).click();
   await form.getByLabel("Mensaje").fill(MESSAGE);
   await form.getByLabel("Correo (opcional)").fill("persona@ejemplo.es");
+  // Sin la casilla propia el correo no se envía.
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(
+    form.getByText("Marca la casilla para que podamos usar tu correo"),
+  ).toBeVisible();
+  expect(log.bodies).toHaveLength(0);
+  await form
+    .getByRole("checkbox", { name: /acepto que FuelShift lo use/ })
+    .check();
   await form.getByRole("button", { name: "Enviar" }).click();
   await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
 
@@ -101,6 +163,7 @@ test("valida el mensaje y envía tipo, correo y contexto sin ubicación", async 
     category: "other",
     message: MESSAGE,
     email: "persona@ejemplo.es",
+    emailConsent: true,
     turnstileToken: "token-e2e",
     website: "",
   });
@@ -123,7 +186,7 @@ test("se puede enviar sin contexto", async ({ page }) => {
     .getByRole("button", { name: "Sugerencias" })
     .click();
   const form = dialog(page);
-  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await acceptVerification(form);
   await form.getByLabel("Incluir el contexto de la página").uncheck();
   await form.getByLabel("Mensaje").fill(MESSAGE);
   await form.getByRole("button", { name: "Enviar" }).click();
@@ -140,7 +203,7 @@ test("muestra el estado de envío y los errores sin perder el texto", async ({
     .getByRole("button", { name: "Sugerencias" })
     .click();
   const form = dialog(page);
-  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await acceptVerification(form);
   await form.getByLabel("Mensaje").fill(MESSAGE);
   await form.getByRole("button", { name: "Enviar" }).click();
   await expect(form.getByRole("alert")).toContainText(
@@ -156,7 +219,7 @@ test("mientras envía, el botón queda ocupado", async ({ page }) => {
     .getByRole("button", { name: "Sugerencias" })
     .click();
   const form = dialog(page);
-  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await acceptVerification(form);
   await form.getByLabel("Mensaje").fill(MESSAGE);
   await form.getByRole("button", { name: "Enviar" }).click();
   await expect(form.getByRole("button", { name: "Enviando…" })).toBeDisabled();
@@ -176,7 +239,7 @@ test("la ficha de una gasolinera rellena su identificador", async ({
     .getByRole("button", { name: "¿Precio incorrecto? Avísanos" })
     .click();
   const form = dialog(page);
-  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await acceptVerification(form);
   await expect(
     form.getByRole("radio", { name: "Error en los datos" }),
   ).toBeChecked();
@@ -201,6 +264,7 @@ for (const [turnstile, alert] of [
       .getByRole("button", { name: "Sugerencias" })
       .click();
     const form = dialog(page);
+    await form.getByRole("button", { name: "Aceptar y verificar" }).click();
     await form.getByLabel("Mensaje").fill(MESSAGE);
     await expect(form.getByRole("alert")).toContainText(alert);
 
@@ -231,7 +295,7 @@ test("envía el mensaje normalizado y el contexto recortado que enseña", async 
     .getByRole("button", { name: "Sugerencias" })
     .click();
   const form = dialog(page);
-  await expect(form.getByText("Verificación simulada")).toBeVisible();
+  await acceptVerification(form);
   // Emojis de 2 unidades UTF-16 y «é» descompuesta: cuentan como en el Worker.
   const message = `${"😀".repeat(1990)} Cafe\u0301s`;
   await form.getByLabel("Mensaje").fill(`  ${message}  `);

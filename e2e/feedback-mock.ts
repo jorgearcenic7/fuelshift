@@ -43,6 +43,8 @@ export type TurnstileScenario = "ok" | "load-fails-once" | "error-once";
 
 export interface FeedbackLog {
   bodies: Record<string, unknown>[];
+  /** Toda petición a challenges.cloudflare.com (script, marco o recursos). */
+  turnstileRequests: string[];
 }
 
 export async function mockFeedback(
@@ -50,7 +52,11 @@ export async function mockFeedback(
   scenario: FeedbackScenario = "ok",
   turnstile: TurnstileScenario = "ok",
 ): Promise<FeedbackLog> {
-  const log: FeedbackLog = { bodies: [] };
+  const log: FeedbackLog = { bodies: [], turnstileRequests: [] };
+  page.on("request", (request) => {
+    if (new URL(request.url()).hostname === "challenges.cloudflare.com")
+      log.turnstileRequests.push(request.url());
+  });
   let scriptRequests = 0;
   await page.route(
     "https://challenges.cloudflare.com/turnstile/v0/api.js*",

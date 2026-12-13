@@ -7,6 +7,34 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Preparado (V2, cierre de privacidad; servicios apagados)
+
+- Decisiones de privacidad del bloque 1 en la ADR 0013: DPA aplicable por el
+  contrato Self-Serve (§2.6 y §6.1), D1 en la UE, aceptación previa de Turnstile y
+  consentimiento específico del correo. No certifican el cumplimiento legal.
+- Turnstile no se descarga hasta pulsar «Aceptar y verificar», tras informar de lo
+  que trata y guarda Cloudflare; el correo del responsable queda como alternativa.
+- Casilla propia, sin marcar, para el correo opcional. El contrato compartido
+  añade `emailConsent` y el Worker rechaza un correo sin él; sin correo se puede
+  enviar igual.
+- Consentimiento de analítica propio y sin dependencias (ADR 0014): aviso con
+  «Rechazar» y «Aceptar» equivalentes, «Preferencias de analítica» para cambiar o
+  retirar, elección guardada 24 meses sin identificador y DNT/GPC respetados. Web
+  Analytics y los eventos no se cargan ni envían antes de aceptar. Cada lote
+  comprueba de nuevo la elección y DNT/GPC; al retirarla, aquí o en otra pestaña,
+  se descarta lo pendiente y la página se recarga si Web Analytics estaba cargado.
+- Comprobación del registro del Data Privacy Framework completada por el revisor
+  independiente (13-12-2026): Cloudflare, Inc. activa, HR y Non-HR, próxima
+  recertificación el 15-09-2027. Documentada en la ADR 0013 aparte de las
+  interpretaciones jurídicas; no certifica el cumplimiento de FuelShift.
+- Evidencias corregidas: `cf.turnstile.u` en Chrome normal e incógnito; ninguna
+  cookie de `challenges.cloudflare.com` en incógnito; cuatro cookies de Cloudflare
+  de origen no determinado en la sesión normal.
+- `/privacidad` (13-12-2026) describe esas decisiones solo en builds con los
+  servicios configurados; sin ellos mantiene «No usa cookies».
+- Guía de activación definitiva de sugerencias con comprobaciones sin D1 y
+  rollback escalonado; guía de analítica con la comprobación del consentimiento.
+
 ### Preparado (V2, activación de servicios; Workers apagados)
 
 - Configuración real de D1 (jurisdicción UE) incorporada al Worker de sugerencias

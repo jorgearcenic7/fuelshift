@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { pageMetadata } from "@/app/site-metadata";
+import { AnalyticsPreferencesButton } from "@/components/analytics/analytics-preferences-button";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SkipLink } from "@/components/layout/skip-link";
@@ -13,6 +14,7 @@ import {
   webAnalyticsToken,
 } from "@/data/analytics-client";
 import { feedbackServiceConfig } from "@/data/feedback-client";
+import { PRIVACY_CONTROLLER } from "@/domain/privacy-controller";
 
 export const metadata: Metadata = pageMetadata({
   title: "Privacidad | FuelShift",
@@ -21,17 +23,9 @@ export const metadata: Metadata = pageMetadata({
   path: "/privacidad/",
 });
 
-const UPDATED_AT = "12 de diciembre de 2026";
+const UPDATED_AT = "13 de diciembre de 2026";
 
-/**
- * Identidad y contacto del responsable del tratamiento (art. 13.1.a RGPD).
- * Solo los aporta el propietario. Mientras falten, la página lo indica en
- * lugar de inventarlos y la publicación queda pendiente (docs/release.md).
- */
-const CONTROLLER = {
-  name: "Jorge Arce Nicolás",
-  contact: "jorgearcenicolas7@gmail.com",
-};
+const CONTROLLER = PRIVACY_CONTROLLER;
 
 const LINK =
   "text-accent hover:text-accent-strong font-medium underline underline-offset-2";
@@ -116,6 +110,12 @@ export default function PrivacidadPage() {
       "Cloudflare Analytics Engine, consulta privada",
       "Tres meses",
     ]);
+  if (analyticsEnabled)
+    retention.push([
+      "Tu elección sobre la analítica (aceptada o rechazada) y el día en que la tomaste, sin identificador",
+      "Tu navegador (almacenamiento local, «fuelshift.analitica»)",
+      "24 meses como máximo; después se vuelve a preguntar. Puedes cambiarla cuando quieras",
+    ]);
   if (feedbackEnabled)
     retention.push(
       [
@@ -133,6 +133,11 @@ export default function PrivacidadPage() {
         "Cloudflare D1",
         "24 horas y hasta una hora adicional para la purga; historial técnico 7 días más",
       ],
+      [
+        "Dato técnico de Turnstile (cf.turnstile.u), solo si aceptas la verificación antispam",
+        "Tu navegador (almacenamiento local de challenges.cloudflare.com)",
+        "Cloudflare no publica su duración. Puedes borrarlo con los datos de los sitios",
+      ],
     );
   return (
     <div className="min-h-screen">
@@ -147,10 +152,12 @@ export default function PrivacidadPage() {
         </p>
         <p className="text-ink-2 mt-6 text-[0.9375rem] leading-7">
           FuelShift no tiene cuentas de usuario ni publicidad.
-          {!feedbackEnabled && " No usa cookies."}
+          {feedbackEnabled
+            ? " No instala cookies propias; el formulario de sugerencias solo carga el servicio antispam de Cloudflare, que guarda datos técnicos en tu navegador, si aceptas la verificación."
+            : " No usa cookies."}
           {!analyticsEnabled && " No carga herramientas de analítica."}
           {analyticsEnabled &&
-            " La analítica privada descrita más abajo no utiliza cookies ni identificadores de usuario."}{" "}
+            " La analítica descrita más abajo solo se activa si la aceptas y no utiliza cookies ni identificadores de usuario."}{" "}
           La mayoría de funciones se ejecutan en tu navegador con datos públicos
           de MITECO. Aquí se explican los pocos datos personales que se tratan y
           quién los recibe.
@@ -218,13 +225,23 @@ export default function PrivacidadPage() {
               </p>
             ) : null}
             <p>
+              Nada de esto se carga ni se envía hasta que lo aceptas en el aviso
+              de analítica, que ofrece «Aceptar» y «Rechazar» por igual. Si no
+              eliges o rechazas, no se mide nada y la web funciona igual. Si tu
+              navegador envía Do Not Track o Global Privacy Control, no te
+              preguntamos y no medimos. Tu elección se guarda en el
+              almacenamiento local de este navegador, sin identificador, durante
+              24 meses como máximo.
+            </p>
+            <p>
+              La finalidad es conocer el uso y el funcionamiento de la
+              aplicación de forma agregada, sin perfiles individuales. La base
+              jurídica es tu consentimiento (art. 22.2 LSSI y art. 6.1.a RGPD).
+              Puedes retirarlo en cualquier momento, con la misma facilidad con
+              que lo diste: <AnalyticsPreferencesButton showStatus /> Al
+              retirarlo se detiene también en las demás pestañas abiertas y, si
+              Web Analytics estaba cargado, la página se recarga para detenerlo.
               Las mediciones están limitadas y pueden ser estimaciones.
-              FuelShift respeta Do Not Track y Global Privacy Control para no
-              iniciar estas mediciones. La finalidad es conocer el
-              funcionamiento de la aplicación, sin perfiles individuales; la
-              base jurídica es el interés legítimo en mantener y mejorar el
-              servicio (art. 6.1.f RGPD). Puedes oponerte mediante esas
-              preferencias o contactar con el responsable.
             </p>
           </Section>
         ) : null}
@@ -233,25 +250,52 @@ export default function PrivacidadPage() {
           <Section id="sugerencias" title="Sugerencias">
             <p>
               El formulario envía el tipo, mensaje y contexto que muestra antes
-              de enviar. El correo es opcional y solo se usa para responder. No
-              incluyas datos personales innecesarios. No enviamos tu ubicación
-              ni el texto buscado como contexto. La finalidad es revisar tu
-              sugerencia; las bases jurídicas son interés legítimo para el
-              mensaje y contexto (art. 6.1.f RGPD) y consentimiento para el
-              correo opcional (art. 6.1.a RGPD), que puedes retirar contactando
-              con el responsable.
+              de enviar. No incluyas datos personales innecesarios. No enviamos
+              tu ubicación ni el texto buscado como contexto. La finalidad es
+              revisar tu sugerencia, con base en el interés legítimo en mejorar
+              el servicio (art. 6.1.f RGPD). El correo es opcional: solo lo
+              guardamos si marcas la casilla que autoriza a usarlo para
+              responderte (consentimiento, art. 6.1.a RGPD), y puedes enviar la
+              sugerencia sin él. Puedes retirar ese consentimiento escribiendo
+              al responsable. El seudónimo de red se basa en el interés legítimo
+              en proteger el formulario frente a abusos (art. 6.1.f RGPD).
             </p>
             <p>
               Cloudflare aloja el Worker y D1 como encargado del tratamiento. La
-              base de datos D1 está creada con jurisdicción de la UE. Para
-              evitar abusos, Turnstile trata señales como IP, huella TLS y
-              navegador; Cloudflare también actúa como responsable independiente
-              al mejorar su detección de robots. Consulta su{" "}
+              base de datos D1 está creada con jurisdicción de la Unión Europea:
+              según la documentación de Cloudflare, se ejecuta y guarda sus
+              datos solo en la UE. Esa garantía se limita a la base de datos: el
+              Worker que recibe el envío puede ejecutarse en cualquier centro de
+              datos de Cloudflare, y la documentación no detalla aparte dónde se
+              guarda el historial técnico de recuperación.
+            </p>
+            <p>
+              Para evitar abusos, Cloudflare Turnstile comprueba que no eres un
+              robot. No se descarga al visitar la web ni al abrir el formulario:
+              solo si pulsas «Aceptar y verificar» tras leer qué hace. Su base
+              jurídica es esa aceptación (art. 22.2 LSSI y art. 6.1.a RGPD). Si
+              prefieres no usarlo, puedes enviarnos la sugerencia por correo al
+              responsable. Turnstile trata señales como tu IP, la huella TLS y
+              el navegador. Cloudflare actúa como encargado para esa
+              comprobación y como responsable independiente al mejorar su
+              detección de robots (consulta su{" "}
               <External href="https://www.cloudflare.com/turnstile-privacy-policy/">
                 anexo de privacidad de Turnstile
               </External>
-              . Cloudflare puede tratar señales técnicas fuera de la UE, según
-              su política y los mecanismos de transferencia descritos más abajo.
+              ). Estas señales pueden tratarse fuera de la UE, con los
+              mecanismos de transferencia descritos más abajo.
+            </p>
+            <p>
+              En nuestras comprobaciones con Chrome (diciembre de 2026), el
+              widget guardó un dato técnico, «cf.turnstile.u», en el
+              almacenamiento local del dominio challenges.cloudflare.com, tanto
+              en una ventana normal como en una de incógnito. En la de incógnito
+              no aparecieron cookies de ese dominio; en la normal se vieron
+              cuatro cookies de Cloudflare cuyo origen no pudimos determinar.
+              Cloudflare no documenta el contenido ni la duración de ese dato, y
+              el resultado puede variar con otro navegador o si Cloudflare
+              cambia el servicio. Puedes borrarlo desde los datos de los sitios
+              de tu navegador.
             </p>
             <p>
               Las sugerencias se conservan 365 días, el correo 180 días y el
@@ -343,10 +387,16 @@ export default function PrivacidadPage() {
               <External href="https://www.cloudflare.com/cloudflare-customer-dpa/">
                 acuerdo de tratamiento de datos
               </External>
-              . Las transferencias a EE. UU. se amparan en el Marco de
-              Privacidad de Datos UE-EE. UU. y, en su defecto, en cláusulas
-              contractuales tipo. Para la seguridad y el funcionamiento de su
-              red, Cloudflare actúa como responsable según su{" "}
+              , que su{" "}
+              <External href="https://www.cloudflare.com/terms/">
+                contrato de suscripción Self-Serve
+              </External>{" "}
+              incorpora por referencia (apartado 6.1). Ese contrato rige también
+              los servicios gratuitos (apartado 2.6). Las transferencias a EE.
+              UU. se amparan en el Marco de Privacidad de Datos UE-EE. UU. y, en
+              su defecto, en cláusulas contractuales tipo. Para la seguridad y
+              el funcionamiento de su red, Cloudflare actúa como responsable
+              según su{" "}
               <External href="https://www.cloudflare.com/privacypolicy/">
                 política de privacidad
               </External>

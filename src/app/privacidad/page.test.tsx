@@ -49,6 +49,48 @@ describe("página de privacidad", () => {
     expect(active).toContain("Tres meses");
     expect(active).toContain("No permiten contar personas únicas");
     expect(active).not.toContain("Hasta seis meses");
+    // Consentimiento previo, con rechazo y retirada igual de sencillos.
+    expect(active).toContain(
+      "Nada de esto se carga ni se envía hasta que lo aceptas",
+    );
+    expect(active).toContain(
+      "tu consentimiento (art. 22.2 LSSI y art. 6.1.a RGPD)",
+    );
+    expect(active).toContain("fuelshift.analitica");
+    expect(active).toContain("solo se activa si la aceptas");
+    expect(active).not.toContain("interés legítimo en mantener y mejorar");
     expect(active).not.toContain('id="sugerencias"');
+  });
+
+  it("sin sugerencias mantiene que no usa cookies ni menciona Turnstile", () => {
+    expect(html).toContain("No usa cookies.");
+    expect(html).not.toContain("cf.turnstile.u");
+  });
+
+  it("con sugerencias describe el almacenamiento observado de Turnstile y la UE de D1", () => {
+    vi.stubEnv("NEXT_PUBLIC_FEEDBACK_URL", "https://sugerencias.example.org");
+    vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", "clave-publica");
+    const active = renderToStaticMarkup(<PrivacidadPage />);
+    expect(active).toContain('id="sugerencias"');
+    expect(active).not.toContain("No usa cookies.");
+    expect(active).toContain("No instala cookies propias");
+    // Hecho observado, con sus límites, y fila en la tabla de conservación.
+    expect(active.match(/cf\.turnstile\.u/g)).toHaveLength(2);
+    expect(active).toContain("solo si pulsas «Aceptar y verificar»");
+    expect(active).toContain(
+      "tanto en una ventana normal como en una de incógnito",
+    );
+    expect(active).toContain(
+      "cuatro cookies de Cloudflare cuyo origen no pudimos determinar",
+    );
+    expect(active).toContain("solo lo guardamos si marcas la casilla");
+    expect(active).toContain("incorpora por referencia (apartado 6.1)");
+    expect(active).not.toContain("y no instaló cookies");
+    expect(active).toContain(
+      "Cloudflare no documenta el contenido ni la duración",
+    );
+    expect(active).toContain("jurisdicción de la Unión Europea");
+    expect(active).toContain("Esa garantía se limita a la base de datos");
+    expect(active).toContain("365 días");
   });
 });

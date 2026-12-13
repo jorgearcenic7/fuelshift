@@ -8,12 +8,14 @@ import {
   prepareFeedback,
   prepareFeedbackContext,
   validateFeedback,
+  EMAIL_CONSENT_ERROR,
 } from "./feedback";
 
 const valid = {
-  category: "data-error",
+  category: "data-error" as const,
   message: "El precio del gasóleo no coincide con el surtidor.",
   email: "",
+  emailConsent: false,
   context: {
     view: "/",
     filters: ["Combustible: Gasóleo A"],
@@ -172,6 +174,7 @@ describe("Unicode y límites compartidos", () => {
       category: "idea",
       message: "  Un mensaje\r\ncon salto  ",
       email: "  persona@ejemplo.es ",
+      emailConsent: true,
       context: null,
       turnstileToken: "token",
     });
@@ -179,9 +182,35 @@ describe("Unicode y límites compartidos", () => {
       category: "idea",
       message: "Un mensaje\ncon salto",
       email: "persona@ejemplo.es",
+      emailConsent: true,
       context: null,
       turnstileToken: "token",
     });
     expect(validateFeedback(prepared)).toEqual({ ok: true, value: prepared });
+  });
+
+  it("el correo exige su consentimiento; sin correo no hace falta", () => {
+    const withEmail = { ...valid, email: "persona@ejemplo.es" };
+    expect(validateFeedback({ ...withEmail, emailConsent: false })).toEqual({
+      ok: false,
+      errors: { email: EMAIL_CONSENT_ERROR },
+    });
+    expect(validateFeedback({ ...withEmail, emailConsent: "sí" }).ok).toBe(
+      false,
+    );
+    expect(
+      validateFeedback({ ...withEmail, emailConsent: true }),
+    ).toMatchObject({
+      ok: true,
+      value: { email: "persona@ejemplo.es", emailConsent: true },
+    });
+    // Marcar la casilla sin correo no se envía como consentimiento.
+    expect(
+      prepareFeedback({ ...valid, email: " ", emailConsent: true }),
+    ).toMatchObject({ email: null, emailConsent: false });
+    expect(validateFeedback({ ...valid, emailConsent: true })).toMatchObject({
+      ok: true,
+      value: { email: null, emailConsent: false },
+    });
   });
 });

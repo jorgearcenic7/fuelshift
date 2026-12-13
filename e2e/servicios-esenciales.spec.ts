@@ -52,6 +52,22 @@ async function flush(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
 }
 
+/** Aviso propio de analítica (ADR 0014): nada se mide antes de elegir. */
+const consentPanel = (page: Page) =>
+  page.getByRole("region", { name: "Analítica opcional" });
+
+async function chooseAnalytics(page: Page, choice: "Aceptar" | "Rechazar") {
+  await consentPanel(page).getByRole("button", { name: choice }).click();
+  await expect(consentPanel(page)).toHaveCount(0);
+}
+
+async function acceptVerification(dialog: ReturnType<Page["getByRole"]>) {
+  await dialog.getByRole("button", { name: "Aceptar y verificar" }).click();
+  await expect(
+    dialog.getByText("Verificación simulada", { exact: true }),
+  ).toBeVisible();
+}
+
 async function sent(
   page: Page,
   events: Record<string, unknown>[],
@@ -68,6 +84,12 @@ test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async 
   const log = await setup(page);
   await page.goto("/");
   await waitForMapApp(page);
+  // Antes de elegir: aviso visible, ningún evento ni script de Web Analytics.
+  await expect(consentPanel(page)).toBeVisible();
+  await flush(page);
+  expect(log.events).toHaveLength(0);
+  expect(log.externalScripts).toHaveLength(0);
+  await chooseAnalytics(page, "Aceptar");
   await expect
     .poll(() => sent(page, log.events, (event) => event.event === "page_view"))
     .toBe(true);
@@ -83,13 +105,14 @@ test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async 
     .getByRole("button", { name: "Sugerencias" })
     .click();
   const dialog = page.getByRole("dialog", { name: "Sugerencias" });
-  await expect(
-    dialog.getByText("Verificación simulada", { exact: true }),
-  ).toBeVisible();
+  await acceptVerification(dialog);
   await dialog
     .getByLabel("Mensaje")
     .fill("Sugerencia simulada para comprobar el cierre del bloque.");
   await dialog.getByLabel("Correo (opcional)").fill("prueba@example.invalid");
+  await dialog
+    .getByRole("checkbox", { name: /acepto que FuelShift lo use/ })
+    .check();
   await dialog.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(dialog.getByText("Gracias, lo revisamos.")).toBeVisible();
   await expect
@@ -126,14 +149,13 @@ test("ON: capacidad agotada no muestra éxito ni pierde el mensaje", async ({
   const log = await setup(page, "capacity");
   await page.goto("/");
   await waitForMapApp(page);
+  await chooseAnalytics(page, "Aceptar");
   await page
     .getByRole("banner")
     .getByRole("button", { name: "Sugerencias" })
     .click();
   const dialog = page.getByRole("dialog", { name: "Sugerencias" });
-  await expect(
-    dialog.getByText("Verificación simulada", { exact: true }),
-  ).toBeVisible();
+  await acceptVerification(dialog);
   await dialog.getByLabel("Mensaje").fill(PRIVATE_TEXT);
   await dialog.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(dialog.getByText("Gracias, lo revisamos.")).toHaveCount(0);
@@ -175,6 +197,102 @@ test("ON: privacidad y CSP coherentes; GPC impide analítica", async ({
   await flush(page);
   expect(log.events).toHaveLength(0);
   expect(log.externalScripts).toHaveLength(0);
+  // Con GPC no se pregunta: no hay aviso y la página lo explica.
+  await expect(consentPanel(page)).toHaveCount(0);
+  await expect(
+    page.getByText("Tu navegador envía Do Not Track o GPC"),
+  ).toBeVisible();
+});
+
+test("ON: rechazar se recuerda y retirar desde Privacidad detiene la analítica", async ({
+  page,
+}) => {
+  test.skip(!enabled, "Solo build de simuladores ON");
+  const log = await setup(page);
+  await page.goto("/privacidad/");
+  await chooseAnalytics(page, "Rechazar");
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Preferencias de analítica" }).first(),
+  ).toBeVisible();
+  await expect(consentPanel(page)).toHaveCount(0);
+  await expect(page.getByText("Estado: Rechazada")).toBeVisible();
+  await flush(page);
+  expect(log.events).toHaveLength(0);
+  expect(log.externalScripts).toHaveLength(0);
+
+  // Aceptar desde las preferencias activa la medición...
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Preferencias de analítica" })
+    .click();
+  await expect(consentPanel(page)).toBeVisible();
+  await expect(
+    consentPanel(page).getByRole("heading", { name: "Analítica opcional" }),
+  ).toBeFocused();
+  await chooseAnalytics(page, "Aceptar");
+  await expect
+    .poll(() => sent(page, log.events, (event) => event.event === "page_view"))
+    .toBe(true);
+  await expect.poll(() => log.externalScripts.length).toBe(1);
+
+  // ...y retirarla, con el mismo número de pasos, la detiene: como el script
+  // de Web Analytics ya estaba cargado, la página se recarga sola.
+  const before = log.events.length;
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Preferencias de analítica" })
+    .click();
+  await expect(
+    consentPanel(page).getByText("la página se recargará", { exact: false }),
+  ).toBeVisible();
+  await Promise.all([
+    page.waitForEvent("load"),
+    consentPanel(page).getByRole("button", { name: "Rechazar" }).click(),
+  ]);
+  await expect(page.getByText("Estado: Rechazada")).toBeVisible();
+  await expect(consentPanel(page)).toHaveCount(0);
+  await flush(page);
+  expect(log.events).toHaveLength(before);
+  // Tras recargar no se vuelve a insertar el script.
+  expect(log.externalScripts).toHaveLength(1);
+});
+
+test("ON: retirar en otra pestaña detiene la analítica en esta", async ({
+  page,
+  context,
+}) => {
+  test.skip(!enabled, "Solo build de simuladores ON");
+  const log = await setup(page);
+  await page.goto("/privacidad/");
+  await chooseAnalytics(page, "Aceptar");
+  await expect
+    .poll(() => sent(page, log.events, (event) => event.event === "page_view"))
+    .toBe(true);
+  await expect.poll(() => log.externalScripts.length).toBe(1);
+
+  const other = await context.newPage();
+  await setup(other);
+  await other.goto("/privacidad/");
+  await expect(other.getByText("Estado: Aceptada")).toBeVisible();
+
+  // La primera pestaña recarga al recibir la retirada (evento `storage`).
+  const before = log.events.length;
+  const reloaded = page.waitForEvent("load");
+  await other
+    .getByRole("main")
+    .getByRole("button", { name: "Preferencias de analítica" })
+    .click();
+  await Promise.all([
+    other.waitForEvent("load"),
+    consentPanel(other).getByRole("button", { name: "Rechazar" }).click(),
+  ]);
+  await reloaded;
+  await expect(page.getByText("Estado: Rechazada")).toBeVisible();
+  await flush(page);
+  await flush(other);
+  expect(log.events).toHaveLength(before);
+  expect(log.externalScripts).toHaveLength(1);
 });
 
 test("OFF: sin accesos, peticiones, tratamientos futuros ni CSP ampliada", async ({
@@ -190,6 +308,7 @@ test("OFF: sin accesos, peticiones, tratamientos futuros ni CSP ampliada", async
   await expect(
     page.getByRole("button", { name: "Sugerencias", exact: true }),
   ).toHaveCount(0);
+  await expect(consentPanel(page)).toHaveCount(0);
   const response = await page.goto("/privacidad/");
   await expect(page.locator("#analitica")).toHaveCount(0);
   await expect(page.locator("#sugerencias")).toHaveCount(0);

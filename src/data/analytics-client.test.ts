@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   analyticsServiceConfig,
   createAnalyticsReporter,
+  createWithdrawalGuard,
   FLUSH_DELAY_MS,
   webAnalyticsToken,
 } from "./analytics-client";
@@ -101,12 +102,26 @@ describe("analítica inerte y sin datos identificativos", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(JSON.parse(fetcher.mock.calls[1][1].body).events).toHaveLength(30);
   });
-  it.each([{}, { doNotTrack: "1" }, { globalPrivacyControl: true }])(
-    "con servicio configurado, la preferencia %j decide si se envía",
-    async (privacy) => {
+  it.each([
+    { privacy: {}, stored: "granted", sends: true },
+    { privacy: {}, stored: null, sends: false },
+    { privacy: {}, stored: "denied", sends: false },
+    { privacy: { doNotTrack: "1" }, stored: "granted", sends: false },
+    { privacy: { globalPrivacyControl: true }, stored: "granted", sends: false },
+  ])(
+    "solo envía con consentimiento y sin DNT/GPC: %j",
+    async ({ privacy, stored, sends }) => {
       vi.stubEnv("NEXT_PUBLIC_ANALYTICS_ENABLED", "true");
       vi.stubEnv("NEXT_PUBLIC_ANALYTICS_URL", "https://analytics.example.org");
-      vi.stubGlobal("window", {});
+      const { serializeAnalyticsConsent } = await import(
+        "@/domain/analytics-consent"
+      );
+      const value = stored
+        ? serializeAnalyticsConsent(stored as "granted" | "denied", Date.now())
+        : null;
+      vi.stubGlobal("window", {
+        localStorage: { getItem: () => value, setItem: () => undefined },
+      });
       vi.stubGlobal("navigator", privacy);
       const fetcher = vi
         .fn()
@@ -118,7 +133,179 @@ describe("analítica inerte y sin datos identificativos", () => {
       );
       trackAnalytics(event);
       flushAnalytics();
-      expect(fetcher).toHaveBeenCalledTimes(Object.keys(privacy).length ? 0 : 1);
+      expect(fetcher).toHaveBeenCalledTimes(sends ? 1 : 0);
     },
   );
+
+  it("comprueba el permiso antes de cada lote y descarta el lote sin él", () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    let allowed = true;
+    const reporter = createAnalyticsReporter(
+      { url: "https://analytics.example.org/eventos" },
+      fetcher,
+      () => 0,
+      vi.fn(),
+      () => allowed,
+    );
+    reporter.track(event);
+    allowed = false;
+    expect(reporter.flush()).toBe(false);
+    allowed = true;
+    // Lo descartado no reaparece aunque vuelva el permiso.
+    expect(reporter.flush()).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("la retirada descarta lo pendiente y recarga una vez si Web Analytics se cargó", () => {
+    let granted = true;
+    let loaded = false;
+    const discard = vi.fn();
+    const reload = vi.fn();
+    const guard = createWithdrawalGuard(
+      { granted: () => granted, webAnalyticsLoaded: () => loaded },
+      discard,
+      reload,
+    );
+    guard();
+    expect(discard).not.toHaveBeenCalled();
+    granted = false;
+    guard();
+    expect(discard).toHaveBeenCalledOnce();
+    expect(reload).not.toHaveBeenCalled();
+    loaded = true;
+    guard();
+    guard();
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("retirar el consentimiento descarta lo pendiente sin enviarlo", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ANALYTICS_ENABLED", "true");
+    vi.stubEnv("NEXT_PUBLIC_ANALYTICS_URL", "https://analytics.example.org");
+    const saved = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => saved.get(key) ?? null,
+        setItem: (key: string, value: string) => void saved.set(key, value),
+      },
+    });
+    vi.stubGlobal("navigator", {});
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetcher);
+    vi.resetModules();
+    const { analyticsConsent, flushAnalytics, trackAnalytics } = await import(
+      "./analytics-client"
+    );
+    trackAnalytics(event);
+    analyticsConsent.choose("granted");
+    trackAnalytics(event);
+    analyticsConsent.choose("denied");
+    flushAnalytics();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+/** Navegador mínimo: almacenamiento compartido entre pestañas, eventos y recarga. */
+async function loadInBrowser(saved: Map<string, string>) {
+  vi.stubEnv("NEXT_PUBLIC_ANALYTICS_ENABLED", "true");
+  vi.stubEnv("NEXT_PUBLIC_ANALYTICS_URL", "https://analytics.example.org");
+  const listeners = new Map<string, (event: { key: string | null }) => void>();
+  const reload = vi.fn();
+  vi.stubGlobal("window", {
+    localStorage: {
+      getItem: (key: string) => saved.get(key) ?? null,
+      setItem: (key: string, value: string) => void saved.set(key, value),
+    },
+    location: { reload },
+    addEventListener: (
+      type: string,
+      listener: (event: { key: string | null }) => void,
+    ) => listeners.set(type, listener),
+  });
+  vi.stubGlobal("document", {
+    visibilityState: "visible",
+    addEventListener: vi.fn(),
+  });
+  const privacy: { globalPrivacyControl?: boolean } = {};
+  vi.stubGlobal("navigator", privacy);
+  const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetcher);
+  vi.resetModules();
+  const client = await import("./analytics-client");
+  client.analyticsConsent.choose("granted");
+  return { ...client, fetcher, reload, listeners, privacy };
+}
+
+describe("retirada del consentimiento con la página abierta", () => {
+  it("en esta pestaña: descarta el lote y recarga si Web Analytics se cargó", async () => {
+    const { analyticsConsent, fetcher, flushAnalytics, reload, trackAnalytics } =
+      await loadInBrowser(new Map());
+    analyticsConsent.markWebAnalyticsLoaded();
+    trackAnalytics(event);
+    analyticsConsent.choose("denied");
+    expect(reload).toHaveBeenCalledOnce();
+    flushAnalytics();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("sin Web Analytics cargado no recarga, pero tampoco envía", async () => {
+    const { analyticsConsent, fetcher, flushAnalytics, reload, trackAnalytics } =
+      await loadInBrowser(new Map());
+    trackAnalytics(event);
+    analyticsConsent.choose("denied");
+    flushAnalytics();
+    expect(reload).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("desde otra pestaña (evento storage): descarta y recarga", async () => {
+    const saved = new Map<string, string>();
+    const page = await loadInBrowser(saved);
+    page.analyticsConsent.markWebAnalyticsLoaded();
+    page.trackAnalytics(event);
+    const { ANALYTICS_CONSENT_KEY, serializeAnalyticsConsent } = await import(
+      "@/domain/analytics-consent"
+    );
+    saved.set(
+      ANALYTICS_CONSENT_KEY,
+      serializeAnalyticsConsent("denied", Date.now()),
+    );
+    page.listeners.get("storage")?.({ key: ANALYTICS_CONSENT_KEY });
+    expect(page.analyticsConsent.get()).toBe("denied");
+    expect(page.reload).toHaveBeenCalledOnce();
+    page.flushAnalytics();
+    expect(page.fetcher).not.toHaveBeenCalled();
+  });
+
+  it("desde otra pestaña sin evento storage: el lote no sale", async () => {
+    const saved = new Map<string, string>();
+    const page = await loadInBrowser(saved);
+    page.analyticsConsent.markWebAnalyticsLoaded();
+    page.trackAnalytics(event);
+    saved.clear();
+    page.flushAnalytics();
+    expect(page.fetcher).not.toHaveBeenCalled();
+    expect(page.analyticsConsent.get()).toBe("unknown");
+    expect(page.reload).toHaveBeenCalledOnce();
+  });
+
+  it("GPC activado con la página abierta: el lote no sale", async () => {
+    const page = await loadInBrowser(new Map());
+    page.trackAnalytics(event);
+    page.privacy.globalPrivacyControl = true;
+    page.flushAnalytics();
+    expect(page.fetcher).not.toHaveBeenCalled();
+    expect(page.analyticsConsent.get()).toBe("signal");
+  });
+
+  it("con el consentimiento vigente el lote sí sale", async () => {
+    const page = await loadInBrowser(new Map());
+    page.trackAnalytics(event);
+    page.flushAnalytics();
+    expect(page.fetcher).toHaveBeenCalledOnce();
+    expect(page.reload).not.toHaveBeenCalled();
+  });
 });
