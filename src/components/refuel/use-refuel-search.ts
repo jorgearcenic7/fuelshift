@@ -175,23 +175,40 @@ export function useSelectedRefuelRoute(
   };
 }
 
-/** Autocompletado bajo demanda: una consulta por pulsación de «Buscar». */
-export function useAddressSearch() {
+/**
+ * Autocompletado bajo demanda: una consulta por pulsación de «Buscar».
+ *
+ * Por defecto cada consulta cancela la anterior (un único buscador). Con
+ * `exclusive: false` conviven varias (salida y destino de Rutas): cancelar la
+ * de otro campo tiraría una consulta ya contada en la cuota; quien llama
+ * descarta las respuestas desfasadas. Todas se cancelan al desmontar.
+ */
+export function useAddressSearch({
+  exclusive = true,
+}: { exclusive?: boolean } = {}) {
   const search = useMemo(
     () =>
       SERVICE_URL ? createWorkerAutocomplete({ baseUrl: SERVICE_URL }) : null,
     [],
   );
-  const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  const pending = useRef(new Set<AbortController>());
+  useEffect(() => {
+    const controllers = pending.current;
+    return () => {
+      for (const controller of controllers) controller.abort();
+    };
+  }, []);
 
   return useMemo(
     () =>
       search
         ? (text: string): Promise<AddressSuggestion[]> => {
-            controller.current?.abort();
+            if (exclusive) {
+              for (const controller of pending.current) controller.abort();
+              pending.current.clear();
+            }
             const current = new AbortController();
-            controller.current = current;
+            pending.current.add(current);
             return search(text, current.signal)
               .then((results) => {
                 if (!current.signal.aborted && results.length === 0) {
@@ -211,9 +228,10 @@ export function useAddressSearch() {
                     detail: "geocoding",
                   });
                 throw error;
-              });
+              })
+              .finally(() => pending.current.delete(current));
           }
         : null,
-    [search],
+    [search, exclusive],
   );
 }

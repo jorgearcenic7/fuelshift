@@ -6,13 +6,18 @@ import {
   vehicle,
   tariff,
 } from "@/domain/electric-trip-plan/test-fixtures";
+import { energyForDistanceKwh } from "@/domain/electric-trip-plan/vehicle";
 import { fakeRoad, pointAt } from "@/domain/trip-plan/test-road";
 import {
   batteryProfile,
   describeEconomicChoice,
   describeElectricFailure,
   describeElectricValidation,
+  electricEnergyCost,
   electricPlanToGeoJSON,
+  electricStopDistances,
+  electricStopLocations,
+  electricTimeBreakdown,
   type ElectricValidationAttempt,
 } from "./electric-view";
 
@@ -273,5 +278,80 @@ describe("mensajes ligados al estado real de cada alternativa", () => {
         cheapest: null,
       }),
     ).toBeNull();
+  });
+});
+
+describe("tiempos y coste completo del viaje eléctrico", () => {
+  it("separa conducción, desvío y recarga sin perder segundos", async () => {
+    const { plan, selected } = await electricViewFixture();
+    const times = electricTimeBreakdown(plan, selected);
+    expect(times.drivingSeconds + times.chargingSeconds).toBeCloseTo(
+      selected.durationSeconds,
+      6,
+    );
+    expect(times.chargingSeconds).toBeCloseTo(
+      times.activeChargingSeconds + times.operationalSeconds,
+      6,
+    );
+    expect(times.operationalSeconds).toBe(180 * selected.stops.length);
+    expect(times.directSeconds).toBe(plan.session.route.leg.durationSeconds);
+    expect(times.extraDrivingSeconds).toBeGreaterThanOrEqual(0);
+    expect(times.extraDistanceMeters).toBeCloseTo(
+      Math.max(
+        0,
+        selected.distanceMeters - plan.session.route.leg.distanceMeters,
+      ),
+      6,
+    );
+  });
+
+  it("sitúa cada parada en su estación y a su distancia", async () => {
+    const { plan, selected } = await electricViewFixture();
+    expect(electricStopLocations(plan, selected)).toEqual([pointAt(10, 0.5)]);
+    expect(electricStopDistances(selected)).toEqual([
+      selected.legs[0].distanceMeters,
+    ]);
+  });
+
+  it("valora todo el consumo al coste medio por kWh almacenado de las recargas", async () => {
+    const { plan, selected } = await electricViewFixture(true);
+    const cost = electricEnergyCost(plan, selected);
+    const legs = selected.legs.reduce(
+      (total, leg) =>
+        total +
+        energyForDistanceKwh(
+          plan.session.input.vehicle,
+          leg.distanceMeters / 1000,
+        ),
+      0,
+    );
+    // El balance de batería reproduce el consumo de los tramos.
+    expect(cost.balance.consumed).toBeCloseTo(legs, 6);
+    expect(cost).toMatchObject({
+      kind: "known",
+      basis: "average-purchase-price",
+    });
+    if (cost.kind !== "known" || selected.purchasedCostEuros === null)
+      throw new Error("sin valorar");
+    const stored = selected.stops.reduce(
+      (total, stop) => total + stop.session.storedKwh,
+      0,
+    );
+    expect(cost.unitPrice).toBeCloseTo(selected.purchasedCostEuros / stored, 9);
+    expect(cost.euros).toBeCloseTo(cost.balance.consumed * cost.unitPrice!, 9);
+  });
+
+  it("no valora recargas sin tarifa ni un viaje sin recargas", async () => {
+    const unpriced = await electricViewFixture();
+    expect(electricEnergyCost(unpriced.plan, unpriced.selected)).toMatchObject({
+      kind: "unknown",
+      reason: "unpriced-purchases",
+    });
+    const direct = await electricViewFixture(true, true);
+    expect(direct.selected.stops).toHaveLength(0);
+    expect(electricEnergyCost(direct.plan, direct.selected)).toMatchObject({
+      kind: "unknown",
+      reason: "no-purchases",
+    });
   });
 });

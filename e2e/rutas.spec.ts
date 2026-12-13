@@ -4,6 +4,8 @@ import {
   choosePlace,
   isMobileProject,
   openPlanner,
+  placeInput,
+  placeSuggestions,
   planMadridBarcelona,
   planTrip,
   setVehicle,
@@ -102,22 +104,155 @@ test.describe("planificador de rutas", () => {
     expect(log).toEqual({ route: 0, legs: 0, autocomplete: 0, itinerary: 0 });
   });
 
-  test("solo consulta direcciones al pedirlo", async ({ page }) => {
+  test("sugiere municipios locales al escribir sin consultar el servicio", async ({
+    page,
+  }) => {
     const log = await openPlanner(page);
-    const input = page.getByRole("searchbox", { name: "Salida" });
-    await input.fill("Madr");
-    await page.waitForTimeout(400);
+    const input = placeInput(page, "Salida");
+    await input.pressSequentially("Gi", { delay: 40 });
+    const list = placeSuggestions(page, "Salida");
+    await expect(
+      list.getByRole("option", { name: /Gijón, Asturias/ }),
+    ).toBeVisible();
+    // Un municipio resuelve lo escrito: ni con la pausa se consulta fuera.
+    await input.pressSequentially("jón", { delay: 40 });
+    await page.waitForTimeout(1200);
     expect(log.autocomplete).toBe(0);
+    await expect(page.getByText("Powered by", { exact: false })).toHaveCount(0);
+
+    // Teclado: flechas y Intro eligen la sugerencia activa.
+    await input.press("ArrowDown");
+    await expect(input).toHaveAttribute("aria-activedescendant", /.+/);
     await input.press("Enter");
     await expect(
-      page.getByRole("list", { name: "Sugerencias para salida" }),
+      page.getByRole("button", { name: "Cambiar salida", exact: true }),
     ).toBeVisible();
+    await expect(page.getByText("Gijón, Asturias")).toBeVisible();
+    expect(log.autocomplete).toBe(0);
+
+    // Intro sin opción activa elige el municipio que ya responde a lo escrito
+    // en vez de gastar una consulta de la cuota compartida.
+    const destination = placeInput(page, "Destino");
+    await destination.fill("Oviedo");
+    await destination.press("Enter");
+    await expect(
+      page.getByRole("button", { name: "Cambiar destino", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByText("Oviedo, Asturias")).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(log.autocomplete).toBe(0);
+  });
+
+  test("consulta direcciones tras una pausa, una vez y con caché", async ({
+    page,
+  }) => {
+    const log = await openPlanner(page);
+    const input = placeInput(page, "Salida");
+    // No es un municipio: al dejar de escribir, una sola consulta.
+    await input.pressSequentially("Comunidad de Madrid", { delay: 30 });
+    const remote = placeSuggestions(page, "Salida").getByRole("option", {
+      name: /dirección del servicio externo/,
+    });
+    await expect(remote.first()).toBeVisible();
     expect(log.autocomplete).toBe(1);
     await expect(page.getByText("Powered by", { exact: false })).toBeVisible();
+
+    // El mismo texto otra vez (con otras mayúsculas) sale de la caché.
+    await input.fill("");
+    await input.pressSequentially("comunidad de MADRID", { delay: 30 });
+    await expect(remote.first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    expect(log.autocomplete).toBe(1);
+
+    // Intro con texto nuevo consulta al momento; Escape cierra la lista.
+    await input.fill("Aragón, España");
+    await input.press("Enter");
+    await expect(remote.first()).toContainText("Zaragoza");
+    expect(log.autocomplete).toBe(2);
     await input.press("Escape");
+    await expect(placeSuggestions(page, "Salida")).toHaveCount(0);
+  });
+
+  test("salida y destino comparten el máximo de 8 consultas automáticas", async ({
+    page,
+  }) => {
+    const log = await openPlanner(page);
+    // Textos distintos que no son municipios: cada uno, una consulta tras la
+    // pausa. Se alternan los campos para comprobar que el límite es común.
+    for (let index = 1; index <= 8; index += 1) {
+      const field = index % 2 === 1 ? "Salida" : "Destino";
+      await placeInput(page, field).fill(`Calle inventada ${index}`);
+      await expect.poll(() => log.autocomplete, { timeout: 5000 }).toBe(index);
+    }
+    // La novena ya no sale sola, ni en el otro campo…
+    const input = placeInput(page, "Salida");
+    await input.fill("Calle inventada 9");
     await expect(
-      page.getByRole("list", { name: "Sugerencias para salida" }),
-    ).toHaveCount(0);
+      page.getByRole("status").filter({
+        hasText:
+          "Ningún municipio coincide. Pulsa Intro para buscar direcciones.",
+      }),
+    ).toBeVisible();
+    await page.waitForTimeout(1500);
+    expect(log.autocomplete).toBe(8);
+    // …pero Intro la pide al momento: el límite es solo de las automáticas.
+    await input.press("Enter");
+    await expect.poll(() => log.autocomplete, { timeout: 5000 }).toBe(9);
+  });
+
+  test("descarta respuestas de un texto anterior", async ({ page }) => {
+    const log = await openPlanner(page, { delayMs: 1500 });
+    const input = placeInput(page, "Salida");
+    await input.fill("Comunidad de Madrid");
+    // Sale la consulta automática de este texto…
+    await expect.poll(() => log.autocomplete, { timeout: 5000 }).toBe(1);
+    // …pero llega tarde: entretanto se escribe otra cosa.
+    await input.fill("Cataluña, España");
+    await input.press("Enter");
+    const remote = placeSuggestions(page, "Salida").getByRole("option", {
+      name: /dirección del servicio externo/,
+    });
+    await expect(remote.first()).toContainText("Barcelona", {
+      timeout: 10_000,
+    });
+    await page.waitForTimeout(800);
+    await expect(remote).toHaveCount(1);
+    await expect(remote.first()).not.toContainText("Madrid");
+  });
+
+  test("avisa de la cuota agotada y deja de consultar solo", async ({
+    page,
+  }) => {
+    const log = await openPlanner(page);
+    let calls = 0;
+    await page.route("**/v1/autocomplete**", (route) => {
+      calls += 1;
+      return route.fulfill({
+        status: 429,
+        contentType: "application/json",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: JSON.stringify({ error: "quota", message: "quota" }),
+      });
+    });
+    const input = placeInput(page, "Salida");
+    await input.pressSequentially("Calle inventada 1", { delay: 20 });
+    await expect(
+      page
+        .getByRole("status")
+        .filter({ hasText: /cuota|límite|diari/i })
+        .first(),
+    ).toBeVisible();
+    expect(calls).toBe(1);
+    // Ya no hay consultas automáticas en la visita; los municipios siguen.
+    await input.fill("");
+    await input.pressSequentially("Otra calle inventada", { delay: 20 });
+    await page.waitForTimeout(1200);
+    expect(calls).toBe(1);
+    await input.fill("Ovied");
+    await expect(
+      placeSuggestions(page, "Salida").getByRole("option", { name: /Oviedo/ }),
+    ).toBeVisible();
+    expect(log.autocomplete).toBe(0);
   });
 
   test("no calcula con la salida y el destino en el mismo punto", async ({
@@ -301,9 +436,8 @@ test.describe("planificador de rutas", () => {
     await vehicle.click();
     const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel("Tipo de vehículo")).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(dialog.getByLabel("Combustible")).toBeFocused();
+    // El foco empieza en el perfil elegido de la lista.
+    await expect(dialog.getByRole("radio", { name: /Mi coche/ })).toBeFocused();
 
     const consumption = dialog.getByLabel(/Consumo medio/);
     await consumption.fill("99");
@@ -328,6 +462,115 @@ test.describe("planificador de rutas", () => {
     await expect(page.getByRole("button", { name: /Vehículo/ })).toContainText(
       "Gasóleo A",
     );
+  });
+
+  test("migra el vehículo guardado y gestiona varios perfiles", async ({
+    page,
+  }) => {
+    // Registro de la versión anterior (un único vehículo de combustión). Solo
+    // se siembra si no hay nada, para que la recarga lea lo ya migrado.
+    await page.addInitScript(() => {
+      const key = "fuelshift:planificador:vehiculos";
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          version: 1,
+          kind: "combustion",
+          combustion: {
+            fuel: "diesel_a",
+            tankCapacity: 62,
+            consumptionPer100Km: 7.3,
+            reserve: 5,
+            initialPercent: 30,
+            avoidSmallStops: true,
+          },
+          electric: null,
+        }),
+      );
+    });
+    await openPlanner(page);
+    const vehicle = page.getByRole("button", { name: /Vehículo/ });
+    await expect(vehicle).toContainText("Mi coche");
+    await expect(vehicle).toContainText("Gasóleo A · 62 L");
+    await expect(page.locator("#route-departure-level")).toHaveValue("30");
+
+    await vehicle.click();
+    const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
+    await dialog
+      .getByRole("button", { name: "Duplicar perfil Mi coche" })
+      .click();
+    await expect(
+      dialog.getByRole("radio", { name: /Copia de Mi coche/ }),
+    ).toBeChecked();
+    await dialog.getByLabel("Nombre del perfil").fill("Furgoneta");
+    await dialog.getByLabel(/^Depósito/).fill("80");
+    await dialog.getByRole("button", { name: "Guardar vehículo" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(vehicle).toContainText("Furgoneta");
+    await expect(vehicle).toContainText("80 L");
+
+    await vehicle.click();
+    await expect(dialog.getByRole("radio")).toHaveCount(2);
+    await dialog.getByRole("radio", { name: /Mi coche/ }).check();
+    await dialog
+      .getByRole("button", { name: "Eliminar perfil Mi coche" })
+      .click();
+    await dialog
+      .getByRole("button", { name: "Sí, eliminar «Mi coche»" })
+      .click();
+    await expect(dialog.getByRole("radio")).toHaveCount(1);
+    await expect(
+      dialog.getByRole("radio", { name: /Furgoneta/ }),
+    ).toBeChecked();
+    await dialog.getByRole("button", { name: "Cerrar sin guardar" }).click();
+    await expect(dialog).toBeHidden();
+
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Vehículo/ })).toContainText(
+      "Furgoneta",
+    );
+    const stored = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("fuelshift:planificador:vehiculos")!),
+    );
+    expect(stored.version).toBe(2);
+    expect(stored.profiles).toHaveLength(1);
+    expect(stored.profiles[0]).toMatchObject({
+      name: "Furgoneta",
+      combustion: { tankCapacity: 80, fuel: "diesel_a" },
+    });
+  });
+
+  test("retira el itinerario al cambiar el destino y prepara la vuelta", async ({
+    page,
+  }) => {
+    const log = await openPlanner(page);
+    await planMadridBarcelona(page);
+    await page.getByRole("button", { name: "Planificar la vuelta" }).click();
+    await expect(
+      page.getByText(/Vuelta preparada como viaje independiente/),
+    ).toBeVisible();
+    await expect(headline(page)).toHaveCount(0);
+    await expect(stops(page)).toHaveCount(0);
+    const card = page.getByRole("form", { name: "Salida, destino y vehículo" });
+    await expect(card).toContainText("Salida: Barcelona");
+    await expect(card).toContainText("Destino: Madrid");
+    await expect(page.locator("#route-departure-level")).toBeFocused();
+    // La vuelta no se calcula sola: solo con «Calcular».
+    expect(log.route).toBe(1);
+
+    await page.getByRole("button", { name: "Calcular" }).click();
+    await expect(headline(page)).toBeVisible();
+    await page.getByRole("button", { name: /Editar el viaje/ }).click();
+    await page
+      .getByRole("button", { name: "Cambiar destino", exact: true })
+      .click();
+    await choosePlace(page, "Destino", "Zaragoza");
+    await expect(
+      page.getByText(/Has cambiado los datos del viaje/),
+    ).toBeVisible();
+    await expect(headline(page)).toHaveCount(0);
+    expect(log.route).toBe(2);
   });
 
   const failures: [RoutingScenario, string][] = [

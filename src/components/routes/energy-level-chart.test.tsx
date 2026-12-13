@@ -58,3 +58,18 @@ describe("etiqueta de la reserva en el gráfico de nivel", () => {
     expect(html).toContain('paint-order="stroke"');
   });
 });
+
+describe("resumen accesible del gráfico de nivel", () => {
+  it("enumera cada parada con el número de la lista y el mapa", () => {
+    const html = render([
+      point(0, 75, "origin"),
+      point(200, 20, "arrival", 1),
+      point(200, 100, "departure", 1),
+      point(600, 30, "destination"),
+    ]);
+    expect(html).toContain(
+      "Parada 1, a 200,0 km de la salida: de 20,0 % a 100,0 %.",
+    );
+    expect(html).toMatch(/font-extrabold">1<\/text>/);
+  });
+});

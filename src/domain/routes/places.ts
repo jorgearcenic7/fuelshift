@@ -6,18 +6,20 @@ import type { Coordinates } from "@/domain/stations";
 
 /**
  * Lugar de salida o llegada del planificador. La dirección procede del
- * autocompletado de Geoapify; la ubicación actual, del navegador y solo tras
- * pulsar el botón correspondiente.
+ * autocompletado de Geoapify; el municipio, de los datos oficiales cargados
+ * (sin consultas); la ubicación actual, del navegador y solo tras pulsar el
+ * botón correspondiente.
  */
 export type TripPlace =
   | { kind: "address"; label: string; location: Coordinates }
+  | { kind: "place"; label: string; location: Coordinates }
   | { kind: "current-location"; location: Coordinates };
 
 /** Longitud máxima de la etiqueta de una dirección: la misma que recorta el cliente del Worker. */
 export const PLACE_LABEL_MAX_LENGTH = 200;
 
 export function placeLabel(place: TripPlace): string {
-  return place.kind === "address" ? place.label : "Mi ubicación";
+  return place.kind === "current-location" ? "Mi ubicación" : place.label;
 }
 
 /**
@@ -54,7 +56,7 @@ export function isTripPlace(value: unknown): value is TripPlace {
   }
   if (place.kind === "current-location") return true;
   return (
-    place.kind === "address" &&
+    (place.kind === "address" || place.kind === "place") &&
     typeof place.label === "string" &&
     place.label.trim().length > 0 &&
     place.label.length <= PLACE_LABEL_MAX_LENGTH

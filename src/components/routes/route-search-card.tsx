@@ -1,29 +1,34 @@
-import { useState, type RefObject } from "react";
+import { Fragment, useState, type RefObject } from "react";
 
 import { LocateIcon } from "@/components/map/icons";
 import { GeoapifyAttribution } from "@/components/refuel/geoapify-attribution";
-import type { AddressSuggestion } from "@/data/road-routing/worker-client";
-import { quantityUnit } from "@/domain/refuel/economics";
 import { ROUTING_API_LIMITS } from "@/domain/refuel/routing-api";
+import type { LocalPlace } from "@/domain/routes/place-search";
 import {
   placeLabel,
   shortPlaceLabel,
   type TripPlace,
 } from "@/domain/routes/places";
-import type { RouteVehicle } from "@/domain/routes/vehicle";
-import { FUEL_LABELS } from "@/domain/stations";
 
 import { PlaceField } from "./place-field";
+import type { PlaceAutocomplete } from "./use-place-autocomplete";
 
-// Buscador flotante: salida, destino, intercambio, vehículo y cálculo. En
-// móvil, tras calcular, se reduce a una sola línea para dejar sitio al mapa.
+// Buscador flotante: salida, destino, intercambio, vehículo, nivel al salir y
+// cálculo. En móvil, tras calcular, se reduce a una sola línea para dejar
+// sitio al mapa.
 
-const decimal = (value: number) => String(value).replace(".", ",");
-
-/** Depósito, consumo y nivel al salir, en la unidad de su combustible. */
-export function vehicleFigures(vehicle: RouteVehicle): string {
-  const unit = quantityUnit(vehicle.fuel);
-  return `${decimal(vehicle.tankCapacity)} ${unit} · ${decimal(vehicle.consumptionPer100Km)} ${unit}/100 km · sales al ${decimal(vehicle.initialPercent)} %`;
+/** Condición del viaje que se edita aquí, fuera del perfil del vehículo. */
+export interface DepartureLevel {
+  /** «Combustible al salir» o «Batería al salir». */
+  label: string;
+  /** 0–100. */
+  percent: number;
+  /** Un eléctrico no sale por debajo de su reserva. */
+  min: number;
+  max: number;
+  /** Durante un cálculo: cambiarlo lo anularía sin aviso. */
+  disabled: boolean;
+  onChange: (percent: number) => void;
 }
 
 function SwapIcon() {
@@ -75,13 +80,15 @@ export function RouteSearchCard({
   onSwap,
   onRequestLocation,
   locating,
-  searchAddress,
+  places,
+  autocomplete,
   serviceEnabled,
-  vehicle,
   vehicleSummary,
+  departure,
   onEditVehicle,
   canSubmit,
   loading,
+  showIntro,
   hint,
   onSubmit,
   onCancel,
@@ -98,13 +105,19 @@ export function RouteSearchCard({
   onSwap: () => void;
   onRequestLocation: () => void;
   locating: boolean;
-  searchAddress: ((text: string) => Promise<AddressSuggestion[]>) | null;
+  /** Municipios locales; `null` mientras cargan los datos oficiales. */
+  places: readonly LocalPlace[] | null;
+  autocomplete: PlaceAutocomplete;
   serviceEnabled: boolean;
-  vehicle: RouteVehicle;
-  vehicleSummary?: { title: string; figures: string };
+  /** Nombre del perfil y sus cifras principales. */
+  vehicleSummary: { title: string; figures: string };
+  /** `null` si el perfil aún no permite elegirlo (eléctrico sin configurar). */
+  departure: DepartureLevel | null;
   onEditVehicle: () => void;
   canSubmit: boolean;
   loading: boolean;
+  /** Primeros pasos, mientras no hay salida, destino ni itinerario. */
+  showIntro: boolean;
   /** Qué falta para calcular, o el estado de la ubicación. */
   hint: string;
   onSubmit: () => void;
@@ -162,8 +175,8 @@ export function RouteSearchCard({
         >
           <CarIcon />
           <span className="sr-only">
-            Vehículo: {vehicleSummary?.title ?? FUEL_LABELS[vehicle.fuel]},{" "}
-            {vehicleSummary?.figures ?? vehicleFigures(vehicle)}
+            Vehículo: {vehicleSummary.title}, {vehicleSummary.figures}
+            {departure ? `, ${departure.percent} % al salir` : ""}
           </span>
         </button>
       </form>
@@ -191,7 +204,8 @@ export function RouteSearchCard({
             marker="origin"
             value={origin}
             onChange={onOriginChange}
-            search={searchAddress}
+            places={places}
+            autocomplete={autocomplete}
             disabled={!serviceEnabled}
             onSuggestionsVisibleChange={(visible) =>
               setOpenSuggestions((current) => ({ ...current, origin: visible }))
@@ -215,7 +229,8 @@ export function RouteSearchCard({
             marker="destination"
             value={destination}
             onChange={onDestinationChange}
-            search={searchAddress}
+            places={places}
+            autocomplete={autocomplete}
             disabled={!serviceEnabled}
             onSuggestionsVisibleChange={(visible) =>
               setOpenSuggestions((current) => ({
@@ -248,11 +263,18 @@ export function RouteSearchCard({
           <CarIcon />
           <span className="min-w-0 flex-1">
             <span className="sr-only">Vehículo: </span>
-            <span className="text-ink block truncate text-[0.8125rem] leading-4 font-bold">
-              {vehicleSummary?.title ?? FUEL_LABELS[vehicle.fuel]}
+            <span className="text-ink block text-[0.8125rem] leading-4 font-bold wrap-anywhere">
+              {vehicleSummary.title}
             </span>
-            <span className="text-muted num block truncate text-[0.6875rem] leading-4 font-semibold">
-              {vehicleSummary?.figures ?? vehicleFigures(vehicle)}
+            <span className="text-muted num block text-[0.6875rem] leading-4 font-semibold">
+              {/* Cada cifra con su unidad en una pieza: el salto de línea
+                  cae entre cifras, nunca dentro de «L/100 km». */}
+              {vehicleSummary.figures.split(" · ").map((part, index) => (
+                <Fragment key={index}>
+                  {index > 0 ? " · " : null}
+                  <span className="whitespace-nowrap">{part}</span>
+                </Fragment>
+              ))}
             </span>
           </span>
         </button>
@@ -281,6 +303,46 @@ export function RouteSearchCard({
         </button>
       </div>
 
+      {departure ? (
+        <div className="route-departure">
+          <label
+            htmlFor="route-departure-level"
+            className="text-ink-2 shrink-0 text-[0.75rem] font-bold"
+          >
+            {departure.label}
+          </label>
+          <input
+            id="route-departure-level"
+            type="range"
+            disabled={departure.disabled}
+            min={departure.min}
+            max={departure.max}
+            step={1}
+            value={departure.percent}
+            onChange={(event) => departure.onChange(Number(event.target.value))}
+            aria-valuetext={`${departure.percent} %`}
+            className="route-departure-range min-w-0 flex-1"
+          />
+          <output
+            htmlFor="route-departure-level"
+            className="num text-ink w-11 shrink-0 text-right text-[0.8125rem] font-extrabold"
+          >
+            {departure.percent} %
+          </output>
+        </div>
+      ) : null}
+
+      {showIntro ? (
+        <ol className="route-intro" aria-label="Cómo calcular tu primer viaje">
+          <li>Escribe la salida (municipio o dirección) o usa tu ubicación.</li>
+          <li>Elige el destino.</li>
+          <li>
+            Revisa el vehículo y el nivel al salir, y pulsa «Calcular»: verás
+            las estrategias rápida, equilibrada y económica.
+          </li>
+        </ol>
+      ) : null}
+
       <p
         id="route-search-hint"
         className="text-muted min-h-4 px-1 text-[0.75rem] leading-4"
@@ -293,10 +355,13 @@ export function RouteSearchCard({
         id="route-privacy"
         className="text-muted px-1 text-[0.6875rem] leading-[0.95rem]"
       >
-        Al calcular, la salida (redondeada a unos 11 m), el destino y hasta{" "}
-        {ROUTING_API_LIMITS.maxLocations} instalaciones se envían a FuelShift y
-        a Geoapify; al confirmar un itinerario, sus paradas; al buscar, el texto
-        de la dirección.{" "}
+        Los municipios se sugieren con los datos ya cargados, sin enviar nada, y
+        se sitúan en una de sus gasolineras (punto aproximado). Si lo escrito no
+        es un municipio, tras una pausa (o al pulsar Intro o la lupa) el texto
+        se envía a FuelShift y a Geoapify para sugerir direcciones. Al calcular,
+        la salida (redondeada a unos 11 m), el destino y hasta{" "}
+        {ROUTING_API_LIMITS.maxLocations} instalaciones; al confirmar un
+        itinerario, sus paradas.{" "}
         <a
           className="text-ink-2 font-semibold underline underline-offset-[3px]"
           href="/privacidad/"

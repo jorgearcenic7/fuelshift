@@ -86,9 +86,9 @@ const RETENTION: readonly (readonly [string, string, string])[] = [
     "Hasta cerrar o recargar la página. No se guardan en el dispositivo",
   ],
   [
-    "Perfiles de Rutas: combustible, depósito o batería, consumo, reserva, nivel al salir, conectores, curva de carga y tarifas personalizadas",
-    "Tu navegador (almacenamiento local)",
-    "Hasta que lo cambies o borres los datos del sitio. No se envía a ningún servicio",
+    "Perfiles de vehículo de Rutas: nombre, combustible, depósito o batería, consumo, reserva, nivel al salir, conectores, curva de carga, tarifas personalizadas y perfil seleccionado",
+    "Tu navegador (almacenamiento local, «fuelshift:planificador:vehiculos»)",
+    "Hasta que los elimines o borres los datos del sitio. No se envían a ningún servicio",
   ],
   [
     "Favoritos: identificadores públicos de las gasolineras y puntos de recarga que guardas, sin fechas ni identificador tuyo",
@@ -375,6 +375,16 @@ export default function PrivacidadPage() {
             petición desde Cloudflare.
           </p>
           <p>
+            En los campos de salida y destino de Rutas, los municipios se
+            sugieren con los datos oficiales ya descargados, sin enviar lo que
+            escribes, y se sitúan en una de sus gasolineras (punto aproximado).
+            Si el texto no coincide con un municipio, tras una breve pausa al
+            escribir (o al pulsar Intro o buscar) se envía también como búsqueda
+            de dirección, con las mismas condiciones; como mucho unas pocas
+            veces por visita sin que lo pidas, y nunca tu ubicación. El buscador
+            lo indica antes de la primera consulta.
+          </p>
+          <p>
             FuelShift no guarda trayectos ni direcciones legibles y no activa
             registros de las peticiones del servicio de rutas. Para limitar
             abusos y no superar la cuota gratuita del proveedor, guarda unas 48
@@ -383,15 +393,17 @@ export default function PrivacidadPage() {
             IP.
           </p>
           <p>
-            Los perfiles de tu vehículo en Rutas (combustible, depósito o
-            batería, consumo, reserva, nivel al salir, conectores, curva y
-            tarifas personalizadas) se guardan solo en tu navegador
-            (almacenamiento local) para no tener que repetirlos; puedes
-            borrarlos con los datos del sitio. Guardar cambios no envía esos
-            datos a ningún servicio. En el perfil eléctrico retira la estimación
+            Los perfiles de vehículo de Rutas (el nombre que les pongas,
+            combustible, depósito o batería, consumo, reserva, nivel al salir,
+            conectores, curva y tarifas personalizadas) y cuál está seleccionado
+            se guardan solo en tu navegador (almacenamiento local) para no tener
+            que repetirlos; puedes eliminarlos desde el propio planificador o
+            con los datos del sitio. Guardar cambios no envía esos datos a
+            ningún servicio. En el perfil eléctrico retira la estimación
             anterior y volver a calcular consulta las rutas con las coordenadas
             indicadas arriba; en el de combustión, el viaje ya calculado se
-            actualiza en tu navegador sin nuevas consultas.
+            actualiza en tu navegador sin nuevas consultas, salvo si cambias de
+            combustible, que exige calcularlo de nuevo.
           </p>
           <p>
             Los enlaces de navegación de un itinerario abren otra aplicación con

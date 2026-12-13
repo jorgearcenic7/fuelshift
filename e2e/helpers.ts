@@ -27,18 +27,34 @@ export async function openPlanner(
   return log;
 }
 
-/** Busca y elige una dirección con el autocompletado simulado. */
+/** Campo de salida o destino del planificador (combobox con sugerencias). */
+export const placeInput = (page: Page, label: "Salida" | "Destino") =>
+  page.getByRole("combobox", { name: label });
+
+/** Lista de sugerencias de un campo del planificador. */
+export const placeSuggestions = (page: Page, label: "Salida" | "Destino") =>
+  page.getByRole("listbox", {
+    name: `Sugerencias para ${label.toLowerCase()}`,
+  });
+
+/**
+ * Busca y elige una dirección del autocompletado simulado. La lupa la pide
+ * siempre al servicio de rutas; Intro elegiría antes un municipio local.
+ */
 export async function choosePlace(
   page: Page,
   label: "Salida" | "Destino",
   text: string,
 ) {
-  const input = page.getByRole("searchbox", { name: label });
+  const input = placeInput(page, label);
   await input.fill(text);
-  await input.press("Enter");
   await page
-    .getByRole("list", { name: `Sugerencias para ${label.toLowerCase()}` })
-    .getByRole("button")
+    .getByRole("button", {
+      name: `Buscar direcciones para ${label.toLowerCase()}`,
+    })
+    .click();
+  await placeSuggestions(page, label)
+    .getByRole("option", { name: /dirección del servicio externo/ })
     .first()
     .click();
   await expect(
@@ -57,7 +73,22 @@ export interface VehicleInput {
   percent?: string;
 }
 
-/** Abre el diálogo del vehículo, cambia los campos indicados y guarda. */
+/**
+ * Nivel al salir: es una condición del viaje y se cambia en el buscador, no
+ * en el perfil del vehículo.
+ */
+export async function setDepartureLevel(page: Page, percent: string) {
+  const edit = page.getByRole("button", { name: /Editar el viaje/ });
+  if (await edit.isVisible()) await edit.click();
+  const range = page.locator("#route-departure-level");
+  await range.fill(percent);
+  await expect(range).toHaveValue(percent);
+}
+
+/**
+ * Abre el diálogo del vehículo, cambia los campos indicados del perfil
+ * elegido y guarda; el nivel al salir se ajusta después en el buscador.
+ */
 export async function setVehicle(page: Page, input: VehicleInput) {
   const edit = page.getByRole("button", { name: /Editar el viaje/ });
   if (await edit.isVisible()) await edit.click();
@@ -70,12 +101,12 @@ export async function setVehicle(page: Page, input: VehicleInput) {
     await dialog.getByLabel(/Consumo medio/).fill(input.consumption);
   if (input.reserve)
     await dialog.getByLabel(/Reserva mínima/).fill(input.reserve);
-  if (input.percent) await dialog.getByLabel(/Al salir/).fill(input.percent);
   await dialog.getByRole("button", { name: "Guardar vehículo" }).click();
   await expect(dialog).toBeHidden();
   // La aplicación devuelve el foco al botón del vehículo en el siguiente
   // fotograma; escribir antes en otro campo haría que lo perdiera.
   await expect(page.getByRole("button", { name: /Vehículo/ })).toBeFocused();
+  if (input.percent) await setDepartureLevel(page, input.percent);
 }
 
 /** Calcula el viaje entre dos lugares y espera al resumen o a un aviso. */

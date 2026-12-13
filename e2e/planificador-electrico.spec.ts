@@ -1,7 +1,13 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
 import { expect, test, type Page } from "./fixtures";
-import { choosePlace, isMobileProject, setVehicle, stableBox } from "./helpers";
+import {
+  choosePlace,
+  isMobileProject,
+  setDepartureLevel,
+  setVehicle,
+  stableBox,
+} from "./helpers";
 import { mockElectricRouting } from "./electric-routing-mock";
 import { observeElectricPerformance } from "./electric-performance";
 import { planElectricTrip } from "../src/domain/electric-trip-plan/planner";
@@ -33,6 +39,19 @@ async function capture(page: Page, file: string) {
   await page.screenshot({ path: `${EVIDENCE_ROOT}/capturas/${file}` });
 }
 
+/**
+ * Perfil seleccionado en el almacenamiento (versión 2). Se ejecuta en la
+ * página, así que no puede usar nada de fuera de la función.
+ */
+function selectedStoredProfile() {
+  const stored = JSON.parse(
+    localStorage.getItem("fuelshift:planificador:vehiculos")!,
+  );
+  return stored.profiles.find(
+    (profile: { id: string }) => profile.id === stored.selectedId,
+  );
+}
+
 const dialog = (page: Page) =>
   page.getByRole("dialog", { name: "Tu vehículo" });
 const panel = (page: Page) =>
@@ -47,6 +66,8 @@ async function openVehicle(page: Page) {
 
 async function configureElectric(page: Page) {
   await openVehicle(page);
+  // El tipo es fijo en cada perfil: el eléctrico se crea como perfil nuevo.
+  await dialog(page).getByRole("button", { name: "Nuevo perfil" }).click();
   await dialog(page).getByLabel("Tipo de vehículo").selectOption("electric");
   await dialog(page)
     .getByLabel(/^Batería útil/)
@@ -54,9 +75,6 @@ async function configureElectric(page: Page) {
   await dialog(page)
     .getByLabel(/^Consumo \(kWh/)
     .fill("18");
-  await dialog(page)
-    .getByLabel(/^Batería al salir/)
-    .fill("75");
   await dialog(page)
     .getByLabel(/^Reserva mínima/)
     .fill("10");
@@ -72,6 +90,7 @@ async function configureElectric(page: Page) {
   await dialog(page).getByRole("button", { name: "Guardar vehículo" }).click();
   await expect(dialog(page)).toBeHidden();
   await expect(page.getByRole("button", { name: /Vehículo/ })).toBeFocused();
+  await setDepartureLevel(page, "75");
 }
 
 async function calculate(page: Page) {
@@ -424,11 +443,7 @@ test.describe("planificador eléctrico integrado", () => {
       .getByRole("button", { name: "Guardar vehículo" })
       .click();
     await expect(dialog(page)).toBeHidden();
-    const stored = await page.evaluate(
-      () =>
-        JSON.parse(localStorage.getItem("fuelshift:planificador:vehiculos")!)
-          .electric,
-    );
+    const stored = (await page.evaluate(selectedStoredProfile)).electric;
     expect(stored.conditions.includeAc).toBe(true);
     expect(stored.vehicle.dcMaxPowerKw).toBeNull();
     expect(stored.vehicle.acOnly).toBe(true);
@@ -509,11 +524,9 @@ test.describe("planificador eléctrico integrado", () => {
     // Recuperación real desde localStorage, no solo el estado del diálogo.
     await page.reload();
     await expect(
-      page.getByRole("button", { name: /Vehículo: Eléctrico/ }),
+      page.getByRole("button", { name: /Vehículo: .*Eléctrico/ }),
     ).toBeVisible();
-    const stored = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem("fuelshift:planificador:vehiculos")!),
-    );
+    const stored = await page.evaluate(selectedStoredProfile);
     expect(stored.electric.tariffs[0]).toMatchObject({
       pricePerKwh: 0.45,
       sessionFeeEuros: 0.25,
@@ -598,7 +611,7 @@ test.describe("planificador eléctrico integrado", () => {
       "recargas",
     );
     await expect(
-      page.getByRole("button", { name: /Vehículo: Eléctrico/ }),
+      page.getByRole("button", { name: /Vehículo: .*Eléctrico/ }),
     ).toBeVisible();
     const benchmark = await page.evaluate(() => {
       const frames = (
@@ -760,7 +773,7 @@ test.describe("planificador eléctrico integrado", () => {
     expect(log.confirmations).toHaveLength(1);
   });
 
-  test("conserva perfil de combustión y eléctrico al cambiar de tipo", async ({
+  test("conserva los perfiles de combustión y eléctrico al cambiar de uno a otro", async ({
     page,
     context,
   }) => {
@@ -769,25 +782,30 @@ test.describe("planificador eléctrico integrado", () => {
     await setVehicle(page, { tank: "55", consumption: "7,2" });
     await configureElectric(page);
     await openVehicle(page);
+    const profiles = dialog(page).getByRole("radio");
+    await expect(profiles).toHaveCount(2);
     await dialog(page)
-      .getByLabel("Tipo de vehículo")
-      .selectOption("combustion");
+      .getByRole("radio", { name: /Mi coche/ })
+      .check();
     await expect(dialog(page).getByLabel(/^Depósito/)).toHaveValue("55");
     await expect(dialog(page).getByLabel(/Consumo medio/)).toHaveValue("7,2");
     await dialog(page)
-      .getByRole("button", { name: "Guardar vehículo" })
-      .click();
-    await openVehicle(page);
-    await dialog(page).getByLabel("Tipo de vehículo").selectOption("electric");
+      .getByRole("radio", { name: /Mi eléctrico/ })
+      .check();
     await expect(dialog(page).getByLabel(/^Batería útil/)).toHaveValue("60");
     await dialog(page)
-      .getByRole("button", { name: "Guardar vehículo" })
+      .getByRole("button", { name: "Cerrar sin guardar" })
       .click();
+    await expect(dialog(page)).toBeHidden();
     await page.reload();
+    await expect(
+      page.getByRole("button", { name: /Vehículo: Mi eléctrico/ }),
+    ).toBeVisible();
+    await expect(page.locator("#route-departure-level")).toHaveValue("75");
     await openVehicle(page);
-    await expect(dialog(page).getByLabel("Tipo de vehículo")).toHaveValue(
-      "electric",
-    );
+    await expect(
+      dialog(page).getByRole("radio", { name: /Mi eléctrico/ }),
+    ).toBeChecked();
     await expect(dialog(page).getByLabel(/^Batería útil/)).toHaveValue("60");
   });
 
