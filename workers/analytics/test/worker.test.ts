@@ -2,12 +2,18 @@ import { readFile } from "node:fs/promises";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { handle, MAX_EVENT_BYTES } from "../src/index";
+import analyticsWorker, {
+  createIsolateBudget,
+  handle,
+  MAX_BATCH_BYTES,
+} from "../src/index";
 import type { Env } from "../src/types";
 
 const ORIGIN = "https://fuelshift.example";
 const ENDPOINT = "https://analytics.example/eventos";
 const EVENT = { event: "page_view", page: "mapa", detail: "shown" };
+const BATCH = { events: [{ ...EVENT, count: 2 }] };
+const batchOf = (event: unknown) => ({ events: [event] });
 
 function configured() {
   const writeDataPoint = vi.fn();
@@ -19,10 +25,10 @@ function configured() {
   return { env, writeDataPoint };
 }
 
-function request(body: unknown = EVENT, headers: HeadersInit = {}): Request {
+function request(body: unknown = BATCH, headers: HeadersInit = {}): Request {
   return new Request(ENDPOINT, {
     method: "POST",
-    headers: { Origin: ORIGIN, "Content-Type": "application/json", ...headers },
+    headers: { Origin: ORIGIN, "Content-Type": "text/plain", ...headers },
     body: JSON.stringify(body),
   });
 }
@@ -96,6 +102,7 @@ describe("Worker de analítica desactivado y cerrado", () => {
       "Content-Type",
     );
     expect(response.headers.get("Access-Control-Allow-Credentials")).toBeNull();
+    expect(response.headers.get("Access-Control-Max-Age")).toBe("7200");
     expect(writeDataPoint).not.toHaveBeenCalled();
   });
 
@@ -107,11 +114,30 @@ describe("Worker de analítica desactivado y cerrado", () => {
   });
 });
 
+describe("Punto de entrada del runtime", () => {
+  it("ignora el ExecutionContext y usa el presupuesto propio del isolate", async () => {
+    const { env, writeDataPoint } = configured();
+    const ctx = {
+      waitUntil: vi.fn(),
+      passThroughOnException: vi.fn(),
+      props: {},
+    };
+    // Misma firma que usa Cloudflare: request, env y contexto de ejecución.
+    const fetch = analyticsWorker.fetch as (
+      ...args: unknown[]
+    ) => Promise<Response>;
+    const response = await fetch(request(), env, ctx);
+    expect(response.status).toBe(204);
+    expect(writeDataPoint).toHaveBeenCalledOnce();
+    expect(ctx.waitUntil).not.toHaveBeenCalled();
+  });
+});
+
 describe("Contrato y privacidad de eventos", () => {
-  it("guarda exclusivamente las tres etiquetas del contrato y devuelve 204 sin cookies", async () => {
+  it("guarda exclusivamente las tres etiquetas y el recuento, y devuelve 204 sin cookies", async () => {
     const { env, writeDataPoint } = configured();
     const response = await handle(
-      request(EVENT, {
+      request(BATCH, {
         "CF-Connecting-IP": "192.0.2.1",
         "User-Agent": "privado",
         Cookie: "identificador=privado",
@@ -122,6 +148,7 @@ describe("Contrato y privacidad de eventos", () => {
     expect(response.status).toBe(204);
     expect(writeDataPoint).toHaveBeenCalledExactlyOnceWith({
       blobs: ["page_view", "mapa", "shown"],
+      doubles: [2],
     });
     expect(response.headers.get("Set-Cookie")).toBeNull();
     expect(response.headers.get("Cache-Control")).toBe("no-store");
@@ -129,12 +156,14 @@ describe("Contrato y privacidad de eventos", () => {
   });
 
   it.each([
-    { ...EVENT, address: "una dirección" },
-    { ...EVENT, coordinates: [40, -3] },
-    { ...EVENT, timestamp: Date.now() },
-    { ...EVENT, event: "arbitrario" },
-    { ...EVENT, detail: "fuel" },
-    { ...EVENT, page: "/?direccion=privada" },
+    batchOf({ ...EVENT, count: 1, address: "una dirección" }),
+    batchOf({ ...EVENT, count: 1, coordinates: [40, -3] }),
+    batchOf({ ...EVENT, count: 1, timestamp: Date.now() }),
+    batchOf({ ...EVENT, count: 1, event: "arbitrario" }),
+    batchOf({ ...EVENT, count: 1, detail: "fuel" }),
+    batchOf({ ...EVENT, count: 1, page: "/?direccion=privada" }),
+    batchOf({ ...EVENT, count: 1000 }),
+    EVENT,
     null,
   ])(
     "rechaza campos libres y combinaciones ajenas al contrato",
@@ -147,29 +176,57 @@ describe("Contrato y privacidad de eventos", () => {
 
   it.each(["DNT", "Sec-GPC"])("respeta %s sin persistir", async (header) => {
     const { env, writeDataPoint } = configured();
-    const input = request(EVENT, { [header]: "1" });
+    const input = request(BATCH, { [header]: "1" });
     expect((await handle(input, env)).status).toBe(204);
     expect(input.bodyUsed).toBe(false);
     expect(writeDataPoint).not.toHaveBeenCalled();
   });
 
-  it("rechaza parámetros de URL y tipos que no sean JSON", async () => {
+  it("rechaza parámetros de URL y tipos ajenos a texto o JSON", async () => {
     const { env, writeDataPoint } = configured();
     expect(
       (await handle(new Request(`${ENDPOINT}?address=privada`, request()), env))
         .status,
     ).toBe(400);
     expect(
-      (await handle(request(EVENT, { "Content-Type": "text/plain" }), env))
-        .status,
+      (
+        await handle(
+          request(BATCH, {
+            "Content-Type": "application/x-www-form-urlencoded",
+          }),
+          env,
+        )
+      ).status,
     ).toBe(400);
     expect(writeDataPoint).not.toHaveBeenCalled();
+    expect(
+      (
+        await handle(
+          request(BATCH, { "Content-Type": "application/json" }),
+          env,
+        )
+      ).status,
+    ).toBe(204);
+  });
+
+  it("agota el tope del isolate sin leer el cuerpo ni escribir", async () => {
+    const { env, writeDataPoint } = configured();
+    let time = 0;
+    const budget = createIsolateBudget(2, () => time);
+    expect((await handle(request(), env, budget)).status).toBe(204);
+    expect((await handle(request(), env, budget)).status).toBe(204);
+    const blocked = request();
+    expect((await handle(blocked, env, budget)).status).toBe(429);
+    expect(blocked.bodyUsed).toBe(false);
+    expect(writeDataPoint).toHaveBeenCalledTimes(2);
+    time += 60_000;
+    expect((await handle(request(), env, budget)).status).toBe(204);
   });
 
   it("rechaza un tamaño declarado excesivo sin consumir el cuerpo", async () => {
     const { env, writeDataPoint } = configured();
-    const input = request(EVENT, {
-      "Content-Length": String(MAX_EVENT_BYTES + 1),
+    const input = request(BATCH, {
+      "Content-Length": String(MAX_BATCH_BYTES + 1),
     });
     expect((await handle(input, env)).status).toBe(413);
     expect(input.bodyUsed).toBe(false);
@@ -179,7 +236,7 @@ describe("Contrato y privacidad de eventos", () => {
   it("limita los bytes reales incluso sin Content-Length y con Unicode", async () => {
     const { env, writeDataPoint } = configured();
     expect(
-      (await handle(request({ ...EVENT, extra: "😀".repeat(100) }), env))
+      (await handle(request({ ...BATCH, extra: "😀".repeat(1100) }), env))
         .status,
     ).toBe(413);
     expect(writeDataPoint).not.toHaveBeenCalled();
@@ -189,7 +246,7 @@ describe("Contrato y privacidad de eventos", () => {
     const { env, writeDataPoint } = configured();
     const input = new Request(ENDPOINT, {
       method: "POST",
-      headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+      headers: { Origin: ORIGIN, "Content-Type": "text/plain" },
       body: "{",
     });
     expect((await handle(input, env)).status).toBe(400);

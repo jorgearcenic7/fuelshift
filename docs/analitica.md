@@ -49,7 +49,9 @@ interpretar ausencia de datos como ausencia de uso.
    privado. No añadir el token a variables `NEXT_PUBLIC_*`, logs o archivos.
 
 La web no envía etiquetas fuera del catálogo ni reintenta. Máximo 60 eventos por
-carga y dos segundos para repetir el mismo. Son métricas de uso observado; ni
+carga y dos segundos para repetir el mismo. Los eventos se agrupan en lotes que
+salen al ocultar la página, a los 15 s o con 30 combinaciones; un lote que no llega
+se pierde sin reintento. Son métricas de uso observado; ni
 personas únicas ni acciones exhaustivas. Comparador cuenta ediciones observadas,
 no simulaciones financieras independientes. Un plan calculado no es un viaje.
 
@@ -61,7 +63,11 @@ Revisar las cuotas compartidas de cuenta, las escrituras y las consultas del
 dataset en Cloudflare; los límites de cliente no frenan clientes hostiles.
 
 Desactivar primero el Worker (`ANALYTICS_ENABLED=false`) ante abuso o proximidad a
-cuota. Retirar también el flag del build y volver a publicar solo con autorización;
+cuota. Si la avalancha continúa, poner `workers_dev = false` en
+`workers/analytics/wrangler.toml` y redesplegar: según la documentación de
+Cloudflare desactiva esa ruta (no las URL de versión o vista previa), aunque no
+aclara si las peticiones posteriores dejan de contar. Desactivarla solo en el panel
+no basta: el siguiente despliegue la reactivaría. Retirar también el flag del build y volver a publicar solo con autorización;
 para CWA, retirar su flag y la configuración manual. Las páginas ya abiertas pueden
 conservar su script hasta recargar. Los datos existentes caducan según el proveedor;
 no afirmar que apagar el servicio elimina retroactivamente la información.

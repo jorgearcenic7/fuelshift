@@ -7,8 +7,11 @@ import { pathToFileURL } from "node:url";
 const API = "https://api.cloudflare.com/client/v4";
 const MAX_RESPONSE_BYTES = 32 * 1024;
 const DATABASE_LIMIT_BYTES = 500_000_000;
-// Misma capacidad aprobada que FEEDBACK_POLICY.maxStoredSuggestions (ADR 0015).
-const MAX_STORED_SUGGESTIONS = 5_000;
+// Mismos valores que FEEDBACK_POLICY (ADR 0015); una prueba comprueba que coinciden.
+export const MAX_STORED_SUGGESTIONS = 5_000;
+// Aviso temprano: el informe es público, así que solo dice que se superó el
+// umbral, nunca el recuento exacto. La cifra se consulta en privado (estado.sql).
+export const WARN_STORED_SUGGESTIONS = 4_000;
 const RETENTION_FIELDS = [
   "sugerencias_fuera_de_plazo",
   "correos_fuera_de_plazo",
@@ -130,16 +133,19 @@ export async function auditFeedback(
     if (storedSuggestions === null)
       throw new Error("Recuento de capacidad inválido");
     const full = storedSuggestions >= MAX_STORED_SUGGESTIONS;
+    const near = storedSuggestions >= WARN_STORED_SUGGESTIONS;
     checks.push({
       name: "Capacidad D1",
-      ok: ratio < 0.7 && !full,
+      ok: ratio < 0.7 && !near,
       detail: full
         ? "Se alcanzó el techo de 5000 sugerencias conservadas. La recepción requiere liberar capacidad conforme a la política."
-        : ratio >= 0.85
-          ? "D1 alcanza al menos el 85 % del límite por base de Free. Requiere intervención."
-          : ratio >= 0.7
-            ? "D1 alcanza al menos el 70 % del límite por base de Free. Revisar crecimiento."
-            : "D1 está por debajo del aviso del 70 % del límite por base de Free.",
+        : near
+          ? "Las sugerencias conservadas superan el aviso de 4000 (80 % del techo). Revisar la bandeja privada y liberar capacidad conforme a la política."
+          : ratio >= 0.85
+            ? "D1 alcanza al menos el 85 % del límite por base de Free. Requiere intervención."
+            : ratio >= 0.7
+              ? "D1 alcanza al menos el 70 % del límite por base de Free. Revisar crecimiento."
+              : "D1 está por debajo del aviso del 70 % del límite por base de Free.",
     });
   } catch {
     checks.push({

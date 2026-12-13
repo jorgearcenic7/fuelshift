@@ -18,6 +18,8 @@ export const FEEDBACK_POLICY = {
   globalPerDay: 300,
   /** Techo de sugerencias conservadas, de cualquier estado (ADR 0015). */
   maxStoredSuggestions: 5_000,
+  /** Aviso de la auditoría privada (80 % del techo); no limita la recepción. */
+  warnStoredSuggestions: 4_000,
   /** Sugerencias: se borran pasado este plazo. */
   retentionDays: 365,
   /** Correos: se eliminan antes que el mensaje. */

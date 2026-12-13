@@ -19,6 +19,13 @@ La [ADR 0015](0015-capacidad-sugerencias.md), aprobada después, añade el techo
 atómico de 5000 sugerencias conservadas. No modifica los plazos ni autoriza la
 activación pendiente de esta decisión.
 
+Recursos creados por el propietario (diciembre de 2026): D1 `fuelshift-sugerencias`
+con jurisdicción UE y migración 0001; widget Turnstile gestionado sin
+pre-clearance; secretos `TURNSTILE_SECRET_KEY` y `VISITOR_SALT`; Worker desplegado
+con `FEEDBACK_ENABLED=false` (OPTIONS 204 y POST 503 comprobados) y cron de purga
+registrado. El formulario sigue apagado: faltan los puntos de privacidad pendientes
+de la revisión del 13-12-2026 y la autorización expresa de activación.
+
 ## Contexto
 
 La web es estática ([ADR 0001](0001-exportacion-estatica.md)) y no tiene base de
@@ -357,6 +364,23 @@ Lo que sigue es lo que dicen los documentos, no una conclusión jurídica.
 6. **Jurisdicción UE de D1:** si está disponible y es gratuita (D2), cambia la
    frase sobre la ubicación.
 
+### Revisión del 13-12-2026 con fuentes oficiales
+
+Solo se da por resuelto lo que acredita un hecho o un texto oficial leído ese día.
+
+| Punto                          | Estado                            | Evidencia                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. DPA en cuenta Free          | **Pendiente** (propietario)       | DPA v6.4 (3-4-2026) «forms part of the Main Agreement», que puede ser el «Self-Serve Subscription Agreement»; no menciona el plan Free. Recomendación: aceptarlo o descargarlo expresamente en el panel si se ofrece                                                                                                                                                                                                                                                                     |
+| 2. Roles e interés legítimo    | **Pendiente** (decisión jurídica) | Anexo de Turnstile (18-6-2025): encargado para detectar robots y «data controller» para mejorarlo, con interés legítimo propio; el cliente determina la base del primer tratamiento                                                                                                                                                                                                                                                                                                      |
+| 3. Transferencias de Turnstile | **Evidencia parcial**             | El anexo se declara complementario de la política general. La [política](https://www.cloudflare.com/privacypolicy/) (4-11-2025, §7) se ampara en el Marco de Privacidad UE-EE. UU. y, si decae, en cláusulas tipo; el DPA (§6.4) declara cumplir el Marco. El listado oficial del Marco no se pudo leer sin navegador: comprobarlo en dataprivacyframework.gov                                                                                                                           |
+| 4. Cookies y almacenamiento    | **Pendiente de prueba**           | La documentación de [pre-clearance de Turnstile](https://developers.cloudflare.com/turnstile/concepts/pre-clearance-support/) (redirige a «Clearance») (23-10-2026) indica que el widget emite por defecto un token de un solo uso y solo con pre-clearance añade `cf_clearance`. El widget se creó sin pre-clearance. Ninguna página afirma que no use ningún almacenamiento: decide la prueba controlada de [operación](../sugerencias-operacion.md#prueba-controlada-del-widget-real) |
+| 5. Bases jurídicas             | **Pendiente** (decisión jurídica) | Art. 22.2 LSSI (versión de 11-5-2014) exime el acceso «estrictamente necesario» para un servicio «expresamente solicitado». La guía de cookies de la AEPD (julio de 2023) se identificó, pero su PDF no se pudo extraer en esta revisión: no se cita su contenido                                                                                                                                                                                                                        |
+| 6. Jurisdicción UE de D1       | **Resuelto**                      | Base creada con `--jurisdiction=eu`. El texto propuesto deja de llevar corchetes en ese punto                                                                                                                                                                                                                                                                                                                                                                                            |
+
+Ninguna de estas fuentes sustituye una conclusión jurídica. Activar el formulario
+exige que el propietario decida expresamente los puntos 1, 2, 3 y 5 y que la prueba
+del punto 4 no contradiga el texto publicado.
+
 ### Texto propuesto para `/privacidad` (no publicado)
 
 Se publicará en el mismo cambio que active el servicio, tras resolver los puntos
@@ -380,7 +404,7 @@ anteriores. Los corchetes marcan lo que depende de ellos.
 > y después desaparece.
 >
 > **Destinatarios.** Cloudflare, como encargado del tratamiento, aloja el servicio
-> y la base de datos [en la Unión Europea]. Antes de enviar, Cloudflare Turnstile
+> y la base de datos, creada con jurisdicción de la Unión Europea. Antes de enviar, Cloudflare Turnstile
 > comprueba que no eres un robot. Para ello trata señales técnicas como tu IP, la
 > huella TLS y el agente de usuario. Lo hace como encargado y, para mejorar
 > Turnstile, como responsable independiente con base en su interés legítimo

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { auditFeedback } from "../scripts/audit.mjs";
+import {
+  auditFeedback,
+  MAX_STORED_SUGGESTIONS,
+  WARN_STORED_SUGGESTIONS,
+} from "../scripts/audit.mjs";
 import { FEEDBACK_POLICY } from "../src/policy";
 
 const env = {
@@ -80,15 +84,34 @@ describe("auditoría privada opcional", () => {
     },
   );
 
-  it("vigila el techo aprobado de sugerencias incluso con pocos bytes", async () => {
-    const count = FEEDBACK_POLICY.maxStoredSuggestions;
-    const available = await auditFeedback(env, {
+  it("comparte umbrales con la política del Worker", () => {
+    expect(MAX_STORED_SUGGESTIONS).toBe(FEEDBACK_POLICY.maxStoredSuggestions);
+    expect(WARN_STORED_SUGGESTIONS).toBe(FEEDBACK_POLICY.warnStoredSuggestions);
+  });
+
+  it("avisa desde 4000 sin publicar el recuento exacto", async () => {
+    const warn = FEEDBACK_POLICY.warnStoredSuggestions;
+    const below = await auditFeedback(env, {
       fetchImpl: fetcher(10_000, {
         ...counters,
-        sugerencias_conservadas: count - 1,
+        sugerencias_conservadas: warn - 1,
       }),
     });
-    expect(available.checks[1]?.ok).toBe(true);
+    expect(below.checks[1]?.ok).toBe(true);
+    const near = await auditFeedback(env, {
+      fetchImpl: fetcher(10_000, {
+        ...counters,
+        sugerencias_conservadas: 4321,
+      }),
+    });
+    expect(near.ok).toBe(false);
+    expect(near.checks[1]?.ok).toBe(false);
+    expect(near.checks[1]?.detail).toContain("aviso de 4000");
+    expect(near.checks[1]?.detail).not.toContain("4321");
+  });
+
+  it("vigila el techo aprobado de sugerencias incluso con pocos bytes", async () => {
+    const count = FEEDBACK_POLICY.maxStoredSuggestions;
     const full = await auditFeedback(env, {
       fetchImpl: fetcher(10_000, {
         ...counters,

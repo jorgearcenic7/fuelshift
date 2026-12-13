@@ -23,3 +23,6 @@ export function auditFeedback(
     fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
   },
 ): Promise<FeedbackAuditReport>;
+
+export const MAX_STORED_SUGGESTIONS: number;
+export const WARN_STORED_SUGGESTIONS: number;

@@ -1,8 +1,8 @@
 # Worker de sugerencias de FuelShift (ADR docs/decisions/0013-sugerencias.md).
-# No se despliega desde la CI ni hay workflow que lo haga. Desactivado por defecto: el
-# interruptor solo lo cambia el propietario tras crear los recursos y aprobar la
-# política de privacidad. Plan Workers Free: superar un límite produce errores, no
-# cargos (verificado en la documentación oficial; véase la ADR).
+# No se despliega desde la CI ni hay workflow que lo haga. El propietario lo
+# despliega a mano, con el interruptor apagado hasta aprobar la política de
+# privacidad. Plan Workers Free: superar un límite produce errores, no cargos
+# (verificado en la documentación oficial; véase la ADR).
 name = "fuelshift-sugerencias"
 main = "src/index.ts"
 # Misma fecha que el Worker de rutas, soportada por el Wrangler del repositorio.
@@ -19,12 +19,13 @@ ALLOWED_ORIGINS = "https://fuelshift.pages.dev"
 [observability]
 enabled = false
 
-# Base de datos aún no creada. Al aprobarse: npx wrangler d1 create fuelshift-sugerencias
-# y sustituir el identificador. Con este valor el despliegue falla, de forma intencionada.
+# Base creada por el propietario con jurisdicción UE (--jurisdiction=eu)
+# y migración 0001 aplicada. El identificador no es secreto: sin token de la cuenta
+# no permite leer ni escribir. La jurisdicción no se puede cambiar después.
 [[d1_databases]]
 binding = "FEEDBACK_DB"
 database_name = "fuelshift-sugerencias"
-database_id = "pendiente-de-crear"
+database_id = "da5234b7-c9e2-45d6-ac0c-d207308216f1"
 migrations_dir = "migrations"
 
 # Purga horaria de la política de conservación (FEEDBACK_POLICY.purgeEveryHours).

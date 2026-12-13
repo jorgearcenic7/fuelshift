@@ -18,5 +18,7 @@ consultar [ADR 0013](../../docs/decisions/0013-sugerencias.md).
   debe coincidir con `crons` de `wrangler.toml` (lo comprueba una prueba).
 - Probar con `npm test -- workers/feedback/test` desde la raíz, con D1 simulado
   sobre SQLite de Node y Turnstile simulado. No usar claves ni recursos reales.
-- No crear la base de datos, el widget ni los secretos, ni desplegar, sin
-  autorización expresa del propietario.
+- La base D1 (jurisdicción UE), el widget y los secretos ya existen y los gestiona
+  el propietario. No recrearlos, no cambiar `database_id` ni la jurisdicción, no
+  leer secretos y no desplegar ni cambiar `FEEDBACK_ENABLED` sin autorización
+  expresa del propietario.

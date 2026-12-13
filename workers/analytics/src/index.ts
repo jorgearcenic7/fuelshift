@@ -1,8 +1,41 @@
-import { parseAnalyticsEvent } from "../../../src/domain/analytics";
+import { parseAnalyticsBatch } from "../../../src/domain/analytics";
 
 import type { Env } from "./types";
 
-export const MAX_EVENT_BYTES = 256;
+/** 30 combinaciones agrupadas ocupan unos 2,5 kB; el resto se rechaza. */
+export const MAX_BATCH_BYTES = 4096;
+/**
+ * Tope aproximado de lotes por isolate y minuto, sin IP ni almacenamiento.
+ * No evita que una avalancha consuma peticiones de la cuota diaria compartida
+ * (cada invocación cuenta igual); acota escrituras en Analytics Engine y CPU.
+ */
+export const MAX_BATCHES_PER_MINUTE = 120;
+
+export interface IsolateBudget {
+  take(): boolean;
+}
+
+export function createIsolateBudget(
+  limit = MAX_BATCHES_PER_MINUTE,
+  now: () => number = Date.now,
+): IsolateBudget {
+  let windowStart = 0;
+  let used = 0;
+  return {
+    take() {
+      const time = now();
+      if (time - windowStart >= 60_000) {
+        windowStart = time;
+        used = 0;
+      }
+      if (used >= limit) return false;
+      used += 1;
+      return true;
+    },
+  };
+}
+
+const isolateBudget = createIsolateBudget();
 
 function corsFor(origin: string | null, env: Env): Record<string, string> {
   const allowed = (env.ALLOWED_ORIGINS ?? "")
@@ -14,6 +47,9 @@ function corsFor(origin: string | null, env: Env): Record<string, string> {
         "Access-Control-Allow-Origin": origin,
         "Access-Control-Allow-Methods": "POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
+        // El cliente envía text/plain sin preflight; si un navegador lo hace,
+        // se reutiliza durante dos horas en vez de duplicar cada petición.
+        "Access-Control-Max-Age": "7200",
         Vary: "Origin",
       }
     : { Vary: "Origin" };
@@ -33,17 +69,17 @@ function reply(status: number, cors: Record<string, string>): Response {
 async function readEvent(request: Request): Promise<unknown> {
   const declared = request.headers.get("Content-Length");
   if (declared !== null && !/^\d+$/.test(declared)) throw new Error("invalid");
-  if (declared !== null && Number(declared) > MAX_EVENT_BYTES)
+  if (declared !== null && Number(declared) > MAX_BATCH_BYTES)
     throw new Error("oversized");
   if (!request.body) throw new Error("invalid");
   const reader = request.body.getReader();
-  const bytes = new Uint8Array(MAX_EVENT_BYTES);
+  const bytes = new Uint8Array(MAX_BATCH_BYTES);
   let length = 0;
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      if (length + value.byteLength > MAX_EVENT_BYTES) {
+      if (length + value.byteLength > MAX_BATCH_BYTES) {
         await reader.cancel();
         throw new Error("oversized");
       }
@@ -58,7 +94,11 @@ async function readEvent(request: Request): Promise<unknown> {
   );
 }
 
-export async function handle(request: Request, env: Env): Promise<Response> {
+export async function handle(
+  request: Request,
+  env: Env,
+  budget: IsolateBudget = isolateBudget,
+): Promise<Response> {
   const url = new URL(request.url);
   const cors = corsFor(request.headers.get("Origin"), env);
   if (url.pathname !== "/eventos") return reply(404, cors);
@@ -70,13 +110,12 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     return reply(503, cors);
   if (!cors["Access-Control-Allow-Origin"]) return reply(403, cors);
   if (url.search || url.hash) return reply(400, cors);
-  if (
-    request.headers
-      .get("Content-Type")
-      ?.split(";", 1)[0]
-      .trim()
-      .toLowerCase() !== "application/json"
-  )
+  const type = request.headers
+    .get("Content-Type")
+    ?.split(";", 1)[0]
+    .trim()
+    .toLowerCase();
+  if (type !== "text/plain" && type !== "application/json")
     return reply(400, cors);
   // Respeta también las señales de privacidad de un cliente que invoque la API directamente.
   if (
@@ -84,28 +123,37 @@ export async function handle(request: Request, env: Env): Promise<Response> {
     request.headers.get("DNT") === "1"
   )
     return reply(204, cors);
-  let event;
+  if (!budget.take()) return reply(429, cors);
+  let events;
   try {
-    event = parseAnalyticsEvent(await readEvent(request));
+    events = parseAnalyticsBatch(await readEvent(request));
   } catch (error) {
     return reply(
       error instanceof Error && error.message === "oversized" ? 413 : 400,
       cors,
     );
   }
-  if (!event) return reply(400, cors);
+  if (!events) return reply(400, cors);
   try {
-    // Solo tres etiquetas enumeradas. Nunca se leen IP, UA, cookies ni Referer.
-    // La API confirma la aceptación local; Analytics Engine persiste en segundo plano.
-    env.ANALYTICS.writeDataPoint({
-      blobs: [event.event, event.page, event.detail],
-    });
+    // Tres etiquetas enumeradas y el recuento. Nunca se leen IP, UA, cookies ni
+    // Referer. Máximo 30 puntos, por debajo de los 250 por invocación. La API
+    // confirma la aceptación local; Analytics Engine persiste en segundo plano.
+    for (const item of events)
+      env.ANALYTICS.writeDataPoint({
+        blobs: [item.event, item.page, item.detail],
+        doubles: [item.count],
+      });
   } catch {
     return reply(503, cors);
   }
   return reply(204, cors);
 }
 
-const analyticsWorker = { fetch: handle };
+// El runtime llama a fetch(request, env, ctx): sin este envoltorio, el
+// ExecutionContext ocuparía el lugar del presupuesto del isolate.
+const analyticsWorker = {
+  fetch: (request: Request, env: Env): Promise<Response> =>
+    handle(request, env),
+};
 
 export default analyticsWorker;

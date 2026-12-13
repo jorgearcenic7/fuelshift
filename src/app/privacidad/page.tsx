@@ -204,7 +204,8 @@ export default function PrivacidadPage() {
             {eventsEnabled ? (
               <p>
                 El colector de FuelShift registra únicamente tres etiquetas de
-                un catálogo cerrado: acción, sección de la web y categoría.
+                un catálogo cerrado (acción, sección de la web y categoría) y
+                cuántas veces se repitió cada combinación en un mismo envío.
                 Permite contar filtros, búsquedas sin resultados, planes
                 calculados, estrategias y errores funcionales. No envía
                 direcciones, coordenadas, texto de búsquedas, importes,
@@ -241,8 +242,9 @@ export default function PrivacidadPage() {
               con el responsable.
             </p>
             <p>
-              Cloudflare aloja el Worker y D1 como encargado del tratamiento.
-              Para evitar abusos, Turnstile trata señales como IP, huella TLS y
+              Cloudflare aloja el Worker y D1 como encargado del tratamiento. La
+              base de datos D1 está creada con jurisdicción de la UE. Para
+              evitar abusos, Turnstile trata señales como IP, huella TLS y
               navegador; Cloudflare también actúa como responsable independiente
               al mejorar su detección de robots. Consulta su{" "}
               <External href="https://www.cloudflare.com/turnstile-privacy-policy/">

@@ -1,8 +1,23 @@
 # Operación de sugerencias
 
-El servicio permanece **desactivado**. Esta guía prepara la operación del sistema
-de la [ADR 0013](decisions/0013-sugerencias.md); no acredita recursos creados ni
-autoriza activarlos. No hay panel propio, lectura pública ni correo saliente.
+El servicio permanece **desactivado**. Esta guía describe la operación del sistema
+de la [ADR 0013](decisions/0013-sugerencias.md) y no autoriza activarlo. No hay
+panel propio, lectura pública ni correo saliente.
+
+**Estado (diciembre de 2026).** El propietario ha completado los pasos 2 a 5 y el
+despliegue del Worker apagado:
+
+| Recurso                    | Estado                                                                                                                  |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| D1 `fuelshift-sugerencias` | Jurisdicción UE, `database_id = da5234b7-c9e2-45d6-ac0c-d207308216f1`, migración 0001 aplicada                          |
+| Turnstile                  | Widget gestionado, sin pre-clearance                                                                                    |
+| Secretos del Worker        | `TURNSTILE_SECRET_KEY` y `VISITOR_SALT` configurados (no se leen ni se guardan aquí)                                    |
+| Worker                     | `https://fuelshift-sugerencias.jorgearcenic7.workers.dev`, `FEEDBACK_ENABLED=false`; OPTIONS 204 y POST 503 comprobados |
+| Cron de purga              | Registrado (`17 * * * *`)                                                                                               |
+
+Quedan el paso 1 (puntos de privacidad, véase la revisión del 13-12-2026 en la ADR),
+la [prueba controlada del widget](#prueba-controlada-del-widget-real) y los pasos 6
+a 8. El identificador de D1 no es secreto: sin un token de la cuenta no da acceso.
 
 ## Activación por el propietario
 
@@ -63,6 +78,37 @@ autoriza activarlos. No hay panel propio, lectura pública ni correo saliente.
    El preflight comprueba disponibilidad/CORS; **no verifica D1, Turnstile ni purga**.
    La auditoría privada opcional del apartado siguiente requiere una autorización
    distinta para la credencial de lectura; no se activa con esas dos variables.
+
+## Prueba controlada del widget real
+
+Objetivo: comprobar qué guarda el widget real en el navegador antes de publicar
+cualquier frase sobre cookies (ADR 0013, punto 4). No activa el Worker, no envía
+el token a ningún servidor y no escribe en D1.
+
+1. En el panel de Turnstile, añadir **temporalmente** `localhost` a los hostnames
+   del widget. Anotar la hora; retirarlo al terminar.
+2. En una sesión privada de Chrome y otra de Firefox, abrir las DevTools
+   (Application/Almacenamiento) y ejecutar desde la raíz:
+
+   ```powershell
+   node scripts/probe-turnstile-storage.mjs <clave-de-sitio> <carpeta-de-evidencias>\turnstile.json
+   ```
+
+   El script abre Chromium con una página local en `http://localhost:8788` que solo
+   carga el widget. Registra cookies de todos los dominios, `localStorage`,
+   `sessionStorage` e IndexedDB de la página y de los marcos accesibles en tres
+   momentos: antes de cargar el script, con el widget mostrado y tras obtener el
+   token. Nunca imprime el token, solo su longitud. Si el desafío no se supera en un
+   navegador automatizado, repetir los mismos pasos a mano en ambos navegadores.
+
+3. Guardar el JSON y capturas de DevTools en la carpeta de evidencias del trabajo.
+4. Retirar `localhost` del widget y confirmar en el panel que solo queda el dominio
+   de producción.
+
+Lectura del resultado: si aparece `cf_clearance` u otro almacenamiento, documentarlo
+y revisar la frase «No usa cookies» y la exención del art. 22.2 LSSI antes de
+activar. Si no aparece nada, la conclusión se limita a ese navegador, versión y
+fecha; no convierte la prueba en una garantía general.
 
 ## Consulta privada
 
@@ -154,8 +200,10 @@ Configuración preparada, no creada:
 
 La salida contiene `enabled`, `ok` y `checks` con `name`, `ok` y mensajes cerrados.
 El proceso devuelve código 1 si una comprobación falla. Cualquier dato vencido,
-5000 sugerencias conservadas o un tamaño desde el 70 % produce aviso; desde el
-85 % del tamaño requiere intervención. Los
+4000 sugerencias conservadas (80 % del techo) o un tamaño desde el 70 % produce
+aviso; 5000 sugerencias o desde el 85 % del tamaño requiere intervención. El informe
+de vigilancia es público: solo indica que se superó un umbral, nunca el recuento
+exacto, que se consulta con `estado.sql`. Los
 umbrales son avisos operativos, no cambios de conservación ni de presupuesto.
 Cada ejecución realiza una consulta agregada y una lectura de metadatos; no se
 consulta la bandeja completa. Un fallo de API se comunica sin incluir su cuerpo.
@@ -164,7 +212,7 @@ La auditoría **no prueba la última ejecución correcta del cron ni contabiliza
 todos los errores funcionales**. Esas comprobaciones siguen en Cron Events y en
 la inspección privada descrita arriba. No se inventa una consulta GraphQL cuyo
 contrato no se ha verificado con la cuenta real. El servicio y este auditor siguen
-apagados; ninguna credencial se ha configurado.
+apagados; no se ha configurado ninguna credencial de auditoría.
 
 ## Desactivación y rollback
 

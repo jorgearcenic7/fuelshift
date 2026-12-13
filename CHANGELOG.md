@@ -7,6 +7,20 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Preparado (V2, activación de servicios; Workers apagados)
+
+- Configuración real de D1 (jurisdicción UE) incorporada al Worker de sugerencias
+  y a la guía de operación, con el estado de los recursos creados por el propietario.
+- Aviso de la auditoría privada desde 4000 sugerencias conservadas (80 % del techo
+  de la ADR 0015), sin publicar el recuento exacto en el informe público.
+- Analítica agrupada: lotes con recuento enviados como `text/plain` sin preflight,
+  una petición por lote; el colector limita lotes por isolate y tamaño. Consultas
+  ponderadas por `double1`. Rate Limiting de Workers descartado por falta de
+  confirmación oficial de gratuidad.
+- Revisión de privacidad de las ADR 0013 y 0014 con fuentes oficiales del
+  13-12-2026; la jurisdicción UE queda resuelta y el resto sigue pendiente de
+  decisión. Prueba controlada del widget Turnstile real preparada.
+
 ### Preparado (V2, servicios y analítica; sin activación)
 
 - Consulta y auditoría privada de sugerencias: recuentos de purga y capacidad D1,

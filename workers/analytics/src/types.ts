@@ -1,6 +1,6 @@
 /** Subconjunto de Analytics Engine usado para eventos de vocabulario cerrado. */
 export interface AnalyticsEngineLike {
-  writeDataPoint(point: { blobs: string[] }): void;
+  writeDataPoint(point: { blobs: string[]; doubles: number[] }): void;
 }
 
 export interface Env {
