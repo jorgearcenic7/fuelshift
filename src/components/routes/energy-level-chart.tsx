@@ -118,7 +118,17 @@ export function EnergyLevelChart({
   })();
 
   const levelLabel = `Nivel ${storageName === "batería" ? "de la" : "del"} ${storageName}`;
-  const summary = `${levelLabel}: sales con ${formatQuantity(profile[0].fuel, unit)}, el mínimo es ${formatQuantity(minimum, unit)} (reserva ${formatQuantity(reserve, unit)}) y llegas con ${formatQuantity(profile.at(-1)!.fuel, unit)}.`;
+  // Las paradas, con el mismo número que la lista y el mapa, también para
+  // quien no ve el gráfico.
+  const stopsSummary = departures
+    .map((departure) => {
+      const arrival = profile.find(
+        (point) => point.event === "arrival" && point.stop === departure.stop,
+      );
+      return ` Parada ${departure.stop}, a ${formatKilometres(departure.distanceMeters)} de la salida: de ${formatQuantity(arrival?.fuel ?? departure.fuel, unit)} a ${formatQuantity(departure.fuel, unit)}.`;
+    })
+    .join("");
+  const summary = `${levelLabel}: sales con ${formatQuantity(profile[0].fuel, unit)}, el mínimo es ${formatQuantity(minimum, unit)} (reserva ${formatQuantity(reserve, unit)}) y llegas con ${formatQuantity(profile.at(-1)!.fuel, unit)}.${stopsSummary}`;
 
   return (
     <figure className="flex flex-col gap-1.5">

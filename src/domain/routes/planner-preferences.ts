@@ -7,12 +7,7 @@ import {
   type PersonalTariff,
 } from "@/domain/electric-trip-plan/tariffs";
 import type { ElectricTripConditions } from "@/domain/trip-plan/engines";
-import {
-  DEFAULT_ROUTE_VEHICLE,
-  parseVehicle,
-  serializeVehicle,
-  type RouteVehicle,
-} from "./vehicle";
+import { DEFAULT_ROUTE_VEHICLE, type RouteVehicle } from "./vehicle";
 
 export interface ElectricProfile {
   vehicle: ElectricVehicle;
@@ -26,6 +21,10 @@ export interface PlannerPreferences {
   electric: ElectricProfile | null;
 }
 
+/**
+ * Clave de los vehículos del planificador. La versión 1 guardaba estas
+ * preferencias; la versión 2 guarda perfiles (`vehicle-profiles.ts`).
+ */
 export const PLANNER_STORAGE_KEY = "fuelshift:planificador:vehiculos";
 export const DEFAULT_PLANNER_PREFERENCES: PlannerPreferences = {
   kind: "combustion",
@@ -62,46 +61,4 @@ export function validElectricProfile(profile: ElectricProfile): boolean {
   } catch {
     return false;
   }
-}
-
-export function parsePlannerPreferences(
-  raw: string | null,
-  legacy: string | null = null,
-): PlannerPreferences {
-  const fallback: PlannerPreferences = {
-    ...DEFAULT_PLANNER_PREFERENCES,
-    combustion: parseVehicle(legacy) ?? DEFAULT_ROUTE_VEHICLE,
-  };
-  if (!raw) return fallback;
-  try {
-    const data = JSON.parse(raw);
-    if (data.version !== 1 || !["combustion", "electric"].includes(data.kind))
-      return fallback;
-    // Cada perfil se valida por separado: uno dañado no arrastra al otro. Una
-    // combustión inválida recurre al registro heredado o al predeterminado; un
-    // perfil eléctrico inválido se descarta y se pide configurarlo de nuevo.
-    const combustion =
-      parseVehicle(JSON.stringify({ ...data.combustion, version: 2 })) ??
-      fallback.combustion;
-    const electric =
-      data.electric != null && validElectricProfile(data.electric)
-        ? (data.electric as ElectricProfile)
-        : null;
-    return { kind: data.kind, combustion, electric };
-  } catch {
-    return fallback;
-  }
-}
-
-export function serializePlannerPreferences(
-  preferences: PlannerPreferences,
-): string {
-  if (
-    !["combustion", "electric"].includes(preferences.kind) ||
-    !parseVehicle(serializeVehicle(preferences.combustion)) ||
-    (preferences.electric !== null &&
-      !validElectricProfile(preferences.electric))
-  )
-    throw new RangeError("Preferencias de vehículo inválidas");
-  return JSON.stringify({ version: 1, ...preferences });
 }

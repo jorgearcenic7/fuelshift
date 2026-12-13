@@ -5,6 +5,8 @@ import { expect, test, type Page } from "./fixtures";
 import {
   choosePlace,
   openPlanner,
+  placeInput,
+  placeSuggestions,
   planTrip,
   setVehicle,
   SMALL_TANK,
@@ -64,18 +66,17 @@ for (const viewport of VIEWPORTS) {
 
       await setVehicle(page, SMALL_TANK);
       await choosePlace(page, "Salida", "Madrid");
-      const destination = page.getByRole("searchbox", { name: "Destino" });
+      const destination = placeInput(page, "Destino");
       await destination.fill("Barcelona");
-      await destination.press("Enter");
-      await expect(
-        page.getByRole("list", { name: "Sugerencias para destino" }),
-      ).toBeVisible();
-      await shot("02-busqueda");
       await page
-        .getByRole("list", { name: "Sugerencias para destino" })
-        .getByRole("button")
-        .first()
+        .getByRole("button", { name: "Buscar direcciones para destino" })
         .click();
+      const options = placeSuggestions(page, "Destino").getByRole("option", {
+        name: /dirección del servicio externo/,
+      });
+      await expect(options.first()).toBeVisible();
+      await shot("02-busqueda");
+      await options.first().click();
 
       await page.getByRole("button", { name: "Calcular" }).click();
       await page.waitForTimeout(150);

@@ -14,7 +14,8 @@ import {
   smallStops,
 } from "@/domain/trip-plan/usefulness";
 import { ENGINE_MAX_STOPS } from "@/domain/trip-plan/vehicle";
-import { formatDuration, formatEuros } from "@/lib/format";
+import { formatDuration, formatEuros, formatPrice } from "@/lib/format";
+import { formatQuantity, type EnergyVocabulary } from "./energy";
 
 /**
  * Presentación del plan de varias paradas: qué alternativa se muestra, en qué
@@ -393,7 +394,163 @@ export function smallStopAdvice<T extends Station>(
   };
 }
 
+// --- Coste energético completo ---
+
+/**
+ * Balance energético de una alternativa en la unidad del vehículo (L, kg o
+ * kWh en batería). `fromInitial` es lo que el viaje toma de la energía que ya
+ * llevabas al salir: consumo menos compras, negativo si llegas con más.
+ */
+export interface EnergyBalance {
+  consumed: number;
+  purchased: number;
+  fromInitial: number;
+}
+
+/**
+ * Coste de toda la energía consumida en el viaje, distinto de lo pagado en
+ * las paradas. Solo se valora con precios que el cálculo ya usa:
+ * - `purchases`: sales y llegas con la misma energía, así que coincide con lo pagado.
+ * - `user-price`: la energía inicial se valora al precio que indicó el usuario.
+ * - `average-purchase-price`: estimación; todo el consumo al precio medio de
+ *   las compras de esta alternativa (`unitPrice`), incluida la energía inicial.
+ * Sin compras o con alguna compra sin precio no hay con qué valorarla.
+ */
+export type FullEnergyCost =
+  | {
+      kind: "known";
+      euros: number;
+      basis: "purchases" | "user-price" | "average-purchase-price";
+      /** Precio medio aplicado, solo con `average-purchase-price`. */
+      unitPrice: number | null;
+      balance: EnergyBalance;
+    }
+  | {
+      kind: "unknown";
+      reason: "no-purchases" | "unpriced-purchases";
+      balance: EnergyBalance;
+    };
+
+/** Diferencias menores entre consumo y compras se tratan como nulas. */
+const BALANCE_TOLERANCE = 1e-6;
+
+/**
+ * Valora un balance con lo pagado en las paradas. `purchasedEuros` es null si
+ * alguna compra no tiene precio; nunca se toma como 0.
+ */
+export function valueEnergyBalance(
+  balance: EnergyBalance,
+  purchasedEuros: number | null,
+): FullEnergyCost {
+  if (purchasedEuros === null)
+    return { kind: "unknown", reason: "unpriced-purchases", balance };
+  if (Math.abs(balance.fromInitial) <= BALANCE_TOLERANCE)
+    return {
+      kind: "known",
+      euros: purchasedEuros,
+      basis: "purchases",
+      unitPrice: null,
+      balance,
+    };
+  if (balance.purchased <= BALANCE_TOLERANCE)
+    return { kind: "unknown", reason: "no-purchases", balance };
+  const unitPrice = purchasedEuros / balance.purchased;
+  return {
+    kind: "known",
+    euros: balance.consumed * unitPrice,
+    basis: "average-purchase-price",
+    unitPrice,
+    balance,
+  };
+}
+
+/**
+ * Coste completo de una alternativa de combustión. Si el usuario ha dado
+ * precio al combustible inicial, se usa la valoración del motor
+ * (`tripEnergyCost`); si no, el precio medio pagado en sus paradas.
+ */
+export function fullEnergyCost(
+  alternative: AlternativeView<Station>,
+): FullEnergyCost {
+  const { itinerary, tripEnergyCost } = alternative;
+  const balance: EnergyBalance = {
+    consumed: itinerary.consumed,
+    purchased: itinerary.purchased,
+    fromInitial: itinerary.consumed - itinerary.purchased,
+  };
+  if (
+    tripEnergyCost.kind === "known" &&
+    Math.abs(balance.fromInitial) > BALANCE_TOLERANCE
+  )
+    return {
+      kind: "known",
+      euros: tripEnergyCost.euros,
+      basis: "user-price",
+      unitPrice: null,
+      balance,
+    };
+  return valueEnergyBalance(balance, itinerary.outlay);
+}
+
+/** Supuesto de la valoración, en una frase que acompaña siempre a la cifra. */
+export function describeFullEnergyCost(
+  cost: FullEnergyCost,
+  vocabulary: EnergyVocabulary,
+): string {
+  const { unit, storageName } = vocabulary;
+  const electric = vocabulary.source === "electric";
+  const consumed = formatQuantity(cost.balance.consumed, unit);
+  const article = electric ? "la" : "el";
+  if (cost.kind === "unknown")
+    return cost.reason === "unpriced-purchases"
+      ? `Alguna ${vocabulary.stopName} no tiene una tarifa con precio final: no se pueden valorar los ${consumed} consumidos.`
+      : `Sin compras en el viaje no hay un precio con el que valorar los ${consumed} que consumes de ${article} ${storageName}.`;
+  if (cost.basis === "purchases")
+    return `Coincide con lo pagado: sales y llegas con la misma energía en ${article} ${storageName}.`;
+  if (cost.basis === "user-price")
+    return `Incluye la energía que ya llevabas, valorada al precio que has indicado.`;
+  const price = electric
+    ? `${formatPrice(cost.unitPrice!)} € por kWh cargado en la batería, con pérdidas y cargos por sesión`
+    : `${formatPrice(cost.unitPrice!)} €/${unit}`;
+  const initial =
+    cost.balance.fromInitial > 0
+      ? `Incluye ${formatQuantity(cost.balance.fromInitial, unit)} de la energía con la que sales, valorados a ese precio porque se desconoce lo que te costaron.`
+      : `Es menor que lo pagado porque llegas con ${formatQuantity(-cost.balance.fromInitial, unit)} más de los que llevabas al salir.`;
+  return `Estimación: los ${consumed} consumidos al precio medio de las compras de este viaje (${price}). ${initial}`;
+}
+
 // --- Navegación externa ---
+
+/**
+ * Según la documentación de «Maps URLs», los navegadores móviles admiten tres
+ * puntos intermedios como máximo; el resto de plataformas, nueve.
+ */
+export const GOOGLE_MAPS_MOBILE_WAYPOINTS = 3;
+
+/** Qué datos recibe cada servicio externo y qué límites tiene. */
+export function describeNavigationHandoff(stopCount: number): {
+  google: string;
+  waze: string;
+  limit: string | null;
+} {
+  const stops =
+    stopCount === 0
+      ? ""
+      : stopCount === 1
+        ? ", de la parada"
+        : `, de las ${stopCount} paradas`;
+  return {
+    google: `Google Maps recibe las coordenadas de la salida${stops} y del destino.`,
+    waze:
+      stopCount > 0
+        ? "Waze solo recibe las de la primera parada: no admite paradas intermedias."
+        : "Waze solo recibe las del destino.",
+    limit:
+      stopCount > GOOGLE_MAPS_MOBILE_WAYPOINTS
+        ? `En el navegador del móvil, Google Maps admite como máximo ${GOOGLE_MAPS_MOBILE_WAYPOINTS} paradas intermedias y puede omitir el resto: compruébalas antes de salir.`
+        : null,
+  };
+}
 
 const fixed = (point: Coordinates) =>
   `${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`;

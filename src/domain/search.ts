@@ -46,7 +46,7 @@ export function matchRank(label: string, query: string): number | null {
 }
 
 /** `matchRank` con etiqueta y consulta ya normalizadas (sin repetir trabajo). */
-function rankNormalized(
+export function rankNormalized(
   text: string,
   normalized: string,
   tokens: readonly string[],

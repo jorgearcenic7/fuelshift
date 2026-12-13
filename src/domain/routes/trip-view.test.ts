@@ -18,15 +18,20 @@ import {
   DEFAULT_SELECTION,
   describeInfeasibility,
   describeCoverage,
+  describeFullEnergyCost,
+  describeNavigationHandoff,
   describeSaving,
   describeSmallStopAdvice,
   describeValidation,
   displayStatus,
+  fullEnergyCost,
+  GOOGLE_MAPS_MOBILE_WAYPOINTS,
   googleMapsDirectionsUrl,
   remainingValidations,
   resolveSelection,
   smallStopAdvice,
   tripPlanToGeoJSON,
+  valueEnergyBalance,
   wazeUrl,
 } from "./trip-view";
 
@@ -467,5 +472,138 @@ describe("cobertura provincial", () => {
   it("resume listas largas", () => {
     const notice = describeCoverage(["A: x", "B: x", "C: x", "D: x", "E: x"]);
     expect(notice!.message).toContain("(A, B, C y 2 más)");
+  });
+});
+
+describe("coste energético completo", () => {
+  const diesel = energyVocabulary("diesel_a");
+  const electric = energyVocabulary("electric");
+
+  it("coincide con lo pagado si sales y llegas con la misma energía", () => {
+    const cost = valueEnergyBalance(
+      { consumed: 30, purchased: 30, fromInitial: 0 },
+      45,
+    );
+    expect(cost).toMatchObject({
+      kind: "known",
+      euros: 45,
+      basis: "purchases",
+    });
+    expect(describeFullEnergyCost(cost, diesel)).toContain(
+      "Coincide con lo pagado",
+    );
+  });
+
+  it("valora el consumo al precio medio de las compras y lo rotula como estimación", () => {
+    const more = valueEnergyBalance(
+      { consumed: 40, purchased: 30, fromInitial: 10 },
+      45,
+    );
+    expect(more).toMatchObject({
+      kind: "known",
+      basis: "average-purchase-price",
+      unitPrice: 1.5,
+    });
+    if (more.kind !== "known") throw new Error("sin valorar");
+    expect(more.euros).toBeCloseTo(60, 9);
+    const text = describeFullEnergyCost(more, diesel);
+    expect(text).toMatch(/^Estimación: los 40,0 L consumidos/);
+    expect(text).toContain("1,500 €/L");
+    expect(text).toContain("Incluye 10,0 L de la energía con la que sales");
+
+    // Llegar con más de lo que se salió abarata el consumo frente a lo pagado.
+    const less = valueEnergyBalance(
+      { consumed: 20, purchased: 30, fromInitial: -10 },
+      45,
+    );
+    if (less.kind !== "known") throw new Error("sin valorar");
+    expect(less.euros).toBeCloseTo(30, 9);
+    expect(describeFullEnergyCost(less, diesel)).toContain(
+      "llegas con 10,0 L más",
+    );
+  });
+
+  it("no valora sin compras ni con compras sin precio", () => {
+    const none = valueEnergyBalance(
+      { consumed: 12, purchased: 0, fromInitial: 12 },
+      0,
+    );
+    expect(none).toMatchObject({ kind: "unknown", reason: "no-purchases" });
+    expect(describeFullEnergyCost(none, diesel)).toContain(
+      "Sin compras en el viaje",
+    );
+    const unpriced = valueEnergyBalance(
+      { consumed: 30, purchased: 20, fromInitial: 10 },
+      null,
+    );
+    expect(unpriced).toMatchObject({
+      kind: "unknown",
+      reason: "unpriced-purchases",
+    });
+    expect(describeFullEnergyCost(unpriced, electric)).toContain(
+      "Alguna recarga no tiene una tarifa con precio final",
+    );
+  });
+
+  it("deriva el coste de un plan de combustión con el balance del motor", async () => {
+    const { result } = await plan(900, 12);
+    const trip = ok(result);
+    for (const alternative of trip.front) {
+      const { itinerary } = alternative;
+      const cost = fullEnergyCost(alternative);
+      expect(cost.balance.consumed).toBe(itinerary.consumed);
+      expect(cost.balance.fromInitial).toBeCloseTo(
+        itinerary.initialFuel - itinerary.arrivalFuel,
+        9,
+      );
+      if (cost.kind !== "known") throw new Error("sin valorar");
+      // Lo mismo que valorar la energía inicial al precio medio pagado.
+      const average = itinerary.outlay / itinerary.purchased;
+      expect(cost.euros).toBeCloseTo(
+        itinerary.outlay + cost.balance.fromInitial * average,
+        9,
+      );
+    }
+  });
+
+  it("usa el precio del combustible inicial si el usuario lo indica", async () => {
+    const { result } = await plan(900, 12);
+    const priced = ok(
+      replanLocally(ok(result).session, { initialFuelPricePerUnit: 1.9 }),
+    );
+    const selected = resolveSelection(priced, DEFAULT_SELECTION)!;
+    expect(selected.tripEnergyCost.kind).toBe("known");
+    const cost = fullEnergyCost(selected);
+    expect(cost).toMatchObject({ kind: "known", basis: "user-price" });
+    if (cost.kind !== "known" || selected.tripEnergyCost.kind !== "known")
+      throw new Error("sin valorar");
+    expect(cost.euros).toBe(selected.tripEnergyCost.euros);
+  });
+
+  it("sin repostajes no inventa un precio para el combustible consumido", async () => {
+    const { result } = await plan(300, 35);
+    const selected = resolveSelection(ok(result), DEFAULT_SELECTION)!;
+    expect(fullEnergyCost(selected)).toMatchObject({
+      kind: "unknown",
+      reason: "no-purchases",
+    });
+  });
+});
+
+describe("datos que recibe cada servicio de navegación", () => {
+  it("lo dice antes de abrirlo y avisa del límite móvil de Google Maps", () => {
+    expect(describeNavigationHandoff(0)).toEqual({
+      google: "Google Maps recibe las coordenadas de la salida y del destino.",
+      waze: "Waze solo recibe las del destino.",
+      limit: null,
+    });
+    expect(describeNavigationHandoff(1).google).toContain(", de la parada");
+    expect(describeNavigationHandoff(GOOGLE_MAPS_MOBILE_WAYPOINTS).limit).toBe(
+      null,
+    );
+    const many = describeNavigationHandoff(4);
+    expect(many.google).toContain("de las 4 paradas");
+    expect(many.waze).toContain("primera parada");
+    expect(many.limit).toContain("como máximo 3 paradas intermedias");
   });
 });

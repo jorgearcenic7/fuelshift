@@ -31,9 +31,11 @@ se distinguen de los datos oficiales y de los resultados calculados por FuelShif
 - **Repostaje:** calcula el ahorro neto de acudir a una estación cercana o desviarse
   durante un viaje, descontando el combustible consumido en el desvío. Las distancias
   y los tiempos por carretera se solicitan al pulsar.
-- **Rutas:** sección con origen, destino y vehículo local. El código incorpora un
-  planificador de varias paradas para combustión y electricidad, con estrategias,
-  itinerario numerado y evolución estimada del depósito o batería.
+- **Rutas:** origen y destino con autocompletado (municipios locales sin peticiones;
+  direcciones con consultas limitadas) y perfiles de vehículo guardados en el
+  navegador. El código incorpora un planificador de varias paradas para combustión
+  y electricidad, con estrategias, itinerario numerado, evolución estimada del
+  depósito o batería y preparación de la vuelta como viaje independiente.
 - **Comparador:** gasto energético de gasolina, diésel y electricidad con consumos,
   precios y kilometraje editables. Compara energía, no coste total de propiedad;
   los valores iniciales son ejemplos y no tarifas oficiales.

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { AlertIcon, ClockIcon, RouteIcon } from "@/components/map/icons";
 import { GeoapifyAttribution } from "@/components/refuel/geoapify-attribution";
@@ -9,8 +9,11 @@ import {
 } from "@/domain/routes/energy";
 import {
   canValidate,
+  describeFullEnergyCost,
+  describeNavigationHandoff,
   describeSaving,
   describeSmallStopAdvice,
+  fullEnergyCost,
   googleMapsDirectionsUrl,
   remainingValidations,
   STATUS_COPY,
@@ -19,12 +22,13 @@ import {
   alternativeForStrategy,
   wazeUrl,
   type DisplayStatus,
+  type FullEnergyCost,
   type SmallStopAdvice,
   type TripNotice,
   type TripSelection,
   type ValidationAttempt,
 } from "@/domain/routes/trip-view";
-import type { Station } from "@/domain/stations";
+import type { Coordinates, Station } from "@/domain/stations";
 import type { AlternativeView, TripPlan } from "@/domain/trip-plan/planner";
 import type { StrategyId } from "@/domain/trip-plan/strategies";
 import {
@@ -47,6 +51,10 @@ import {
   describeEconomicChoice,
   describeElectricValidation,
   ELECTRIC_COVERAGE_COPY,
+  electricEnergyCost,
+  electricStopDistances,
+  electricStopLocations,
+  electricTimeBreakdown,
   type ElectricStrategyId,
   type ElectricValidationAttempt,
 } from "@/domain/routes/electric-view";
@@ -118,16 +126,18 @@ export function ElectricTripHeadline({
       }
     >
       <p className="text-ink-2 mt-1.5 flex flex-wrap gap-x-3 text-sm">
-        <strong>
-          {alternative.stops.length
-            ? `${alternative.stops.length} ${alternative.stops.length === 1 ? vocabulary.stopName : vocabulary.stopNamePlural}`
-            : `Sin ${vocabulary.stopNamePlural}`}
-        </strong>
-        <span>
-          Coste de las recargas:{" "}
-          {alternative.purchasedCostEuros === null
-            ? "coste desconocido"
-            : `${formatEuros(alternative.purchasedCostEuros)} estimados`}
+        <strong>{stopCountText(alternative.stops.length, vocabulary)}</strong>
+        {/* Sin recargas no hay compra: «0,00 €» parecería un viaje gratis. */}
+        {alternative.stops.length > 0 ? (
+          <span>
+            Coste de las recargas:{" "}
+            {alternative.purchasedCostEuros === null
+              ? "coste desconocido"
+              : `${formatEuros(alternative.purchasedCostEuros)} estimados`}
+          </span>
+        ) : null}
+        <span className="num">
+          Llegas con {formatQuantity(alternative.finalSoc * 100, "%")}
         </span>
       </p>
       <p className="text-muted mt-1 text-xs">
@@ -136,6 +146,12 @@ export function ElectricTripHeadline({
     </JourneyHeadline>
   );
 }
+
+const ELECTRIC_STRATEGIES = [
+  ["fastest", "Más rápida"],
+  ["balanced", "Equilibrada"],
+  ["economic", "Económica"],
+] as const;
 
 export function ElectricTripDetails({
   plan,
@@ -149,6 +165,8 @@ export function ElectricTripDetails({
   onStrategy,
   onValidate,
   onFocusStop,
+  originName,
+  destinationName,
 }: {
   plan: ElectricPlan;
   selected: ElectricAlternative;
@@ -162,8 +180,12 @@ export function ElectricTripDetails({
   onStrategy: (strategy: ElectricStrategyId) => void;
   onValidate: () => void;
   onFocusStop: (id: string) => void;
+  /** Nombres cortos de los extremos para el itinerario. */
+  originName?: string;
+  destinationName?: string;
 }) {
-  const { vehicle } = plan.session.input;
+  const { vehicle, conditions } = plan.session.input;
+  const vocabulary = energyVocabulary("electric");
   // Presupuesto local de este cálculo, distinto de los límites del servicio.
   const noValidations =
     validationsUsed(plan.credits) >= plan.credits.limits.maxValidations;
@@ -177,48 +199,75 @@ export function ElectricTripDetails({
       ? describeElectricValidation(attempt, selected, strategy)
       : message || null;
   const economicNote = describeEconomicChoice(plan);
+  const distances = electricStopDistances(selected);
+  const times = electricTimeBreakdown(plan, selected);
+  const capacity = vehicle.usableCapacityKwh;
   // «Económica» y no «Más económica»: con el margen de 0,50 € puede no ser la
   // más barata, y la nota lo indica con el importe del mínimo estricto.
-  const options = [
-    ["fastest", "Más rápida"],
-    ["balanced", "Equilibrada"],
-    ["economic", "Económica"],
-  ] as const;
   return (
     <div className="space-y-5">
-      <fieldset className="trip-strategies">
-        <legend className="sr-only">Estrategia de recarga</legend>
-        {options.map(([id, label]) => (
-          <label
-            key={id}
-            className="trip-strategy press"
-            data-checked={strategy === id}
-            aria-disabled={!plan.strategies[id]}
-          >
-            <input
-              type="radio"
-              name="electric-strategy"
-              className="sr-only"
-              checked={strategy === id}
-              disabled={!plan.strategies[id]}
-              aria-describedby={
-                id === "economic"
-                  ? "electric-economic-reason"
-                  : id === "balanced"
-                    ? "electric-balanced-rule"
-                    : undefined
-              }
-              onChange={() => onStrategy(id)}
-            />
-            <strong className="text-ink-2 block text-xs">{label}</strong>
-            <span className="num block text-sm font-bold">
-              {plan.strategies[id]
-                ? formatDuration(plan.strategies[id]!.durationSeconds)
-                : "No evaluada"}
-            </span>
-          </label>
-        ))}
-      </fieldset>
+      {plan.freshness.stale ? (
+        <TripNoticeBox
+          notice={{
+            tone: "warning",
+            title: "Catálogo de cargadores con más de 48 horas",
+            message: `Descarga de RIPREE (MITECO) del ${formatRetrievedAt(plan.freshness.retrievedAt)}. Conectores y potencias pueden haber cambiado.`,
+          }}
+        />
+      ) : null}
+      <div className="space-y-2">
+        <fieldset className="trip-strategies">
+          <legend className="sr-only">Estrategia de recarga</legend>
+          {ELECTRIC_STRATEGIES.map(([id, label]) => {
+            const alternative = plan.strategies[id];
+            return (
+              <label
+                key={id}
+                className="trip-strategy press"
+                data-checked={strategy === id}
+                aria-disabled={!alternative}
+              >
+                <input
+                  type="radio"
+                  name="electric-strategy"
+                  className="sr-only"
+                  checked={strategy === id}
+                  disabled={!alternative}
+                  aria-describedby={
+                    id === "economic"
+                      ? "electric-economic-reason"
+                      : id === "balanced"
+                        ? "electric-balanced-rule"
+                        : undefined
+                  }
+                  onChange={() => onStrategy(id)}
+                />
+                <strong className="text-ink-2 block text-xs">{label}</strong>{" "}
+                {alternative ? (
+                  <StrategyFacts
+                    seconds={alternative.durationSeconds}
+                    meters={alternative.distanceMeters}
+                    stops={stopCountText(alternative.stops.length, vocabulary)}
+                    cost={
+                      alternative.stops.length === 0
+                        ? "sin compras"
+                        : alternative.purchasedCostEuros === null
+                          ? "coste desconocido"
+                          : formatEuros(alternative.purchasedCostEuros)
+                    }
+                    arrival={formatQuantity(alternative.finalSoc * 100, "%")}
+                  />
+                ) : (
+                  <span className="num block text-sm font-bold">
+                    No evaluada
+                  </span>
+                )}
+              </label>
+            );
+          })}
+        </fieldset>
+        <StrategyCaption stopNamePlural={vocabulary.stopNamePlural} />
+      </div>
       <p id="electric-balanced-rule" className="text-muted text-xs">
         Equilibrada: la que menos recargas hace sin tardar más de 15 minutos que
         la más rápida. Solo se comparan opciones igual de confirmadas.
@@ -296,91 +345,141 @@ export function ElectricTripDetails({
         Confirmar consulta la ruta real por carretera. Las recargas, la batería
         y los precios siguen siendo estimaciones.
       </p>
-      <section aria-label="Itinerario">
-        <h2 className="text-ink mb-3 font-extrabold">Itinerario</h2>
-        <ol className="space-y-3">
+      <section
+        aria-labelledby="electric-itinerary-title"
+        className="flex flex-col gap-2"
+      >
+        <h3
+          id="electric-itinerary-title"
+          className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
+        >
+          Itinerario
+        </h3>
+        <ol className="trip-timeline">
+          <TimelineEndpoint
+            kind="origin"
+            title={originName ? `Salida · ${originName}` : "Salida"}
+            detail={`Sales con ${formatQuantity(conditions.initialStateOfCharge * 100, "%")} de batería`}
+          />
           {selected.stops.map((stop, i) => {
             const label = labels[stop.connector.siteId];
+            const focused = focusedId === stop.connector.siteId;
+            const position = i + 1;
             return (
               <li
                 key={`${stop.connector.siteId}-${stop.connector.connectorId}`}
+                className="trip-timeline-item"
+                data-kind="stop"
                 data-trip-stop={stop.connector.siteId}
-                className={`rounded-xl border p-3 ${focusedId === stop.connector.siteId ? "border-accent bg-accent-soft" : "border-line"}`}
               >
-                <button
-                  type="button"
-                  className="text-ink min-h-11 w-full text-left font-extrabold"
-                  onClick={() => onFocusStop(stop.connector.siteId)}
+                <span
+                  aria-hidden="true"
+                  className="trip-timeline-dot trip-stop-badge num"
                 >
-                  <span className="text-accent mr-2">{i + 1}</span>
-                  {label?.name ?? stop.connector.siteId}
-                </button>
-                <p className="text-muted text-xs">
-                  {label?.municipality} {label?.address}
-                </p>
-                <p className="text-ink-2 mt-2 text-sm">
-                  {standardLabel(stop.connector.standard)} ·{" "}
-                  {stop.session.assessment.current} ·{" "}
-                  {stop.connector.maxPowerKw === null
-                    ? "potencia no declarada"
-                    : `${formatCount(stop.connector.maxPowerKw)} kW declarados`}
-                </p>
-                <p className="text-muted text-xs">
-                  {stop.session.assessment.consistency === "consistent"
-                    ? "Potencia coherente con la tensión y la intensidad declaradas."
-                    : "Potencia sin verificar."}{" "}
-                  La potencia real durante la carga puede ser menor.
-                </p>
-                <dl className="text-ink-2 mt-3 grid grid-cols-2 gap-2 text-sm">
-                  <div>
-                    <dt className="text-muted text-xs">
-                      Batería llegada → salida
-                    </dt>
-                    <dd className="num font-bold">
-                      {formatQuantity(stop.session.fromSoc * 100, "%")} →{" "}
-                      {formatQuantity(stop.session.toSoc * 100, "%")}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted text-xs">Carga y operación</dt>
-                    <dd className="num font-bold">
-                      {formatDuration(stop.session.totalSeconds)}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted text-xs">Energía suministrada</dt>
-                    <dd>{formatQuantity(stop.session.suppliedKwh, "kWh")}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-muted text-xs">
-                      Almacenada en batería
-                    </dt>
-                    <dd>{formatQuantity(stop.session.storedKwh, "kWh")}</dd>
-                  </div>
-                  <div className="col-span-2">
-                    <dt className="text-muted text-xs">
-                      Coste estimado de la recarga
-                    </dt>
-                    <dd>
-                      {stop.quote.status === "priced"
-                        ? formatEuros(stop.quote.totalEuros)
-                        : "Desconocido: no hay una tarifa con precio final aplicable"}
-                    </dd>
-                  </div>
-                </dl>
-                <p className="text-muted mt-2 text-xs">
-                  Disponibilidad y horario a tu llegada sin verificar.
-                  Identificadores: {stop.connector.siteId} /{" "}
-                  {stop.connector.evseId} / {stop.connector.connectorId}
-                </p>
+                  {position}
+                </span>
+                <div
+                  className={`min-w-0 rounded-xl border px-3 pt-1 pb-3 ${focused ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}
+                >
+                  <button
+                    type="button"
+                    className="text-ink min-h-11 w-full text-left font-extrabold break-words"
+                    aria-pressed={focused}
+                    onClick={() => onFocusStop(stop.connector.siteId)}
+                  >
+                    <span className="sr-only">Parada {position}: </span>
+                    {label?.name ?? stop.connector.siteId}
+                  </button>
+                  {label ? (
+                    <p className="text-muted text-xs break-words">
+                      {label.municipality}
+                      {label.address ? `, ${label.address}` : ""}
+                    </p>
+                  ) : null}
+                  <p className="trip-stop-meta num">
+                    <span>
+                      km {formatCount(Math.round(distances[i] / 1000))}
+                    </span>
+                    <span>{standardLabel(stop.connector.standard)}</span>
+                    <span>{stop.session.assessment.current}</span>
+                    <span>
+                      {stop.connector.maxPowerKw === null
+                        ? "potencia no declarada"
+                        : `${formatCount(stop.connector.maxPowerKw)} kW declarados`}
+                    </span>
+                  </p>
+                  <p className="text-muted mt-1 text-xs">
+                    {stop.session.assessment.consistency === "consistent"
+                      ? "Potencia coherente con la tensión y la intensidad declaradas."
+                      : "Potencia sin verificar."}{" "}
+                    La potencia real durante la carga puede ser menor.
+                  </p>
+                  <dl className="text-ink-2 mt-3 grid grid-cols-2 gap-2 text-sm">
+                    <div>
+                      <dt className="text-muted text-xs">
+                        Batería llegada → salida
+                      </dt>
+                      <dd className="num font-bold">
+                        {formatQuantity(stop.session.fromSoc * 100, "%")} →{" "}
+                        {formatQuantity(stop.session.toSoc * 100, "%")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted text-xs">Carga y operación</dt>
+                      <dd className="num font-bold">
+                        {formatDuration(stop.session.totalSeconds)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted text-xs">
+                        Energía suministrada
+                      </dt>
+                      <dd className="num">
+                        {formatQuantity(stop.session.suppliedKwh, "kWh")}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted text-xs">
+                        Almacenada en batería
+                      </dt>
+                      <dd className="num">
+                        {formatQuantity(stop.session.storedKwh, "kWh")}
+                      </dd>
+                    </div>
+                    <div className="col-span-2">
+                      <dt className="text-muted text-xs">
+                        Coste estimado de la recarga
+                      </dt>
+                      <dd
+                        className={
+                          stop.quote.status === "priced" ? "num font-bold" : ""
+                        }
+                      >
+                        {stop.quote.status === "priced"
+                          ? formatEuros(stop.quote.totalEuros)
+                          : "Desconocido: no hay una tarifa con precio final aplicable"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p className="text-muted mt-2 text-xs wrap-anywhere">
+                    Disponibilidad y horario a tu llegada sin verificar.
+                    Identificadores: {stop.connector.siteId} /{" "}
+                    {stop.connector.evseId} / {stop.connector.connectorId}
+                  </p>
+                </div>
               </li>
             );
           })}
+          <TimelineEndpoint
+            kind="destination"
+            title={destinationName ? `Llegada · ${destinationName}` : "Llegada"}
+            detail={`Llegas con ${formatQuantity(selected.finalSoc * 100, "%")} de batería, sobre una reserva del ${formatQuantity(vehicle.reserveStateOfCharge * 100, "%")}`}
+          />
         </ol>
         {!selected.stops.length ? (
           <p className="text-muted text-sm">
             Llegas sin recargar. La energía que ya llevabas también tiene un
-            coste, aunque no se incluye.
+            coste, aunque no se puede valorar sin una compra.
           </p>
         ) : null}
       </section>
@@ -400,11 +499,50 @@ export function ElectricTripDetails({
           . Batería al llegar:{" "}
           <span className="whitespace-nowrap">
             {formatQuantity(selected.finalSoc * 100, "%")}
+          </span>{" "}
+          (
+          <span className="whitespace-nowrap">
+            {formatQuantity(selected.finalSoc * capacity, "kWh")}
           </span>
-          . El importe solo incluye las recargas, no toda la energía del viaje;
-          por eso no se calcula ahorro.
+          ).
         </p>
       </section>
+      {selected.stops.length > 0 ? (
+        <dl className="bg-mist/70 grid grid-cols-2 gap-x-4 gap-y-3 rounded-2xl px-4 py-3 sm:grid-cols-3">
+          <Metric
+            label="Conducción"
+            value={formatDuration(times.drivingSeconds)}
+            hint={`directa ${formatDuration(times.directSeconds)}`}
+          />
+          <Metric
+            label="Desvíos"
+            value={`+${formatDuration(times.extraDrivingSeconds)}`}
+            hint={`+${formatKilometres(times.extraDistanceMeters)}`}
+          />
+          <Metric
+            label="Recargas"
+            value={formatDuration(times.chargingSeconds)}
+            hint={`${formatDuration(times.activeChargingSeconds)} cargando y ${formatDuration(times.operationalSeconds)} de maniobra y pago`}
+          />
+        </dl>
+      ) : null}
+      <EnergyCostSummary
+        stops={selected.stops.length}
+        purchasedEuros={selected.purchasedCostEuros}
+        purchasedQuantity={selected.stops.reduce(
+          (total, stop) => total + stop.session.suppliedKwh,
+          0,
+        )}
+        purchasedQuantityLabel="suministrados"
+        cost={electricEnergyCost(plan, selected)}
+        vocabulary={vocabulary}
+        note="Solo se valoran tus tarifas personales, no precios oficiales; por eso no se calcula ahorro."
+      />
+      <NavigationLinks
+        origin={plan.session.input.origin}
+        stops={electricStopLocations(plan, selected)}
+        destination={plan.session.input.destination}
+      />
       <ElectricPlanCoverage plan={plan} />
     </div>
   );
@@ -604,17 +742,14 @@ export function TripPlanHeadline({
       status={<StatusChip status={status} />}
     >
       <p className="text-ink-2 mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[0.875rem] leading-5">
-        <span className="font-bold">
-          {stops === 0
-            ? `Sin ${vocabulary.stopNamePlural}`
-            : `${formatCount(stops)} ${stops === 1 ? vocabulary.stopName : vocabulary.stopNamePlural}`}
-        </span>
+        <span className="font-bold">{stopCountText(stops, vocabulary)}</span>
         {stops > 0 ? (
           <>
             <span aria-hidden="true" className="text-muted">
               ·
             </span>
             <span className="num font-bold">
+              <span className="sr-only">Pagas </span>
               {formatEuros(itinerary.outlay)}
             </span>
             <span aria-hidden="true" className="text-muted">
@@ -636,11 +771,13 @@ function StrategyPicker({
   plan,
   selection,
   selected,
+  vocabulary,
   onSelect,
 }: {
   plan: TripPlan<Station>;
   selection: TripSelection;
   selected: AlternativeView<Station>;
+  vocabulary: EnergyVocabulary;
   onSelect: (strategy: StrategyId) => void;
 }) {
   return (
@@ -670,15 +807,24 @@ function StrategyPicker({
             />
             <span className="text-ink-2 block text-[0.75rem] leading-4 font-extrabold">
               {STRATEGY_LABELS[strategy]}
-            </span>
-            <span className="num text-ink block text-[0.9375rem] leading-5 font-extrabold">
-              {formatDuration(alternative.itinerary.totalSeconds)}
-            </span>
-            <span className="num text-muted block text-[0.75rem] leading-4 font-semibold">
-              {alternative.itinerary.stops.length === 0
-                ? "sin paradas"
-                : formatEuros(alternative.itinerary.outlay)}
-            </span>
+            </span>{" "}
+            <StrategyFacts
+              seconds={alternative.itinerary.totalSeconds}
+              meters={alternative.itinerary.distanceMeters}
+              stops={stopCountText(
+                alternative.itinerary.stops.length,
+                vocabulary,
+              )}
+              cost={
+                alternative.itinerary.stops.length === 0
+                  ? "sin compras"
+                  : formatEuros(alternative.itinerary.outlay)
+              }
+              arrival={formatQuantity(
+                alternative.itinerary.arrivalFuel,
+                vocabulary.unit,
+              )}
+            />
           </label>
         );
       })}
@@ -768,20 +914,11 @@ function ItineraryTimeline({
         Itinerario
       </h3>
       <ol className="trip-timeline">
-        <li className="trip-timeline-item" data-kind="origin">
-          <span
-            aria-hidden="true"
-            className="trip-timeline-dot place-dot place-dot-origin"
-          />
-          <div className="min-w-0">
-            <p className="text-ink truncate text-[0.875rem] font-bold">
-              Salida · {originName}
-            </p>
-            <p className="text-muted num text-[0.75rem] leading-4">
-              Sales con {formatQuantity(itinerary.initialFuel, unit)}
-            </p>
-          </div>
-        </li>
+        <TimelineEndpoint
+          kind="origin"
+          title={`Salida · ${originName}`}
+          detail={`Sales con ${formatQuantity(itinerary.initialFuel, unit)}`}
+        />
         {itinerary.stops.map((stop) => {
           const small = smallPositions.includes(stop.position);
           const focused = focusedStationId === stop.stationId;
@@ -806,7 +943,7 @@ function ItineraryTimeline({
                 onClick={() => onFocusStop(stop.stationId)}
               >
                 <span className="flex items-baseline justify-between gap-3">
-                  <span className="text-ink min-w-0 truncate text-[0.875rem] font-extrabold">
+                  <span className="text-ink min-w-0 text-[0.875rem] font-extrabold break-words">
                     <span className="sr-only">Parada {stop.position}: </span>
                     {stop.name ?? "Sin rótulo"}
                   </span>
@@ -814,10 +951,7 @@ function ItineraryTimeline({
                     {formatEuros(stop.cost)}
                   </span>
                 </span>
-                <span
-                  className="text-muted block truncate text-[0.75rem] leading-4"
-                  title={stop.address}
-                >
+                <span className="text-muted block text-[0.75rem] leading-4 break-words">
                   {stop.station.municipality}, {stop.address}
                 </span>
                 <span className="num text-ink-2 mt-1.5 block text-[0.8125rem] leading-[1.15rem]">
@@ -853,22 +987,11 @@ function ItineraryTimeline({
             </li>
           );
         })}
-        <li className="trip-timeline-item" data-kind="destination">
-          <span
-            aria-hidden="true"
-            className="trip-timeline-dot place-dot place-dot-destination"
-          />
-          <div className="min-w-0">
-            <p className="text-ink truncate text-[0.875rem] font-bold">
-              Llegada · {destinationName}
-            </p>
-            <p className="text-muted num text-[0.75rem] leading-4">
-              Llegas con {formatQuantity(itinerary.arrivalFuel, unit)} ·
-              autonomía {formatKilometres(itinerary.arrivalRangeMeters)} por
-              encima de la reserva
-            </p>
-          </div>
-        </li>
+        <TimelineEndpoint
+          kind="destination"
+          title={`Llegada · ${destinationName}`}
+          detail={`Llegas con ${formatQuantity(itinerary.arrivalFuel, unit)}, con autonomía de ${formatKilometres(itinerary.arrivalRangeMeters)} por encima de la reserva`}
+        />
       </ol>
     </section>
   );
@@ -1004,22 +1127,177 @@ function ValidationBlock({
   );
 }
 
-function NavigationLinks({
-  plan,
-  alternative,
+function stopCountText(count: number, vocabulary: EnergyVocabulary): string {
+  return count === 0
+    ? `Sin ${vocabulary.stopNamePlural}`
+    : `${formatCount(count)} ${count === 1 ? vocabulary.stopName : vocabulary.stopNamePlural}`;
+}
+
+/**
+ * Cifras de una estrategia en su tarjeta, en el mismo orden en las tres para
+ * compararlas de un vistazo. Sin recortes: a 320 px cada línea se parte.
+ */
+function StrategyFacts({
+  seconds,
+  meters,
+  stops,
+  cost,
+  arrival,
 }: {
-  plan: TripPlan<Station>;
-  alternative: AlternativeView<Station>;
+  seconds: number;
+  meters: number;
+  stops: string;
+  cost: string;
+  arrival: string;
 }) {
-  const stops = alternative.itinerary.stops.map((stop) => stop.location);
-  const { origin, destination } = plan.session;
   return (
-    <section
-      aria-labelledby="trip-navigation-title"
-      className="flex flex-col gap-2"
-    >
+    <>
+      <span className="num text-ink block text-[0.9375rem] leading-5 font-extrabold">
+        {formatDuration(seconds)}
+      </span>{" "}
+      <span className="num text-ink-2 block text-[0.75rem] leading-4 font-semibold">
+        {formatKilometres(meters)}
+      </span>{" "}
+      <span className="text-ink-2 block text-[0.75rem] leading-4 font-semibold">
+        {stops}
+      </span>{" "}
+      <span className="num text-muted block text-[0.75rem] leading-4 font-semibold">
+        <span className="sr-only">pagas </span>
+        {cost}
+      </span>{" "}
+      <span className="num text-muted block text-[0.75rem] leading-4 font-semibold">
+        llegas con {arrival}
+      </span>
+    </>
+  );
+}
+
+function StrategyCaption({ stopNamePlural }: { stopNamePlural: string }) {
+  return (
+    <p className="text-muted text-[0.75rem] leading-4">
+      Cada opción muestra duración total, distancia, {stopNamePlural}, lo que
+      pagas en ellas y la energía al llegar. Son estimaciones sobre las
+      estaciones evaluadas, no un óptimo garantizado.
+    </p>
+  );
+}
+
+function TimelineEndpoint({
+  kind,
+  title,
+  detail,
+}: {
+  kind: "origin" | "destination";
+  title: string;
+  detail: string;
+}) {
+  return (
+    <li className="trip-timeline-item" data-kind={kind}>
+      <span
+        aria-hidden="true"
+        className={`trip-timeline-dot place-dot place-dot-${kind}`}
+      />
+      <div className="min-w-0">
+        <p className="text-ink text-[0.875rem] font-bold break-words">
+          {title}
+        </p>
+        <p className="text-muted num text-[0.75rem] leading-4">{detail}</p>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * Lo pagado en las paradas frente al coste de toda la energía consumida. El
+ * segundo siempre lleva su supuesto: con energía inicial sin precio es una
+ * estimación, nunca un importe garantizado.
+ */
+function EnergyCostSummary({
+  stops,
+  purchasedEuros,
+  purchasedQuantity,
+  purchasedQuantityLabel,
+  cost,
+  vocabulary,
+  note,
+}: {
+  stops: number;
+  /** null si alguna compra no tiene precio. */
+  purchasedEuros: number | null;
+  purchasedQuantity: number;
+  purchasedQuantityLabel: string;
+  cost: FullEnergyCost;
+  vocabulary: EnergyVocabulary;
+  note?: string;
+}) {
+  const titleId = useId();
+  const { unit } = vocabulary;
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-2">
       <h3
-        id="trip-navigation-title"
+        id={titleId}
+        className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
+      >
+        Coste de la energía
+      </h3>
+      <dl className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+        <div className="bg-mist/70 min-w-0 rounded-xl px-3 py-2.5">
+          <dt className="text-muted text-[0.6875rem] leading-4 font-bold">
+            Comprada en las paradas{stops > 0 ? " (estimado)" : ""}
+          </dt>
+          <dd className="num text-ink text-[0.9375rem] leading-5 font-extrabold">
+            {stops === 0
+              ? "Sin compras"
+              : purchasedEuros === null
+                ? "Desconocido"
+                : formatEuros(purchasedEuros)}
+          </dd>
+          <dd className="text-muted num text-[0.6875rem] leading-4">
+            {stops === 0
+              ? `Sin ${vocabulary.stopNamePlural}`
+              : `${formatQuantity(purchasedQuantity, unit)} ${purchasedQuantityLabel} en ${stopCountText(stops, vocabulary).toLowerCase()}`}
+          </dd>
+        </div>
+        <div className="bg-mist/70 min-w-0 rounded-xl px-3 py-2.5">
+          <dt className="text-muted text-[0.6875rem] leading-4 font-bold">
+            {/* Siempre estimado: el consumo lo es aunque el precio sea tuyo. */}
+            Coste energético completo (estimado)
+          </dt>
+          <dd className="num text-ink text-[0.9375rem] leading-5 font-extrabold">
+            {cost.kind === "known" ? formatEuros(cost.euros) : "Sin valorar"}
+          </dd>
+          <dd className="text-muted num text-[0.6875rem] leading-4">
+            {formatQuantity(cost.balance.consumed, unit)} consumidos en el viaje
+          </dd>
+        </div>
+      </dl>
+      <p className="text-muted text-[0.75rem] leading-4">
+        {describeFullEnergyCost(cost, vocabulary)}
+        {note ? ` ${note}` : ""}
+      </p>
+    </section>
+  );
+}
+
+/**
+ * Enlaces a servicios externos de navegación; FuelShift no guía con GPS. Se
+ * dice antes de pulsar qué coordenadas recibe cada uno y sus límites.
+ */
+function NavigationLinks({
+  origin,
+  stops,
+  destination,
+}: {
+  origin: Coordinates;
+  stops: readonly Coordinates[];
+  destination: Coordinates;
+}) {
+  const id = useId();
+  const handoff = describeNavigationHandoff(stops.length);
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
+      <h3
+        id={`${id}-title`}
         className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
       >
         Empezar a navegar
@@ -1029,31 +1307,46 @@ function NavigationLinks({
           className="btn btn-soft"
           href={googleMapsDirectionsUrl(origin, stops, destination)}
           target="_blank"
-          rel="noreferrer noopener"
+          rel="noopener noreferrer"
+          aria-describedby={
+            handoff.limit ? `${id}-google ${id}-limit` : `${id}-google`
+          }
         >
           <span className="optical">Google Maps</span>
-          <span className="sr-only"> (se abre en otra pestaña)</span>
+          <span className="sr-only">
+            {" "}
+            (servicio externo, se abre en otra pestaña)
+          </span>
         </a>
         <a
           className="btn btn-soft"
           href={wazeUrl(stops[0] ?? destination)}
           target="_blank"
-          rel="noreferrer noopener"
+          rel="noopener noreferrer"
+          aria-describedby={`${id}-waze`}
         >
           <span className="optical">
             {stops.length > 0 ? "Waze: primera parada" : "Waze"}
           </span>
-          <span className="sr-only"> (se abre en otra pestaña)</span>
+          <span className="sr-only">
+            {" "}
+            (servicio externo, se abre en otra pestaña)
+          </span>
         </a>
       </div>
-      <p className="text-muted text-[0.75rem] leading-4">
-        Al pulsar, Google Maps recibe las coordenadas de salida, paradas y
-        destino; Waze, solo las de la primera parada o el destino. Cada una
-        calcula su propia ruta.
-        {stops.length > 3
-          ? " En el móvil, Google Maps puede admitir solo tres paradas intermedias."
-          : ""}
-      </p>
+      <div className="text-muted space-y-1 text-[0.75rem] leading-4">
+        <p>
+          Abren un servicio externo en otra pestaña, que calcula su propia ruta
+          y puede no coincidir con la estimada.
+        </p>
+        <p id={`${id}-google`}>{handoff.google}</p>
+        <p id={`${id}-waze`}>{handoff.waze}</p>
+        {handoff.limit ? (
+          <p id={`${id}-limit`} className="font-semibold text-amber-900">
+            {handoff.limit}
+          </p>
+        ) : null}
+      </div>
     </section>
   );
 }
@@ -1090,6 +1383,15 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
   const pinned = props.selection.kind === "alternative";
   return (
     <div className="flex flex-col gap-4">
+      {plan.freshness.stale ? (
+        <TripNoticeBox
+          notice={{
+            tone: "warning",
+            title: "Precios con más de 48 horas",
+            message: `La última descarga de MITECO es del ${formatRetrievedAt(plan.freshness.retrievedAt)}. Los importes pueden no coincidir con los precios actuales.`,
+          }}
+        />
+      ) : null}
       {props.coverageNotice ? (
         <div data-coverage-notice>
           <TripNoticeBox notice={props.coverageNotice} role="status" />
@@ -1101,8 +1403,10 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
             plan={plan}
             selection={props.selection}
             selected={selected}
+            vocabulary={vocabulary}
             onSelect={props.onSelectStrategy}
           />
+          <StrategyCaption stopNamePlural={vocabulary.stopNamePlural} />
           {pinned ? (
             <p className="text-muted text-[0.75rem] leading-4" role="status">
               Muestras una alternativa elegida en el mapa o sugerida. Elige una
@@ -1174,8 +1478,21 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
         <TripTotals plan={plan} alternative={selected} />
       ) : null}
 
+      <EnergyCostSummary
+        stops={itinerary.stops.length}
+        purchasedEuros={itinerary.outlay}
+        purchasedQuantity={itinerary.purchased}
+        purchasedQuantityLabel="comprados"
+        cost={fullEnergyCost(selected)}
+        vocabulary={vocabulary}
+      />
+
       {selected.itinerary.validation !== "infeasible" ? (
-        <NavigationLinks plan={plan} alternative={selected} />
+        <NavigationLinks
+          origin={plan.session.origin}
+          stops={itinerary.stops.map((stop) => stop.location)}
+          destination={plan.session.destination}
+        />
       ) : null}
 
       <div className="text-muted space-y-1 text-[0.75rem] leading-[1.15rem]">
@@ -1197,8 +1514,11 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
             {plan.scope.unreachable.length > 0
               ? `; ${formatCount(plan.scope.unreachable.length)} sin ruta por carretera, excluidas`
               : ""}
-            . El mejor itinerario lo es entre ellas
-            {plan.exhaustive ? "" : " (búsqueda recortada por memoria)"}.
+            . Las estrategias comparan solo esas gasolineras
+            {plan.exhaustive
+              ? ""
+              : " y la búsqueda se ha recortado por memoria"}
+            : no es un óptimo garantizado.
           </p>
         ) : null}
         <p>

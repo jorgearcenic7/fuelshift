@@ -11,7 +11,13 @@ import {
 } from "@/domain/refuel/road-routing";
 import type { FuelProfilePoint } from "@/domain/trip-plan/itinerary";
 import { formatDuration, formatEuros } from "@/lib/format";
-import type { TripFeatureCollection, TripFeature } from "./trip-view";
+import type { Coordinates } from "@/domain/stations";
+import {
+  valueEnergyBalance,
+  type FullEnergyCost,
+  type TripFeatureCollection,
+  type TripFeature,
+} from "./trip-view";
 
 export type ElectricStrategyId = "fastest" | "balanced" | "economic";
 
@@ -163,6 +169,94 @@ export function batteryProfile(
   distance += alternative.legs.at(-1)?.distanceMeters ?? 0;
   push(alternative.finalSoc, "destination", null);
   return points;
+}
+
+/**
+ * Reparto del tiempo de una alternativa eléctrica. La duración del motor es
+ * conducción más recargas; los desvíos se miden frente a la ruta directa del
+ * proveedor y se acotan a cero si los tramos mezclan procedencias. No hay
+ * desvío por parada: los tramos del motor van de una estación a la siguiente.
+ */
+export interface ElectricTimeBreakdown {
+  drivingSeconds: number;
+  /** Carga efectiva más los minutos operativos de cada parada. */
+  chargingSeconds: number;
+  activeChargingSeconds: number;
+  operationalSeconds: number;
+  directSeconds: number;
+  extraDrivingSeconds: number;
+  extraDistanceMeters: number;
+}
+
+export function electricTimeBreakdown(
+  plan: ElectricPlan,
+  alternative: ElectricAlternative,
+): ElectricTimeBreakdown {
+  const sum = (values: readonly number[]) =>
+    values.reduce((total, value) => total + value, 0);
+  const drivingSeconds = sum(alternative.legs.map((l) => l.durationSeconds));
+  const direct = plan.session.route.leg;
+  return {
+    drivingSeconds,
+    chargingSeconds: sum(alternative.stops.map((s) => s.session.totalSeconds)),
+    activeChargingSeconds: sum(
+      alternative.stops.map((s) => s.session.activeSeconds),
+    ),
+    operationalSeconds: sum(
+      alternative.stops.map((s) => s.session.operationalSeconds),
+    ),
+    directSeconds: direct.durationSeconds,
+    extraDrivingSeconds: Math.max(0, drivingSeconds - direct.durationSeconds),
+    extraDistanceMeters: Math.max(
+      0,
+      alternative.distanceMeters - direct.distanceMeters,
+    ),
+  };
+}
+
+/**
+ * Coste energético completo de una alternativa eléctrica, en kWh de batería.
+ * El consumo sale del balance (batería inicial − final + almacenado), igual
+ * al de los tramos. Se valora con el coste medio por kWh almacenado de sus
+ * recargas, que ya incluye pérdidas y cargos por sesión. No es un precio
+ * oficial ni acredita ahorro: solo usa las tarifas personales del cálculo.
+ */
+export function electricEnergyCost(
+  plan: ElectricPlan,
+  alternative: ElectricAlternative,
+): FullEnergyCost {
+  const capacity = plan.session.input.vehicle.usableCapacityKwh;
+  const initial = plan.session.input.conditions.initialStateOfCharge;
+  const purchased = alternative.stops.reduce(
+    (total, stop) => total + stop.session.storedKwh,
+    0,
+  );
+  const fromInitial = (initial - alternative.finalSoc) * capacity;
+  return valueEnergyBalance(
+    { consumed: fromInitial + purchased, purchased, fromInitial },
+    alternative.purchasedCostEuros,
+  );
+}
+
+/** Ubicación de cada parada, en orden, para los enlaces de navegación. */
+export function electricStopLocations(
+  plan: ElectricPlan,
+  alternative: ElectricAlternative,
+): Coordinates[] {
+  return alternative.stops.map(
+    (stop) => plan.session.graph.nodes[stop.nodeIndex].site.location,
+  );
+}
+
+/** Distancia recorrida al llegar a cada parada. */
+export function electricStopDistances(
+  alternative: ElectricAlternative,
+): number[] {
+  let distance = 0;
+  return alternative.stops.map((_, i) => {
+    distance += alternative.legs[i].distanceMeters;
+    return distance;
+  });
 }
 
 export function electricPlanToGeoJSON(

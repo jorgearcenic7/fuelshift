@@ -43,6 +43,7 @@ import {
   shortPlaceLabel,
   type TripPlace,
 } from "@/domain/routes/places";
+import { buildLocalPlaces } from "@/domain/routes/place-search";
 import {
   cycleSnap,
   snapForKey,
@@ -70,9 +71,13 @@ import {
 import { SMALL_STOP_THRESHOLD } from "@/domain/routes/vehicle";
 import { FUEL_LABELS, type Coordinates, type Station } from "@/domain/stations";
 import { DEFAULT_BALANCED_EXTRA_SECONDS } from "@/domain/trip-plan/vehicle";
+import {
+  departureLevel,
+  departureLevelRange,
+  profileSummary,
+} from "@/domain/routes/vehicle-profiles";
 import { formatCount, formatDuration } from "@/lib/format";
 
-import { useAddressSearch } from "@/components/refuel/use-refuel-search";
 import { RouteMap, type RouteMapSelection } from "./route-map";
 import { RouteSearchCard } from "./route-search-card";
 import {
@@ -85,14 +90,20 @@ import {
   ElectricTripDetails,
   ElectricPlanCoverage,
 } from "./trip-plan-panel";
-import { usePlannerPreferences } from "./use-planner-preferences";
+import { useVehicleProfiles } from "./use-vehicle-profiles";
 import { useElectricPlan } from "./use-electric-plan";
 import { useSnapSheet } from "./use-snap-sheet";
 import { useTripPlan } from "./use-trip-plan";
+import { usePlaceAutocomplete } from "./use-place-autocomplete";
 import { PlannerVehicleDialog } from "./planner-vehicle-dialog";
 
 const MOBILE_QUERY = "(max-width: 47.999rem)";
 const ZERO_INSETS: MapInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+const STALE_TRIP_MESSAGE =
+  "Has cambiado los datos del viaje: pulsa «Calcular» para obtener un itinerario nuevo.";
+const RETURN_TRIP_MESSAGE =
+  "Vuelta preparada como viaje independiente: revisa el nivel al salir (no se supone el de llegada) y pulsa «Calcular».";
+
 /** Debe coincidir con la consulta de `.route-dock` en globals.css (64rem). */
 const SIDE_COLUMN_MIN_WIDTH = 1024;
 
@@ -153,8 +164,13 @@ export function RoutePlannerApp() {
   }, []);
 
   // --- Viaje y vehículo ---
-  const [preferences, savePreferences, preferencesLoaded] =
-    usePlannerPreferences();
+  const vehicles = useVehicleProfiles();
+  const { preferences } = vehicles;
+  const summary = profileSummary(vehicles.selected);
+  const vehicleSummary = {
+    title: summary.title,
+    figures: `${summary.energy} · ${summary.figures}`,
+  };
   const vehicle = preferences.combustion;
   const isElectric = preferences.kind === "electric";
   const [vehicleDialog, setVehicleDialog] = useState({ open: false, key: 0 });
@@ -172,9 +188,12 @@ export function RoutePlannerApp() {
   const [electricStrategy, setElectricStrategy] = useState<
     "fastest" | "balanced" | "economic"
   >("fastest");
-  const electric = useElectricPlan(
-    JSON.stringify([preferences, origin?.location, destination?.location]),
-  );
+  const electricInputKey = JSON.stringify([
+    preferences,
+    origin?.location,
+    destination?.location,
+  ]);
+  const electric = useElectricPlan(electricInputKey);
   const electricResult = isElectric ? electric.state.result : null;
   const electricPlan =
     electricResult && "plan" in electricResult ? electricResult.plan : null;
@@ -194,7 +213,22 @@ export function RoutePlannerApp() {
     extraSeconds: extraMinutes * 60,
   });
   const { state, reset } = trip;
-  const searchAddress = useAddressSearch();
+  const autocomplete = usePlaceAutocomplete();
+  // Municipios con gasolineras para sugerir salida y destino sin consultas.
+  // Con provincias fallidas faltan las suyas: el servicio externo las cubre.
+  const localPlaces = useMemo(
+    () => (dataLoading ? null : buildLocalPlaces(stations)),
+    [dataLoading, stations],
+  );
+
+  // Texto del próximo aviso de itinerario retirado: el general, o el de la
+  // vuelta si la ha preparado «Planificar la vuelta».
+  const staleMessage = useRef(STALE_TRIP_MESSAGE);
+  const takeStaleMessage = () => {
+    const message = staleMessage.current;
+    staleMessage.current = STALE_TRIP_MESSAGE;
+    return message;
+  };
 
   // Un cálculo pertenece a una salida y un destino concretos. Si cambian, se
   // cancela el que esté en curso (no llega a pedir las matrices, ni a gastar
@@ -212,8 +246,29 @@ export function RoutePlannerApp() {
       !matches(request.destination, destination)
     ) {
       reset();
+      // El itinerario retirado no se sustituye solo: se dice qué falta.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPlanMessage(takeStaleMessage());
     }
   }, [origin, destination, state, reset]);
+
+  // Igual en eléctrico: `useElectricPlan` retira el resultado cuando cambian
+  // sus entradas (vehículo, nivel al salir, salida o destino); aquí se avisa
+  // de que hace falta volver a calcular en lugar de dejar el panel vacío.
+  const shownElectricKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (electric.state.phase === "done")
+      shownElectricKey.current = electricInputKey;
+  }, [electric.state.phase, electricInputKey]);
+  useEffect(() => {
+    if (
+      shownElectricKey.current !== null &&
+      shownElectricKey.current !== electricInputKey
+    ) {
+      shownElectricKey.current = null;
+      setPlanMessage(takeStaleMessage());
+    }
+  }, [electricInputKey]);
 
   const dataReady = isElectric
     ? preferences.electric !== null
@@ -411,6 +466,22 @@ export function RoutePlannerApp() {
   function swapPlaces() {
     changeOrigin(destination);
     setDestination(origin);
+  }
+
+  // La vuelta es otro viaje: se intercambian salida y destino y se pide
+  // calcular de nuevo. No se repite la ida ni se suman sus costes, y el nivel
+  // al salir es el del perfil, no el estimado al llegar.
+  function planReturnTrip() {
+    staleMessage.current = RETURN_TRIP_MESSAGE;
+    swapPlaces();
+    setSearchCollapsed(false);
+    setSnap("peek");
+    requestAnimationFrame(() =>
+      (
+        document.getElementById("route-departure-level") ??
+        document.getElementById("route-submit")
+      )?.focus(),
+    );
   }
 
   /** Parada enfocada desde el mapa o la lista: se resalta en ambos. */
@@ -717,6 +788,8 @@ export function RoutePlannerApp() {
         electric.validate(electricSelected.key, resolvedElectricStrategy)
       }
       onFocusStop={focusStop}
+      originName={origin ? shortPlaceLabel(origin) : undefined}
+      destinationName={destination ? shortPlaceLabel(destination) : undefined}
     />
   ) : electricPlan ? (
     <ElectricPlanCoverage plan={electricPlan} />
@@ -763,6 +836,25 @@ export function RoutePlannerApp() {
       coverageNotice={coverageNotice}
     />
   ) : null;
+
+  // La vuelta, como viaje aparte: solo con un itinerario a la vista.
+  const returnTrip =
+    !loading && origin && destination && (plan || electricPlan) ? (
+      <div className="route-return">
+        <button
+          type="button"
+          className="btn btn-soft w-full"
+          onClick={planReturnTrip}
+        >
+          <span className="optical">Planificar la vuelta</span>
+        </button>
+        <p className="text-muted text-[0.75rem] leading-4">
+          De {shortPlaceLabel(destination)} a {shortPlaceLabel(origin)}, como
+          viaje independiente: se calcula aparte, sin sumar costes ni suponer el
+          nivel de llegada.
+        </p>
+      </div>
+    ) : null;
 
   // Lo que tapan los paneles, para que escala y atribución del mapa sigan a
   // la vista: la hoja en móvil y el panel cuando ocupa todo el ancho (tableta).
@@ -819,19 +911,17 @@ export function RoutePlannerApp() {
           onSwap={swapPlaces}
           onRequestLocation={requestLocation}
           locating={locating}
-          searchAddress={searchAddress}
+          places={localPlaces}
+          autocomplete={autocomplete}
           serviceEnabled={trip.enabled}
-          vehicle={vehicle}
-          vehicleSummary={
-            isElectric
-              ? {
-                  title: "Eléctrico",
-                  figures: preferences.electric
-                    ? `${formatCount(preferences.electric.vehicle.usableCapacityKwh)} kWh · ${formatCount(preferences.electric.vehicle.consumptionKwhPer100Km)} kWh/100 km · sales al ${formatCount(Math.round(preferences.electric.conditions.initialStateOfCharge * 100))} %`
-                    : "Configura batería, consumo y conectores",
-                }
-              : undefined
-          }
+          vehicleSummary={vehicleSummary}
+          departure={{
+            label: isElectric ? "Batería al salir" : "Combustible al salir",
+            percent: Math.round(departureLevel(vehicles.selected)),
+            ...departureLevelRange(vehicles.selected),
+            disabled: loading,
+            onChange: vehicles.setDepartureLevel,
+          }}
           onEditVehicle={() =>
             setVehicleDialog((current) => ({
               open: true,
@@ -840,6 +930,7 @@ export function RoutePlannerApp() {
           }
           canSubmit={canSubmit}
           loading={loading}
+          showIntro={!origin && !destination && phase === "idle"}
           hint={hint}
           onSubmit={submit}
           onCancel={() => {
@@ -938,6 +1029,7 @@ export function RoutePlannerApp() {
                 data-scrollable={snap === "full"}
               >
                 {details}
+                {returnTrip}
               </div>
             ) : null}
           </section>
@@ -981,6 +1073,7 @@ export function RoutePlannerApp() {
               hidden={!dockExpanded || !hasDetails}
             >
               {details}
+              {returnTrip}
             </div>
           </section>
         )
@@ -990,23 +1083,27 @@ export function RoutePlannerApp() {
           abierto durante la hidratación no puede guardar los perfiles
           predeterminados encima de los del usuario. */}
       <PlannerVehicleDialog
-        key={`${vehicleDialog.key}-${preferencesLoaded}`}
+        key={`${vehicleDialog.key}-${vehicles.loaded}`}
         open={vehicleDialog.open}
-        preferences={preferences}
-        onSave={(next) => {
-          // Combustión conserva su recálculo local y retira confirmaciones en
-          // su adaptador. Electricidad necesita preseleccionar de nuevo.
-          if (isElectric || next.kind === "electric") {
-            reset();
-            electric.reset();
+        vehicles={vehicles}
+        onApplied={(previous, next) => {
+          // Entre perfiles de combustión, `useTripPlan` recalcula en local sin
+          // consultas (o pide calcular si cambia el combustible) y solo
+          // conserva una confirmación si sus tramos siguen siendo los mismos.
+          // Con un eléctrico de por medio hay que preseleccionar de nuevo: se
+          // retira el resultado y, si lo había, se avisa.
+          if (previous.kind !== "electric" && next.kind !== "electric") {
+            setPlanMessage("");
+            return;
           }
-          savePreferences(next);
+          const hadResult = phase !== "idle";
+          reset();
+          electric.reset();
           setPlanMessage(
-            next.kind === "electric"
-              ? "Parámetros guardados. Vuelve a calcular para obtener una estimación nueva."
+            hadResult
+              ? "Vehículo actualizado. Vuelve a calcular para obtener una estimación nueva."
               : "",
           );
-          closeVehicleDialog();
         }}
         onClose={closeVehicleDialog}
       />
