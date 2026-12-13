@@ -3,6 +3,16 @@
 **Todo desactivado.** La [ADR 0014](decisions/0014-analitica-privada.md) es una
 propuesta; este documento no autoriza recursos, secretos, activación ni despliegue.
 
+**Consentimiento previo.** Con cualquiera de los dos servicios configurados, la web
+muestra el aviso propio «Analítica opcional» y no carga Web Analytics ni envía
+eventos hasta que se pulsa «Aceptar». «Preferencias de analítica» (pie y
+`/privacidad`) permite cambiar o retirar la elección; DNT/GPC impiden medir. Al
+activar, comprobarlo en producción: sin aceptar, ninguna petición a
+`static.cloudflareinsights.com` ni al colector; tras aceptar, ambas; tras
+retirar, la página se recarga sola si CWA estaba cargado y no sale ninguna
+petición nueva, tampoco desde otras pestañas abiertas. Una ausencia de datos puede
+deberse a que nadie acepta: no interpretarla como falta de uso.
+
 ## Cloudflare Web Analytics
 
 Tras autorización del propietario, crear un sitio para el hostname real desde

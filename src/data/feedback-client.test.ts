@@ -16,6 +16,7 @@ const submission: FeedbackSubmission = {
   category: "idea",
   message: "Una idea con más de diez caracteres.",
   email: null,
+  emailConsent: false,
   context: null,
   turnstileToken: "token",
 };

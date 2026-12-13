@@ -1,6 +1,11 @@
 // Formulario de sugerencias en un <dialog> modal nativo: el navegador atrapa
 // el foco y Esc lo cierra. Reutilizable: lo abre el proveedor desde cualquier
 // acceso y podrá usarse también en una página propia (/sugerencias, fase 2).
+//
+// Privacidad (ADR 0013): Turnstile no se descarga hasta que la persona acepta
+// la verificación, informada de lo que trata y guarda Cloudflare; el correo del
+// responsable queda como alternativa. El correo opcional exige además una
+// casilla de consentimiento propia, sin impedir enviar sin correo.
 
 import {
   useCallback,
@@ -13,6 +18,7 @@ import {
 } from "react";
 
 import {
+  EMAIL_CONSENT_ERROR,
   emailError,
   FEEDBACK_CATEGORIES,
   FEEDBACK_CATEGORY_LABELS,
@@ -26,6 +32,7 @@ import {
   type FeedbackContext,
   type FeedbackSubmission,
 } from "@/domain/feedback";
+import { PRIVACY_CONTROLLER } from "@/domain/privacy-controller";
 import { CloseIcon } from "@/components/map/icons";
 import { FeedbackSendError } from "@/data/feedback-client";
 
@@ -89,6 +96,8 @@ export function FeedbackForm({
   const [category, setCategory] = useState<FeedbackCategory>(initialCategory);
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
+  const [emailConsent, setEmailConsent] = useState(false);
+  const [verificationAccepted, setVerificationAccepted] = useState(false);
   const [includeContext, setIncludeContext] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState(0);
@@ -100,17 +109,32 @@ export function FeedbackForm({
   const honeypotRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
+  const acceptRef = useRef<HTMLButtonElement>(null);
+  const verificationRef = useRef<HTMLDivElement>(null);
 
   const messageProblem =
     fieldErrors.message ?? (touched ? messageError(message) : null);
+  const consentMissing = email.trim() !== "" && !emailConsent;
   const emailProblem =
-    fieldErrors.email ?? (touched ? emailError(email) : null);
+    fieldErrors.email ??
+    (touched
+      ? (emailError(email) ?? (consentMissing ? EMAIL_CONSENT_ERROR : null))
+      : null);
   // Mismo recuento que la validación y el Worker (texto normalizado).
   const length = textLength(normalizeMessage(message));
 
   useEffect(() => {
     if (status.kind === "sent") doneRef.current?.focus();
   }, [status.kind]);
+
+  const acceptVerification = () => {
+    setVerificationAccepted(true);
+    setStatus({ kind: "editing" });
+  };
+  // El botón desaparece al aceptar: el foco pasa al bloque del widget.
+  useEffect(() => {
+    if (verificationAccepted) verificationRef.current?.focus();
+  }, [verificationAccepted]);
 
   const handleToken = useCallback((value: string | null) => {
     setToken(value);
@@ -132,8 +156,16 @@ export function FeedbackForm({
     event.preventDefault();
     setTouched(true);
     setFieldErrors({});
-    if (messageError(message) || emailError(email)) {
+    if (messageError(message) || emailError(email) || consentMissing) {
       messageRef.current?.focus();
+      return;
+    }
+    if (!verificationAccepted) {
+      setStatus({
+        kind: "error",
+        message: `Para enviar, acepta la verificación antispam o escríbenos a ${PRIVACY_CONTROLLER.contact}.`,
+      });
+      acceptRef.current?.focus();
       return;
     }
     if (!token) {
@@ -150,6 +182,7 @@ export function FeedbackForm({
           category,
           message,
           email,
+          emailConsent,
           context: includeContext ? context : null,
           turnstileToken: token,
         }),
@@ -274,6 +307,20 @@ export function FeedbackForm({
           {emailProblem ??
             "Solo para responderte. Consulta la política de privacidad."}
         </p>
+        <label className="text-ink-2 mt-2 flex items-start gap-2 text-[0.8125rem] leading-5">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={emailConsent}
+            onChange={(event) => setEmailConsent(event.target.checked)}
+            aria-describedby={`${id}-email-hint`}
+          />
+          <span>
+            Si dejo mi correo, acepto que FuelShift lo use solo para responder a
+            esta sugerencia. Puedo retirar este consentimiento escribiendo a{" "}
+            {PRIVACY_CONTROLLER.contact}.
+          </span>
+        </label>
       </div>
 
       <div className="bg-mist rounded-xl px-3.5 py-3">
@@ -311,12 +358,61 @@ export function FeedbackForm({
         className="absolute -left-[9999px] h-px w-px opacity-0"
       />
 
-      <TurnstileWidget
-        key={turnstileKey}
-        siteKey={turnstileSiteKey}
-        onToken={handleToken}
-        onProblem={handleProblem}
-      />
+      {verificationAccepted ? (
+        <div
+          ref={verificationRef}
+          tabIndex={-1}
+          role="group"
+          aria-label="Verificación antispam"
+          className="outline-none"
+        >
+          <TurnstileWidget
+            key={turnstileKey}
+            siteKey={turnstileSiteKey}
+            onToken={handleToken}
+            onProblem={handleProblem}
+          />
+        </div>
+      ) : (
+        <div className="bg-mist rounded-xl px-3.5 py-3">
+          <p className="text-ink text-[0.875rem] font-bold">
+            Verificación antispam
+          </p>
+          <p className="text-ink-2 mt-1 text-[0.8125rem] leading-5">
+            Para enviar, Cloudflare Turnstile comprueba que no eres un robot. Si
+            la aceptas, tu navegador se conecta con Cloudflare, que trata tu IP
+            y datos técnicos del navegador y guarda un dato técnico en el
+            almacenamiento local de challenges.cloudflare.com.{" "}
+            <a
+              className="text-accent hover:text-accent-strong font-semibold underline underline-offset-2"
+              href="/privacidad/#sugerencias"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Más información
+            </a>
+          </p>
+          <p className="text-ink-2 mt-1 text-[0.8125rem] leading-5">
+            Si prefieres no usarla, escríbenos a{" "}
+            <a
+              className="text-accent hover:text-accent-strong font-semibold underline underline-offset-2"
+              href={`mailto:${PRIVACY_CONTROLLER.contact}`}
+            >
+              {PRIVACY_CONTROLLER.contact}
+            </a>
+            .
+          </p>
+          <button
+            ref={acceptRef}
+            type="button"
+            className="btn btn-soft mt-2"
+            onClick={acceptVerification}
+            disabled={sending}
+          >
+            Aceptar y verificar
+          </button>
+        </div>
+      )}
       {turnstileProblem ? (
         <div className="flex flex-col items-start gap-2" role="alert">
           <p className="text-[0.8125rem] text-rose-700">

@@ -27,8 +27,12 @@ Worker continúa con `ANALYTICS_ENABLED=false`. No amplía la excepción D1 de l
   legibles, IP, agente de usuario, identificador o huella del visitante. El Worker
   no activa logs de peticiones. El transporte de Cloudflare recibe una IP, que
   no se incorpora al evento ni a los logs de aplicación.
-- Respetar Do Not Track y Global Privacy Control. En el cliente, máximo 60 eventos
-  por carga y dos segundos entre eventos iguales; sin persistencia ni reintentos.
+- **Consentimiento previo (13-12-2026):** ni Web Analytics ni los eventos se cargan
+  o envían antes de aceptarlos en un aviso propio (véase
+  [consentimiento](#consentimiento-de-analítica-decisión-del-13-12-2026)).
+- Respetar Do Not Track y Global Privacy Control: con cualquiera de ellos no se
+  pregunta ni se mide. En el cliente, máximo 60 eventos por carga y dos segundos
+  entre eventos iguales; sin persistencia de eventos ni reintentos.
   La pérdida o bloqueo de analítica nunca bloquea una función de FuelShift.
 - **Envío agrupado (13-12-2026):** el navegador cuenta en memoria las combinaciones
   repetidas y envía un lote `{ events: [{ event, page, detail, count }] }` al
@@ -135,9 +139,79 @@ Véase [configuración y desactivación](../analitica.md).
 | Almacenamiento en el navegador (CWA)         | **Evidencia documental**          | La [página de producto](https://www.cloudflare.com/web-analytics/) dice que no usa «any client-side state, such as cookies or localStorage» ni «fingerprint» para la analítica. La página RUM no se pudo leer ese día; su afirmación sobre el descarte de la IP procede de la revisión del 12-12-2026 |
 | Almacenamiento (colector propio)             | **Resuelto por diseño**           | Contadores en memoria, sin cookies, IDs ni `localStorage`; lo verifican pruebas unitarias y E2E                                                                                                                                                                                                       |
 | Rol de Cloudflare en CWA                     | **Pendiente** (propietario)       | La [política de privacidad](https://www.cloudflare.com/privacypolicy/) (4-11-2025, §6) no nombra Web Analytics entre los casos en que actúa como encargado. El DPA v6.4 (§2.3) la declara encargado cuando trata datos por cuenta del cliente                                                         |
-| Transferencias                               | **Evidencia parcial**             | Igual que en la ADR 0013, punto 3: Marco de Privacidad y cláusulas tipo según la política y el DPA; listado del Marco no verificado                                                                                                                                                                   |
-| Necesidad de consentimiento (art. 22.2 LSSI) | **Pendiente** (decisión jurídica) | Ni CWA ni el colector guardan nada en el dispositivo según lo anterior. Queda por valorar si el script de medición supone «acceso» en el sentido de las Directrices 2/2023 del CEPD (versión final, 16-10-2024), cuyo PDF no se pudo leer en esta revisión                                            |
+| Transferencias                               | **Evidencia parcial**             | Igual que en la ADR 0013, punto 3: Marco de Privacidad y cláusulas tipo según la política y el DPA; registro del Marco comprobado el 13-12-2026 (Cloudflare, Inc. activa; véase la ADR 0013)                                                                                                          |
+| Necesidad de consentimiento (art. 22.2 LSSI) | **Pendiente** (decisión jurídica) | Ni CWA ni el colector guardan nada en el dispositivo según lo anterior. Las Directrices 2/2023 del CEPD (v2.0, 7-10-2024) se leyeron después: véase el análisis por servicio más abajo                                                                                                                |
 | Base jurídica                                | **Pendiente** (decisión jurídica) | El texto preparado usa interés legítimo (art. 6.1.f RGPD) con oposición mediante DNT/GPC o contacto                                                                                                                                                                                                   |
+
+### Necesidad de consentimiento, por servicio (13-12-2026)
+
+Fuentes leídas ese día, además de las citadas en la [ADR 0013](0013-sugerencias.md#análisis-jurídico-preliminar-13-12-2026-no-es-asesoría-ni-declara-cumplimiento):
+CEPD, Directrices 2/2023 v2.0 (§33: el JavaScript que ordena al navegador enviar
+información entra en el art. 5.3; §44: lo generado en el dispositivo queda dentro
+cuando sale de él), y AEPD, [Uso de cookies para herramientas de medición de audiencia](https://www.aepd.es/guias/guia-cookies-analiticas-externas.pdf)
+(enero de 2024). Esta última admite la exención si la finalidad se limita a medir la
+audiencia «en nombre exclusivo del editor» con «datos estadísticos anónimos», sin
+cruzar datos, transmitirlos a terceros ni seguir la navegación entre sitios. Enumera
+como estrictamente necesarias, entre otras, la audiencia por página, el referente,
+el tipo de dispositivo y navegador, el tiempo de carga y las «acciones de los
+usuarios (clics, selecciones), por página y agregadas diariamente». Exige informar
+en la política de privacidad, conservar como máximo 25 meses y, con proveedor, un
+contrato del art. 28 RGPD que prohíba reutilizar los datos.
+
+| Aspecto                     | Colector propio (Analytics Engine)                                                                               | Cloudflare Web Analytics                                                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Almacenamiento en el equipo | Ninguno (verificado por pruebas)                                                                                 | Ninguno según la página de producto; no verificado en navegador                                                        |
+| ¿Art. 22.2 aplicable?       | Probablemente sí: nuestro JavaScript envía acciones generadas en el navegador (CEPD §33 y §44)                   | Probablemente sí: el beacon de un tercero lee la Performance API y envía métricas (CEPD §33)                           |
+| Encaje en la exención AEPD  | Alto: catálogo cerrado de acciones por página, sin identificadores, solo para FuelShift; 3 meses de conservación | Probable en las métricas (páginas, referente, navegador, carga), pero depende de que Cloudflare no reutilice los datos |
+| Condición sin verificar     | DPA aplicable a la cuenta Free como contrato del art. 28, con la prohibición de reutilizar                       | Lo mismo, y además el rol de Cloudflare: su política (§6) no nombra Web Analytics entre los casos en que es encargado  |
+| Conclusión técnica          | Exención defendible si el propietario confirma el DPA y documenta esta evaluación                                | Exención sin acreditar mientras no conste que Cloudflare trata CWA solo por cuenta de FuelShift                        |
+
+Interpretación: no se declara exento ninguno de los dos. El riesgo era menor en el
+colector propio, pero el propietario ha optado por pedir consentimiento para ambos
+(apartado siguiente), lo que evita depender de la exención y del rol de Cloudflare
+en CWA para la licitud del acceso al terminal. Respetar DNT/GPC es una garantía
+añadida.
+
+### Consentimiento de analítica (decisión del 13-12-2026)
+
+Mecanismo propio, sin dependencias ni plataforma de consentimiento:
+
+- **Una finalidad, dos botones.** Aviso no modal «Analítica opcional» con
+  «Rechazar» y «Aceptar» del mismo estilo y peso, enlace a `/privacidad` y
+  descripción de lo que mide según los servicios configurados. Sin panel de
+  configuración: la guía de cookies de la AEPD lo desaconseja como buena práctica
+  cuando solo hay una finalidad.
+- **Nada antes de aceptar.** `trackAnalytics` descarta (no encola) los eventos sin
+  consentimiento; el beacon de CWA se inserta solo tras aceptar, una vez por carga.
+  Sin servicios configurados el estado es «off» y no aparece nada.
+- **Retirada igual de fácil.** «Preferencias de analítica» en el pie de las páginas
+  con pie y en la sección de analítica de `/privacidad`, que también muestra el
+  estado. Retirar (aquí, en otra pestaña mediante el evento `storage`, o al
+  aparecer DNT/GPC) descarta lo pendiente sin enviarlo. Un beacon de CWA ya cargado
+  no puede descargarse de la pestaña, así que la página se recarga sola una vez; el
+  aviso lo anuncia antes de rechazar. Tras recargar ya no se inserta.
+- **Comprobación antes de cada lote.** El cliente vuelve a leer la elección
+  guardada y DNT/GPC justo antes de enviar; si ya no hay consentimiento, el lote se
+  descarta. Cubre una retirada en otra pestaña cuyo evento no llegó y la caducidad.
+  Si el almacenamiento no se puede leer, conserva la elección hecha en la página.
+- **DNT/GPC.** Prevalecen sobre cualquier elección guardada: no se pregunta, no se
+  mide y la página lo explica.
+- **Registro de la elección.** Clave `fuelshift.analitica` en el almacenamiento
+  local con versión, elección y día (sin hora ni identificador). Caduca a los 24
+  meses, el máximo que la AEPD considera buena práctica, y entonces se pregunta de
+  nuevo; cambiar la versión invalida las elecciones anteriores. Si el
+  almacenamiento está bloqueado, la elección vale solo para la página.
+- **Base jurídica.** Consentimiento (art. 22.2 LSSI y art. 6.1.a RGPD).
+- **Guardar la elección** en el navegador es un acceso al terminal necesario para
+  respetar la propia elección; se informa en `/privacidad`. Es una interpretación
+  habitual, no verificada en una fuente oficial en esta revisión.
+
+Código: `src/domain/analytics-consent.ts` (reglas puras),
+`src/data/analytics-consent.ts` (estado), `src/data/analytics-client.ts` (puerta
+única) y `src/components/analytics/` (aviso y botón). Pruebas unitarias y E2E en el
+build de simuladores ON: sin eventos ni script antes de elegir, rechazo recordado
+tras recargar, retirada desde Privacidad con recarga automática, retirada desde
+otra pestaña y GPC sin aviso.
 
 Activar las variables del build exige que el propietario decida expresamente los
 puntos pendientes; el texto de `/privacidad` solo se publica con ellos resueltos.

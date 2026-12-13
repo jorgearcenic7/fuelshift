@@ -1516,6 +1516,29 @@ body:has(.route-workspace) {
   background: rgb(15 29 46 / 38%);
 }
 
+/* Aviso de analítica: no modal, por encima del mapa y de la hoja móvil. En
+   móvil queda sobre la barra de pestañas (z-50) para no taparla ni quedar
+   debajo de ella. */
+.consent-panel {
+  position: fixed;
+  inset-inline: 0.75rem;
+  bottom: calc(var(--tabbar-h) + 0.75rem + env(safe-area-inset-bottom));
+  z-index: 55;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+  box-shadow: 0 18px 40px -18px rgb(15 29 46 / 45%);
+}
+
+@media (min-width: 48rem) {
+  .consent-panel {
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
   .place-icon-button:not(:disabled):hover,
   .map-control:hover,
