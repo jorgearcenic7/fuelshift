@@ -1,3 +1,5 @@
+import { matchesTokens, normalizeQuery, queryTokens } from "./search";
+
 export const FUEL_LABELS = {
   adblue: "AdBlue",
   ammonia: "Amoniaco",
@@ -75,16 +77,44 @@ export function normalizeSearch(value: string): string {
     .trim();
 }
 
-/** Precio de un combustible como número, o null si la estación no lo vende. */
+/**
+ * Precio de un combustible como número, o null si la estación no lo vende o
+ * el valor no es un precio válido (vacío, no numérico, cero o negativo).
+ */
 export function getStationPrice(
   station: Station,
   fuel: FuelCode,
 ): number | null {
   const rawPrice = station.fuels[fuel];
-  if (rawPrice === undefined) return null;
+  if (rawPrice === undefined || rawPrice.trim() === "") return null;
 
   const price = Number(rawPrice);
-  return Number.isFinite(price) ? price : null;
+  return Number.isFinite(price) && price > 0 ? price : null;
+}
+
+// Texto de búsqueda de cada estación, normalizado una sola vez: escribir en el
+// buscador no vuelve a normalizar 11 000 direcciones en cada pulsación.
+const searchTextCache = new WeakMap<Station, string>();
+
+/** Rótulo, dirección, localidad, municipio, provincia y código postal. */
+export function stationSearchText(station: Station): string {
+  let text = searchTextCache.get(station);
+  if (text === undefined) {
+    text = normalizeQuery(
+      [
+        station.brand,
+        station.address,
+        station.locality,
+        station.municipality,
+        station.provinceName,
+        station.postal_code,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+    searchTextCache.set(station, text);
+  }
+  return text;
 }
 
 /** Distancia en línea recta (fórmula del haversine), suficiente para ordenar. */
@@ -111,7 +141,8 @@ export function distanceInKm(a: Coordinates, b: Coordinates): number {
 
 /**
  * Aplica búsqueda, marca y rango de precio, y ordena por precio o por distancia.
- * Las estaciones sin precio para el combustible elegido no aparecen.
+ * Las estaciones sin precio válido para el combustible elegido no aparecen. La
+ * búsqueda exige todas sus palabras, en cualquier orden y campo.
  */
 export function filterAndSortStations(
   stations: readonly Station[],
@@ -119,7 +150,7 @@ export function filterAndSortStations(
   sort: StationSort,
   userLocation: Coordinates | null,
 ): StationResult[] {
-  const query = normalizeSearch(filters.search);
+  const tokens = queryTokens(filters.search);
 
   const filtered = stations.flatMap((station) => {
     const price = getStationPrice(station, filters.fuel);
@@ -128,14 +159,8 @@ export function filterAndSortStations(
     if (filters.minPrice !== null && price < filters.minPrice) return [];
     if (filters.maxPrice !== null && price > filters.maxPrice) return [];
 
-    if (query) {
-      const searchable = normalizeSearch(
-        [station.municipality, station.locality, station.brand, station.address]
-          .filter(Boolean)
-          .join(" "),
-      );
-      if (!searchable.includes(query)) return [];
-    }
+    if (tokens.length > 0 && !matchesTokens(stationSearchText(station), tokens))
+      return [];
 
     return [
       {
@@ -202,7 +227,9 @@ export interface PriceRanking<T extends Station = Station> {
 
 /**
  * Ordena por precio ascendente las estaciones recibidas (ya filtradas) y
- * devuelve las `limit` más baratas, opcionalmente limitadas a una zona.
+ * devuelve las `limit` más baratas, opcionalmente limitadas a una zona. A
+ * igualdad de precio va antes la más cercana si hay distancia (en línea recta)
+ * y, si no, el municipio por orden alfabético.
  */
 export function rankByPrice<T extends Station>(
   stations: readonly T[],
@@ -215,9 +242,16 @@ export function rankByPrice<T extends Station>(
     const price = getStationPrice(station, fuel);
     return price === null ? [] : [{ station, price }];
   });
+  const distance = (station: T) =>
+    "distanceKm" in station && typeof station.distanceKm === "number"
+      ? station.distanceKm
+      : Infinity;
   priced.sort(
     (left, right) =>
       left.price - right.price ||
+      (distance(left.station) === distance(right.station)
+        ? 0
+        : distance(left.station) - distance(right.station)) ||
       left.station.municipality.localeCompare(right.station.municipality, "es"),
   );
 
@@ -248,4 +282,46 @@ export function getBrands(
         .filter((brand): brand is string => Boolean(brand)),
     ),
   ).sort((left, right) => left.localeCompare(right, "es"));
+}
+
+/** Provincias distintas de las estaciones dentro del ámbito (todas si no hay zona). */
+export function provincesInScope(
+  stations: readonly Station[],
+  bounds: MapBounds | null,
+): string[] {
+  const names = new Set<string>();
+  for (const station of stations) {
+    if (bounds && !isWithinBounds(station.location, bounds)) continue;
+    names.add(station.provinceName);
+  }
+  return Array.from(names).sort((left, right) =>
+    left.localeCompare(right, "es"),
+  );
+}
+
+/**
+ * Ámbito geográfico legible a partir de nombres ya presentables: «Madrid»,
+ * «Madrid y Toledo», «Ávila, Madrid y Toledo» o «7 provincias». Con todas las
+ * provincias publicadas, «toda España».
+ */
+export function describeProvinces(
+  names: readonly string[],
+  publishedProvinces: number | null,
+): string | null {
+  if (names.length === 0) return null;
+  if (publishedProvinces !== null && names.length >= publishedProvinces)
+    return "toda España";
+  if (names.length === 1) return names[0]!;
+  if (names.length <= 3)
+    return `${names.slice(0, -1).join(", ")} y ${names.at(-1)}`;
+  return `${names.length} provincias`;
+}
+
+/** Distancia en línea recta con coma decimal: «850 m», «3,2 km», «41 km». */
+export function formatStraightDistance(km: number): string {
+  if (km < 1) return `${Math.max(10, Math.round((km * 1000) / 10) * 10)} m`;
+  return `${km.toLocaleString("es-ES", {
+    maximumFractionDigits: km < 10 ? 1 : 0,
+    minimumFractionDigits: km < 10 ? 1 : 0,
+  })} km`;
 }

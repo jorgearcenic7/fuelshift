@@ -21,7 +21,7 @@ import {
   type PowerConsistency,
   type PowerType,
 } from "@/domain/charging";
-import { normalizeSearch } from "@/domain/stations";
+import { normalizeQuery } from "@/domain/search";
 
 import { DataContractError } from "./miteco";
 
@@ -218,8 +218,16 @@ export function parseChargingIndex(raw: unknown): ChargingIndex {
       connectorCount,
       groups,
       ...sitePower(groups),
-      searchText: normalizeSearch(
-        [siteName, operator, siteAddress, municipality].filter(Boolean).join(" "),
+      searchText: normalizeQuery(
+        [
+          siteName,
+          operator,
+          siteAddress,
+          municipality,
+          provinces.get(provinceId)?.name,
+        ]
+          .filter(Boolean)
+          .join(" "),
       ),
     };
   });

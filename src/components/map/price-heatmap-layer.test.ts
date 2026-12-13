@@ -108,22 +108,28 @@ describe("layerVisibility", () => {
         .map(([id]) => id),
     ).toEqual([
       "station-cluster-halo",
+      "station-cluster-charging-ring",
       "station-clusters",
       "station-cluster-count",
+      "charging-clusters",
+      "cluster-charging-label",
       "station-points-halo",
       "station-points",
-      "cluster-charging-badge",
-      "cluster-charging-badge-count",
       "charging-points-halo",
       "charging-points",
+      "selection-halo",
+      "station-point-selected",
+      "charging-point-selected",
       "charging-points-warning",
+      "station-price-labels",
     ]);
   });
 
   it("oculta también los cargadores en el mapa de calor de carburantes", () => {
     const heat = layerVisibility("heat");
     expect(heat["charging-points"]).toBe("none");
-    expect(heat["cluster-charging-badge"]).toBe("none");
+    expect(heat["charging-clusters"]).toBe("none");
+    expect(heat["station-point-selected"]).toBe("none");
   });
 });
 

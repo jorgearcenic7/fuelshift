@@ -7,6 +7,46 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (V2, bloque 2: mapa y búsqueda)
+
+- Búsqueda normalizada: ignora mayúsculas, tildes, signos y espacios repetidos, y
+  exige todas las palabras en marca, dirección, municipio, provincia o código postal.
+- Coincidencias locales (municipios, provincias, marcas y operadores) sugeridas
+  mientras se escribe, sin peticiones; las direcciones del servicio externo siguen
+  pidiéndose solo con Intro o «Buscar» y se presentan en un apartado propio.
+- Filtros activos visibles como etiquetas que se quitan una a una; «Limpiar filtros»
+  solo se habilita si hay alguno. Los recuentos muestran «filtradas de total».
+- Ranking antes del cálculo de desplazamiento, con su ámbito geográfico explícito,
+  la fecha de los precios (y aviso si no son actuales) y distancias en línea recta
+  rotuladas como tales. Excluye precios vacíos, nulos o no válidos.
+- Favoritos locales de gasolineras y cargadores: solo identificadores versionados en
+  `localStorage` (máximo 100), pestaña «Favoritos» con estado vacío, aviso si el
+  almacenamiento está bloqueado e indicación de instalaciones que ya no aparecen; si
+  falta alguna provincia, se indica que no se pudo comprobar en lugar de darla por
+  desaparecida.
+- Enlaces para compartir (`?gasolinera=` y `?cargador=`) que abren y seleccionan la
+  instalación, con avisos para enlaces no válidos o instalaciones desaparecidas; si
+  un fallo de carga, total o provincial, impide localizarla, el enlace se conserva en
+  la dirección para reintentar al recargar;
+  «Compartir» usa Web Share con copia al portapapeles como alternativa, y «Copiar
+  dirección» copia la dirección postal.
+- `/privacidad` describe los favoritos y los enlaces compartidos.
+
+### Cambiado (V2, bloque 2: mapa y búsqueda)
+
+- Clústeres menos saturados y sin contadores superpuestos: círculo para
+  gasolineras, cuadrado violeta para cargadores y anillo violeta con «rayo + N»
+  bajo los mixtos. Los totales se escriben enteros con formato español.
+- Jerarquía por zoom: precios junto a cada gasolinera desde el zoom 13, colocados
+  sin solaparse y priorizando los más baratos; la selección se dibuja encima de
+  todo sin reconstruir la fuente del mapa.
+- Las coincidencias de provincia o municipio encuadran su zona en el mapa.
+- Contadores «filtradas de total» en los botones de tipo de instalación, que ya
+  no desbordan a 320 px; avisos de carga sin invadir los controles del mapa y
+  panel lateral sin desplazamiento horizontal al enfocar campos.
+- El aviso de analítica, en el mapa de escritorio, ocupa el pie de la columna
+  lateral en lugar de tapar el mapa.
+
 ### Preparado (V2, cierre de privacidad; servicios apagados)
 
 - Decisiones de privacidad del bloque 1 en la ADR 0013: DPA aplicable por el

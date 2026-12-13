@@ -23,8 +23,10 @@ se distinguen de los datos oficiales y de los resultados calculados por FuelShif
 
 ## Funcionalidades y estado
 
-- **Mapa:** búsqueda, filtros por combustible, marca y precio, ranking, geolocalización
-  opcional y fichas con horarios y navegación. El mapa de calor permite comparar precios
+- **Mapa:** búsqueda normalizada con coincidencias locales, filtros por combustible,
+  marca y precio visibles y fáciles de quitar, ranking con ámbito y fecha explícitos,
+  geolocalización opcional, favoritos guardados solo en el navegador, enlaces para
+  compartir una instalación y fichas con horarios y navegación. El mapa de calor permite comparar precios
   con una escala nacional estable al filtrar.
 - **Repostaje:** calcula el ahorro neto de acudir a una estación cercana o desviarse
   durante un viaje, descontando el combustible consumido en el desvío. Las distancias

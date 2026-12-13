@@ -40,13 +40,16 @@ import {
 import { formatCount, formatPrice } from "@/lib/format";
 
 import {
-  addChargingLayers,
-  CHARGING_CLUSTER_COLOR,
-  CLUSTER_PROPERTIES,
-  FUEL_POINT_FILTER,
+  addEnergyLayers,
   chargingFeatures,
+  CLUSTER_LAYER_IDS,
+  CLUSTER_MAX_ZOOM,
+  CLUSTER_PROPERTIES,
+  CLUSTER_RADIUS,
   combineFeatures,
   fuelFeatures,
+  PRICE_COLOR_LAYER_IDS,
+  selectionFilters,
 } from "./energy-layers";
 import { configureCameraGestures, USER_INITIATED } from "./map-camera";
 import { MapControls } from "./map-controls";
@@ -69,7 +72,6 @@ import {
   setRefuelData,
 } from "./refuel-layers";
 
-const CLUSTER_MAX_ZOOM = 14;
 // Por encima del último nivel agrupado, para que la estación elegida se vea
 // como punto propio y no dentro de un clúster.
 const SELECTED_ZOOM = CLUSTER_MAX_ZOOM + 1;
@@ -81,9 +83,10 @@ const FLY_DURATION_MS = 450;
 const NARROW_MAP_WIDTH = 640;
 /** Margen al encuadrar un territorio: deja libres los controles flotantes. */
 const TERRITORY_PADDING = { top: 72, bottom: 48, left: 48, right: 72 };
-const NAVY = "#14406f";
 /** Zoom al ir a un lugar buscado: barrio o municipio con sus instalaciones. */
 const PLACE_ZOOM = 13;
+/** Zoom máximo al encuadrar un municipio o una provincia buscados. */
+const PLACE_BOUNDS_MAX_ZOOM = 14;
 /** Radio en píxeles para considerar que dos marcadores se solapan al pulsar. */
 const OVERLAP_PX = 6;
 
@@ -116,7 +119,6 @@ function describeCluster(count: number, charging: number): string {
   ].filter(Boolean);
   return `${parts.join(" y ")} · pulsa para ampliar`;
 }
-const BRAND = "#1f62b0";
 setWorkerUrl(
   new URL(
     "maplibre-gl/dist/maplibre-gl-worker.mjs",
@@ -165,16 +167,69 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** Límites con superficie y coordenadas válidas; si no, se vuela al centro. */
+function usableBounds(
+  bounds: MapBounds | null | undefined,
+): [[number, number], [number, number]] | null {
+  if (!bounds) return null;
+  const { west, south, east, north } = bounds;
+  if (![west, south, east, north].every(Number.isFinite)) return null;
+  if (east <= west || north <= south) return null;
+  return [
+    [west, south],
+    [east, north],
+  ];
+}
+
+/**
+ * Ubicación de la instalación elegida: la recibida del conjunto completo o,
+ * si no llega, la de las instalaciones filtradas.
+ */
+function selectedTarget(
+  selectedId: string,
+  location: Coordinates | null,
+  stations: readonly StationResult[],
+  chargers: readonly ChargingSiteSummary[],
+): Coordinates | null {
+  if (location) return location;
+  return (
+    (isChargingKey(selectedId)
+      ? chargers.find((site) => site.key === selectedId)?.location
+      : stations.find((candidate) => candidate.id === selectedId)?.location) ??
+    null
+  );
+}
+
+/** Muestra solo la instalación elegida en las capas de selección. */
+function applySelection(map: MapLibreMap, selectedId: string | null) {
+  for (const [layer, filter] of Object.entries(selectionFilters(selectedId))) {
+    if (map.getLayer(layer)) map.setFilter(layer, filter);
+  }
+}
+
 interface StationMapProps {
   stations: readonly StationResult[];
   /** Cargadores ya filtrados; se pintan en la misma fuente que las gasolineras. */
   chargers?: readonly ChargingSiteSummary[];
   /** Varias instalaciones bajo el puntero: se ofrece elegir entre ellas. */
   onOverlap?: (keys: string[]) => void;
-  /** Lugar buscado: el mapa vuela hasta él. `nonce` repite un mismo lugar. */
-  flyTo?: { location: Coordinates; nonce: number } | null;
+  /**
+   * Lugar buscado: el mapa vuela hasta él. `nonce` repite un mismo lugar. Con
+   * `bounds` (municipio o provincia) encuadra su extensión en lugar del centro.
+   */
+  flyTo?: {
+    location: Coordinates;
+    nonce: number;
+    bounds?: MapBounds | null;
+  } | null;
   fuel: FuelCode;
   selectedId: string | null;
+  /**
+   * Ubicación de la instalación elegida, tomada del conjunto completo. Permite
+   * volar a ella aunque un filtro la oculte (favoritos, enlaces compartidos).
+   * Sin ella, se busca entre las instalaciones filtradas.
+   */
+  selectedLocation?: Coordinates | null;
   /** Estación resaltada desde la lista (o `null`). */
   hoveredId?: string | null;
   userLocation: Coordinates | null;
@@ -211,6 +266,7 @@ export function StationMap({
   flyTo = null,
   fuel,
   selectedId,
+  selectedLocation = null,
   hoveredId = null,
   userLocation,
   onSelect,
@@ -248,6 +304,7 @@ export function StationMap({
   const onOverlapRef = useRef(onOverlap);
   const chargersRef = useRef(chargers);
   const selectedRef = useRef(selectedId);
+  const selectedLocationRef = useRef(selectedLocation);
 
   const stationsRef = useRef(stations);
   // Una imagen PNG por región, generada solo cuando cambia la superficie.
@@ -347,11 +404,13 @@ export function StationMap({
     colorScaleRef.current = colorScale;
     const map = mapRef.current;
     if (map?.getLayer("station-points")) {
-      map.setPaintProperty(
-        "station-points",
-        "circle-color",
-        pointColorExpression(colorScale),
-      );
+      for (const layer of PRICE_COLOR_LAYER_IDS) {
+        map.setPaintProperty(
+          layer,
+          "circle-color",
+          pointColorExpression(colorScale),
+        );
+      }
     }
   }, [colorScale]);
 
@@ -405,15 +464,8 @@ export function StationMap({
       }
       sentRef.current = next;
     }
-    // El estado de selección se conserva por identificador; se reafirma por si
-    // la instalación había desaparecido y vuelve con otro filtro.
-    const map = mapRef.current;
-    if (map && source && selectedRef.current) {
-      map.setFeatureState(
-        { source: "stations", id: selectedRef.current },
-        { selected: true },
-      );
-    }
+    // La selección es un filtro por identificador: sobrevive a los cambios de
+    // datos y reaparece sola si un filtro devuelve la instalación.
   }, [geoJson]);
 
   useEffect(() => {
@@ -572,7 +624,7 @@ export function StationMap({
         data: dataRef.current,
         cluster: true,
         clusterMaxZoom: CLUSTER_MAX_ZOOM,
-        clusterRadius: 44,
+        clusterRadius: CLUSTER_RADIUS,
         // Recuento de gasolineras y cargadores dentro de cada clúster.
         clusterProperties: CLUSTER_PROPERTIES,
         // Identificador de MITECO o clave de RIPREE («c:…»): permite resaltar
@@ -585,134 +637,29 @@ export function StationMap({
           feature,
         ]),
       );
-      // Halo translúcido bajo cada clúster para darle profundidad.
-      map.addLayer({
-        id: "station-cluster-halo",
-        type: "circle",
-        source: "stations",
-        filter: ["has", "point_count"],
-        paint: {
-          "circle-color": BRAND,
-          "circle-opacity": 0.07,
-          "circle-radius": [
-            "step",
-            ["get", "point_count"],
-            23,
-            100,
-            27,
-            500,
-            32,
-          ],
-        },
-      });
-      map.addLayer({
-        id: "station-clusters",
-        type: "circle",
-        source: "stations",
-        filter: ["has", "point_count"],
-        paint: {
-          "circle-color": [
-            "case",
-            ["==", ["get", "fuel"], 0],
-            CHARGING_CLUSTER_COLOR,
-            ["step", ["get", "point_count"], "#ffffff", 500, NAVY],
-          ],
-          "circle-radius": [
-            "step",
-            ["get", "point_count"],
-            18,
-            100,
-            22,
-            500,
-            27,
-          ],
-          "circle-stroke-color": [
-            "case",
-            ["==", ["get", "fuel"], 0],
-            "#ffffff",
-            "#5784a7",
-          ],
-          "circle-stroke-width": 1.5,
-        },
-      });
-      map.addLayer({
-        id: "station-cluster-count",
-        type: "symbol",
-        source: "stations",
-        filter: ["has", "point_count"],
-        layout: {
-          "text-field": ["get", "point_count_abbreviated"],
-          // Fuente servida por OpenFreeMap; la predeterminada de MapLibre no existe allí.
-          "text-font": ["Noto Sans Bold"],
-          "text-size": 13,
-        },
-        paint: {
-          "text-color": [
-            "case",
-            ["==", ["get", "fuel"], 0],
-            "#ffffff",
-            ["step", ["get", "point_count"], NAVY, 500, "#ffffff"],
-          ],
-        },
-      });
-      // Halo oscuro y fino bajo cada estación: separa del mapa claro incluso
-      // el amarillo central de la rampa.
-      map.addLayer({
-        id: "station-points-halo",
-        type: "circle",
-        source: "stations",
-        filter: FUEL_POINT_FILTER,
-        paint: {
-          "circle-color": "rgba(15, 29, 46, 0.32)",
-          "circle-radius": [
-            "case",
-            ["boolean", ["feature-state", "selected"], false],
-            13.5,
-            ["boolean", ["feature-state", "hover"], false],
-            12,
-            8.5,
-          ],
-        },
-      });
-      // Cada estación con el color de su precio en la escala nacional (la
-      // misma del mapa de calor); la elegida, con anillo azul marino.
-      map.addLayer({
-        id: "station-points",
-        type: "circle",
-        source: "stations",
-        filter: FUEL_POINT_FILTER,
-        paint: {
-          "circle-color": pointColorExpression(colorScaleRef.current),
-          "circle-radius": [
-            "case",
-            ["boolean", ["feature-state", "selected"], false],
-            9,
-            ["boolean", ["feature-state", "hover"], false],
-            8.5,
-            6,
-          ],
-          "circle-stroke-color": [
-            "case",
-            ["boolean", ["feature-state", "selected"], false],
-            NAVY,
-            "#ffffff",
-          ],
-          "circle-stroke-width": [
-            "case",
-            ["boolean", ["feature-state", "selected"], false],
-            3.5,
-            ["boolean", ["feature-state", "hover"], false],
-            3,
-            2,
-          ],
-        },
-      });
+      // Grupos, gasolineras, cargadores, selección y precios (energy-layers.ts).
+      addEnergyLayers(map, pointColorExpression(colorScaleRef.current));
+      applySelection(map, selectedRef.current);
+      // Una selección anterior a la carga (enlace compartido, favorito) se
+      // encuadra sin animación al tener el mapa listo.
+      const initialTarget = selectedRef.current
+        ? selectedTarget(
+            selectedRef.current,
+            selectedLocationRef.current,
+            stationsRef.current,
+            chargersRef.current,
+          )
+        : null;
+      if (initialTarget) {
+        map.jumpTo({
+          center: [initialTarget.longitude, initialTarget.latitude],
+          zoom: Math.max(map.getZoom(), SELECTED_ZOOM),
+        });
+      }
 
-      addChargingLayers(map);
-
-      map.on("click", "station-clusters", async (event: MapLayerMouseEvent) => {
+      map.on("click", CLUSTER_LAYER_IDS, async (event: MapLayerMouseEvent) => {
         const feature = map.queryRenderedFeatures(event.point, {
-          layers: ["station-clusters"],
+          layers: CLUSTER_LAYER_IDS,
         })[0];
         const clusterId = feature?.properties?.cluster_id as number | undefined;
         const coordinates =
@@ -771,7 +718,7 @@ export function StationMap({
       });
 
       // Tooltips: «N estaciones · pulsa para ampliar» y «Marca · precio».
-      map.on("mousemove", "station-clusters", (event: MapLayerMouseEvent) => {
+      map.on("mousemove", CLUSTER_LAYER_IDS, (event: MapLayerMouseEvent) => {
         const feature = event.features?.[0];
         if (!feature || feature.geometry.type !== "Point") return;
         const count = Number(feature.properties?.point_count ?? 0);
@@ -782,7 +729,7 @@ export function StationMap({
           describeCluster(count, Number(feature.properties?.charging ?? 0)),
         );
       });
-      map.on("mouseleave", "station-clusters", () => {
+      map.on("mouseleave", CLUSTER_LAYER_IDS, () => {
         map.getCanvas().style.cursor = "";
         tooltip.remove();
       });
@@ -896,6 +843,19 @@ export function StationMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!flyTo || !map) return;
+    const bounds = usableBounds(flyTo.bounds);
+    if (bounds) {
+      map.fitBounds(
+        bounds,
+        {
+          padding: TERRITORY_PADDING,
+          maxZoom: PLACE_BOUNDS_MAX_ZOOM,
+          duration: prefersReducedMotion() ? 0 : FLY_DURATION_MS * 2,
+        },
+        USER_INITIATED,
+      );
+      return;
+    }
     map.flyTo(
       {
         center: [flyTo.location.longitude, flyTo.location.latitude],
@@ -906,28 +866,27 @@ export function StationMap({
     );
   }, [flyTo]);
 
-  // Selección: feature-state (sin reconstruir el GeoJSON) y vuelo hacia ella
-  // solo cuando cambia, no cada vez que se filtran los resultados.
+  // La ubicación llega con la selección; se lee por referencia para que un
+  // objeto nuevo en cada render no repita el vuelo.
+  useEffect(() => {
+    selectedLocationRef.current = selectedLocation;
+  }, [selectedLocation]);
+
+  // Selección: filtro de las capas superiores (sin reconstruir el GeoJSON) y
+  // vuelo hacia ella solo cuando cambia, no cada vez que se filtran los
+  // resultados.
   useEffect(() => {
     const map = mapRef.current;
-    const previous = selectedRef.current;
     selectedRef.current = selectedId;
     if (!map?.getSource("stations")) return;
-    if (previous && previous !== selectedId) {
-      map.setFeatureState(
-        { source: "stations", id: previous },
-        { selected: false },
-      );
-    }
+    applySelection(map, selectedId);
     if (!selectedId) return;
-    map.setFeatureState(
-      { source: "stations", id: selectedId },
-      { selected: true },
+    const location = selectedTarget(
+      selectedId,
+      selectedLocationRef.current,
+      stationsRef.current,
+      chargersRef.current,
     );
-    const location = isChargingKey(selectedId)
-      ? chargersRef.current.find((site) => site.key === selectedId)?.location
-      : stationsRef.current.find((candidate) => candidate.id === selectedId)
-          ?.location;
     if (!location) return;
     const target = {
       center: [location.longitude, location.latitude] as [number, number],

@@ -6,6 +6,7 @@ import {
   type ChargingIndex,
 } from "@/data/charging";
 import {
+  chargingKey,
   describeGroups,
   describeOpeningHours,
   formatKw,
@@ -27,6 +28,7 @@ import {
   PinIcon,
   RouteIcon,
 } from "./icons";
+import { InstallationActions } from "./installation-actions";
 
 // Ficha de un emplazamiento de recarga. Lo esencial (operador, potencia,
 // conectores) sale del índice y se ve al instante; dirección completa,
@@ -122,6 +124,14 @@ export function ChargingDetail({
 
   const detail = state.status === "ready" ? state.detail : null;
   const updated = detail ? latestUpdate(detail) : null;
+  const street = detail?.address ?? site.address;
+  const place = [detail?.postalCode, site.municipality]
+    .filter(Boolean)
+    .join(" ");
+  // Sin calle no se ofrece copiar: el municipio solo no sirve para llegar.
+  const copyableAddress = street
+    ? [street, place].filter(Boolean).join(", ")
+    : null;
 
   return (
     <div className="flex flex-col gap-5 px-5 pt-2 pb-6" data-charging-detail>
@@ -210,6 +220,13 @@ export function ChargingDetail({
           tarifas de REVE (Red Eléctrica) aún no están activadas.
         </p>
       </div>
+
+      <InstallationActions
+        installationKey={chargingKey(site.id)}
+        name={site.name ?? site.operator}
+        address={copyableAddress}
+        kind="charging"
+      />
 
       <div className="flex flex-col gap-2">
         <a

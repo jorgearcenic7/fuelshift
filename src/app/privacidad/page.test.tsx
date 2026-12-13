@@ -36,6 +36,22 @@ describe("página de privacidad", () => {
     }
   });
 
+  it("explica siempre los favoritos locales y los enlaces compartidos", () => {
+    expect(html).toContain('id="favoritos"');
+    // Párrafo del apartado y fila de la tabla de conservación.
+    expect(html.match(/«fuelshift\.favoritos»/g)).toHaveLength(2);
+    expect(html).toContain("no se envía a ningún servidor");
+    expect(html).toContain("al borrar los datos del sitio");
+    expect(html).toContain("No es una cookie, pero sí almacenamiento");
+    expect(html).toContain("interpretación habitual del art. 22.2 LSSI");
+    expect(html).toContain(
+      "solo contiene el identificador público de la instalación",
+    );
+    expect(html).toContain("No incluye tu ubicación, búsquedas, filtros");
+    // Sigue siendo cierto que no hay cookies con los servicios apagados.
+    expect(html).toContain("No usa cookies.");
+  });
+
   it("sin activar servicios no presenta tratamientos futuros como actuales", () => {
     expect(html).not.toContain('id="analitica"');
     expect(html).not.toContain('id="sugerencias"');
