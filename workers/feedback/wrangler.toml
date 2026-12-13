@@ -11,7 +11,7 @@ workers_dev = true
 preview_urls = false
 
 [vars]
-FEEDBACK_ENABLED = "false"
+FEEDBACK_ENABLED = "true"
 ALLOWED_ORIGINS = "https://fuelshift.pages.dev"
 # Secretos (wrangler secret put): TURNSTILE_SECRET_KEY, VISITOR_SALT.
 
