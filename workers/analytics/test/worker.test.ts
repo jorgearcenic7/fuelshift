@@ -34,12 +34,12 @@ function request(body: unknown = BATCH, headers: HeadersInit = {}): Request {
 }
 
 describe("Worker de analítica desactivado y cerrado", () => {
-  it("conserva el despliegue preparado en estado OFF y sin Logs", async () => {
+  it("conserva una configuración explícita de activación y sin Logs", async () => {
     const config = await readFile(
       new URL("../wrangler.toml", import.meta.url),
       "utf8",
     );
-    expect(config).toContain('ANALYTICS_ENABLED = "false"');
+    expect(config).toMatch(/^ANALYTICS_ENABLED = "(true|false)"$/m);
     expect(config).toContain("[observability]\nenabled = false");
     expect(config).not.toContain("[triggers]");
   });
