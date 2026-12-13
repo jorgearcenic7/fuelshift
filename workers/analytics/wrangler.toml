@@ -6,7 +6,7 @@ workers_dev = true
 preview_urls = false
 
 [vars]
-ANALYTICS_ENABLED = "false"
+ANALYTICS_ENABLED = "true"
 ALLOWED_ORIGINS = "https://fuelshift.pages.dev"
 
 # No registrar URL, cabeceras ni cuerpos de eventos.
