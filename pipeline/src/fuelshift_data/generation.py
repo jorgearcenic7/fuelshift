@@ -29,6 +29,12 @@ MITECO_CATALOG_URL = (
 LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
 LOGGER = logging.getLogger(__name__)
 
+GEO_XLS_URL = "https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls"
+GEO_CATALOG_URL = (
+    "https://datos.gob.es/es/catalogo/"
+    "e05068001-instalaciones-de-suministro-de-combustibles-a-vehiculos-con-venta-publica"
+)
+
 
 @dataclass(frozen=True, slots=True)
 class PublicationMetadata:
@@ -119,6 +125,7 @@ def _write_dataset(
         )
 
     quality = metadata.quality
+    geoportal = metadata.source_url == GEO_XLS_URL
     manifest = {
         "province_count": len(province_entries),
         "provinces": province_entries,
@@ -140,9 +147,10 @@ def _write_dataset(
         "source": {
             "attribution": (
                 "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)"
+                + (" · Geoportal de Gasolineras" if geoportal else "")
             ),
-            "catalog": MITECO_CATALOG_URL,
-            "documentation": MITECO_HELP_URL,
+            "catalog": GEO_CATALOG_URL if geoportal else MITECO_CATALOG_URL,
+            "documentation": GEO_CATALOG_URL if geoportal else MITECO_HELP_URL,
             "license": {"id": "CC-BY-4.0", "url": LICENSE_URL},
             "reported_at": {
                 "local": metadata.source_reported_at_local.isoformat(timespec="seconds"),

@@ -234,9 +234,38 @@ def test_good_transport_is_not_a_ready_geoportal_snapshot():
             },
         )
     ) == {
-        "contrato_estatico_y_procedencia_geoportal_no_habilitados",
         "filas_xls_no_conciliadas",
         "ids_previos_sin_continuidad_acreditada",
         "cambios_de_ubicacion_sin_confirmacion",
         "coherencia_temporal_no_acreditada",
     }
+
+
+def test_brandless_match_requires_exact_old_identity_and_csv_xls_agreement():
+    from decimal import Decimal
+
+    prior = {
+        "coordinates": (Decimal("-5.842000"), Decimal("43.360000")),
+        "address": "CALLE MAYOR2",
+        "municipality": "Oviedo",
+        "postal_code": "33001",
+        "province": "Asturias",
+    }
+    candidate = price(label="-")
+    station = origin(label="-")
+    assert not api["reconcile"]([station], [candidate])["matched"]
+    proved = api["reconcile"]([station], [candidate], {"123": prior})
+    assert proved["matched"] == {5: "123"} and proved["confirmed_without_brand"] == 1
+    assert not api["reconcile"]([station], [candidate], {"123": {**prior, "address": "Otro"}})[
+        "matched"
+    ]
+    assert not api["reconcile"]([origin(label="-", sale="R")], [candidate], {"123": prior})[
+        "matched"
+    ]
+    assert not api["reconcile"]([station], [candidate, candidate], {"123": prior})["matched"]
+
+
+def test_pathological_location_collision_stops_early():
+    many = [origin(str(i + 1)) for i in range(api["MAX_LOCATION_COLLISION"] + 1)]
+    with pytest.raises(ValueError, match="una sola ubicación"):
+        api["reconcile"](many, [price()])

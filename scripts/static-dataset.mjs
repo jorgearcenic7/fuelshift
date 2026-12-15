@@ -31,6 +31,11 @@ export const RIPREE_URL =
 const CATALOG =
   "https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/";
 
+const GEO_XLS_URL =
+  "https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls";
+const GEO_CATALOG_URL =
+  "https://datos.gob.es/es/catalogo/e05068001-instalaciones-de-suministro-de-combustibles-a-vehiculos-con-venta-publica";
+
 export function siteOrigin(value) {
   const url = new URL(value);
   if (
@@ -154,9 +159,18 @@ async function regular(root, file) {
 export async function validateSource(
   source,
   directory,
-  { now = new Date(), maxAgeHours = Infinity } = {},
+  {
+    now = new Date(),
+    maxAgeHours = Infinity,
+    fuelProfile = "miteco-rest",
+  } = {},
 ) {
   if (!["miteco", "recarga"].includes(source)) fail("Fuente desconocida.");
+  if (
+    !["miteco-rest", "geoportal-shadow"].includes(fuelProfile) ||
+    (source !== "miteco" && fuelProfile !== "miteco-rest")
+  )
+    fail("Perfil de carburantes no permitido.");
   const result =
     source === "recarga"
       ? await validateChargingDataset(directory)
@@ -192,15 +206,26 @@ export async function validateSource(
       )
     )
       fail("Procedencia RIPREE inválida o REVE activado.");
-  } else if (
-    manifest.source.url !== SOURCE_URL ||
-    manifest.source.catalog !==
-      `${CATALOG}902a266d-5ba2-4735-a378-45818ba5a4f4` ||
-    manifest.source.license.id !== "CC-BY-4.0" ||
-    manifest.source.license.url !==
-      "https://creativecommons.org/licenses/by/4.0/"
-  )
-    fail("Procedencia MITECO inválida.");
+  } else {
+    // Solo la validación aislada pide el perfil Geoportal; los flujos de
+    // recuperación y publicación no lo habilitan y siguen exigiendo MITECO REST.
+    const expectedUrl =
+      fuelProfile === "geoportal-shadow" ? GEO_XLS_URL : SOURCE_URL;
+    const expectedCatalog =
+      fuelProfile === "geoportal-shadow"
+        ? GEO_CATALOG_URL
+        : `${CATALOG}902a266d-5ba2-4735-a378-45818ba5a4f4`;
+    const origin = manifest.source;
+    if (
+      origin.url !== expectedUrl ||
+      origin.catalog !== expectedCatalog ||
+      (fuelProfile === "geoportal-shadow" &&
+        origin.documentation !== GEO_CATALOG_URL) ||
+      origin.license.id !== "CC-BY-4.0" ||
+      origin.license.url !== "https://creativecommons.org/licenses/by/4.0/"
+    )
+      fail("Procedencia de carburantes inválida para el perfil solicitado.");
+  }
   const all = [
     { file: "manifest.json", bytes: result.manifestBytes },
     ...result.files,

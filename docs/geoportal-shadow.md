@@ -116,6 +116,38 @@ sin zona horaria, indisponibilidad total y conservación sin rejuvenecer fechas.
 La auditoría de Actions incluye una decisión de sombra simulando la caída de
 MITECO, sin hacerle otra petición. Expone por separado transporte y aptitud
 del candidato. El CSV/XLS observado sigue bloqueado por los casos sin resolver,
-la frescura no acreditada cuando falte evidencia y la ausencia de un productor
-Geoportal de artefactos con procedencia compatible. No se convierte el XLS en
-una publicación MITECO ni se interpreta `retrieved_at` como fecha oficial.
+la frescura no acreditada cuando falte evidencia y la validación del productor
+sobre un conjunto oficial completo. No se convierte el XLS en una publicación
+MITECO ni se interpreta `retrieved_at` como fecha oficial.
+
+## Generación consumible en pruebas aisladas
+
+El adaptador usa el modelo `Station`, los controles de calidad y el generador
+transaccional reales. Escribe solamente en una carpeta temporal; comprueba el
+JSON Schema 1.0.0 de manifiesto y provincias, los recuentos, hashes e IDs.
+Un perfil explícito del verificador Node permite validar el origen Geoportal
+en pruebas; el perfil por defecto de entrega solo sigue aceptando MITECO REST.
+El precio procede del XLS y el manifiesto cita Geoportal y conserva la fecha
+literal del archivo. No añade zona oficial donde no está declarada ni registra
+una hora de descarga que no se haya observado.
+
+Los códigos de provincia y municipio solo se reutilizan si una provincia,
+municipio y código postal del CSV/XLS tienen una correspondencia geográfica
+única en el conjunto previo verificado. Nunca se genera el código desde el
+nombre. Una fila sin marca en ambos archivos puede unirse a un IDEESS si se
+demuestra además la identidad física exacta en ese mismo ID de la referencia
+(coordenadas, dirección, municipio, provincia y postal). No se copia ni
+reconstruye la marca. Se mantienen los requisitos de venta pública y unicidad.
+
+Para una generación antigua de MITECO que no declara zona horaria, la prueba
+no inventa un instante: solo permite ordenar un candidato cuando su fecha supera
+una cota UTC conservadora de 24 horas tras la fecha nominal anterior. Si el
+intervalo se solapa, conserva el snapshot. La cota no se guarda como fecha
+oficial ni se utiliza para rejuvenecer la generación de referencia.
+
+La prueba de integración lee CSV y XLS binario de prueba y usa el pipeline REST
+real con una respuesta de red controlada. Comprueba que un fallo REST provoca
+la generación Geoportal, que el perfil normal no la acepta y que un REST
+posterior válido recupera la prioridad. La prueba nacional en Actions conserva
+los bloqueos por cobertura, filas ambiguas, fechas o desplazamientos; no envía
+el snapshot al publicador, incluso cuando la simulación lo elija.
