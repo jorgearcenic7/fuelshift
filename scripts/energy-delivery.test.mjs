@@ -321,6 +321,43 @@ describe("conjuntos completos y fallos independientes", () => {
     expect(decision.changed).toBe(false);
     expect(decision.selected.manifest.retrieved_at).toBe(at(-24));
   });
+  it("conserva RIPREE byte a byte frente a un candidato DGT más reciente", async () => {
+    const prior = path.join(root, "ripree");
+    const next = path.join(root, "datex");
+    await dataset("recarga", prior, { hours: -72, version: "1.2.0" });
+    const archive = await validateSource("recarga", prior, { now: NOW });
+    const candidate = await dataset("recarga", next, {
+      hours: 0,
+      changed: true,
+      version: "1.2.0",
+    });
+    candidate.sources.ripree.url =
+      "https://nap.dgt.es/datex2/v3/miterd/EnergyInfrastructureTablePublication/electrolineras.xml";
+    await writeFile(path.join(next, "manifest.json"), bytes(candidate));
+    const retained = await chooseCandidate("recarga", prior, next, {
+      now: NOW,
+    });
+    expect(retained.fallback).toBe(true);
+    expect(retained.changed).toBe(false);
+    expect(retained.selected.all).toEqual(archive.all);
+    expect(retained.selected.fingerprint).toBe(archive.fingerprint);
+    await expect(
+      chooseCandidate("recarga", path.join(root, "ausente"), next, {
+        now: NOW,
+      }),
+    ).rejects.toThrow(/Procedencia RIPREE/);
+
+    const returned = await dataset("recarga", next, {
+      hours: 0,
+      changed: true,
+      version: "1.2.0",
+    });
+    const resumed = await chooseCandidate("recarga", prior, next, { now: NOW });
+    expect(resumed.fallback).toBe(false);
+    expect(resumed.changed).toBe(true);
+    expect(resumed.selected.manifest.generation).toBe(returned.generation);
+  });
+
   it("rechaza candidatos caducados y anteriores, pero conserva respaldos antiguos", async () => {
     const prior = path.join(root, "old");
     const next = path.join(root, "new");
