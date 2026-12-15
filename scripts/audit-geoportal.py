@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 import re
+import subprocess
 import unicodedata
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
@@ -13,7 +14,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
-from fuelshift_data.exceptions import SourceContractError
+from fuelshift_data.download import MITECO_STATIONS_URL
+from fuelshift_data.exceptions import PublicationError, QualityGateError, SourceContractError
+from fuelshift_data.geoportal_continuity import partition_observation
 from fuelshift_data.geoportal_staging import (
     Geography,
     fuel_fingerprint,
@@ -281,6 +284,7 @@ def read_previous_snapshot(
             if anchors is not None:
                 anchors[key] = {
                     "coordinates": coordinates[key],
+                    "province_id": province_id,
                     "address": station["address"],
                     "municipality": station["municipality"],
                     "postal_code": station["postal_code"],
@@ -298,6 +302,9 @@ def compare_previous(
     stations: list[dict],
     prices: list[dict],
     matched: dict[int, str],
+    *,
+    missing_by_id: dict[str, str] | None = None,
+    large_moves: set[str] | None = None,
 ) -> dict:
     catalog = defaultdict(list)
     for row in stations:
@@ -319,6 +326,8 @@ def compare_previous(
                 "R": "venta_restringida_en_csv",
             }.get(states[0], "tipo_de_venta_no_reconocido")
         missing[reason].append(key)
+        if missing_by_id is not None:
+            missing_by_id[key] = reason
     changed = {"hasta_0_001_grados": [], "mas_de_0_001_grados": []}
     common = previous.keys() & current.keys()
     for key in sorted(common, key=int):
@@ -326,6 +335,8 @@ def compare_previous(
         if delta:
             band = "hasta_0_001_grados" if delta <= Decimal("0.001") else "mas_de_0_001_grados"
             changed[band].append({"id": key, "delta_max_grados": str(delta)})
+            if large_moves is not None and delta > Decimal("0.001"):
+                large_moves.add(key)
     return {
         "previous": len(previous),
         "common": len(common),
@@ -510,9 +521,14 @@ def selection_blockers(
             blockers.append("ids_previos_sin_continuidad_acreditada")
         if continuity["coordinate_change_counts"]["mas_de_0_001_grados"]:
             blockers.append("cambios_de_ubicacion_sin_confirmacion")
+    blockers.extend(catalog_time_blockers(time_evidence))
+    return tuple(blockers)
+
+
+def catalog_time_blockers(time_evidence: dict) -> tuple[str, ...]:
     if not time_evidence["available"]:
-        blockers.append("csv_sin_evidencia_temporal")
-    elif any(
+        return ("csv_sin_evidencia_temporal",)
+    if any(
         time_evidence["counts"].get(key, 0)
         for key in (
             "pvp_posterior_a_hora_xls",
@@ -520,8 +536,8 @@ def selection_blockers(
             "sin_fecha_interpretable",
         )
     ):
-        blockers.append("coherencia_temporal_no_acreditada")
-    return tuple(blockers)
+        return ("coherencia_temporal_no_acreditada",)
+    return ()
 
 
 def published_at(value: str, now: datetime) -> datetime:
@@ -570,6 +586,7 @@ def main() -> None:
         "--previous", type=Path, help="Carpeta local con manifest.json y provinces/"
     )
     parser.add_argument("--downloaded-at", type=datetime.fromisoformat)
+    parser.add_argument("--verify-consumers", action="store_true")
     args = parser.parse_args()
     now = datetime.now(UTC)
     stations, rows, header, raw_time, source_time = read_inputs(args.csv, args.xls, now)
@@ -610,8 +627,19 @@ def main() -> None:
     continuity = None
     previous = None
     previous_reported = None
+    missing_by_id: dict[str, str] = {}
+    large_moves: set[str] = set()
+    preview = None
+    consumer_failed = False
     if manifest is not None and prior_coordinates is not None:
-        continuity = compare_previous(prior_coordinates, stations, rows, result["matched"])
+        continuity = compare_previous(
+            prior_coordinates,
+            stations,
+            rows,
+            result["matched"],
+            missing_by_id=missing_by_id,
+            large_moves=large_moves,
+        )
         previous_reported = manifest["source"]["reported_at"]
         # MITECO no declara zona horaria en el contrato 1.0; la fecha no se
         # convierte con una suposición ni se cambia por retrieved_at.
@@ -624,6 +652,70 @@ def main() -> None:
     eligibility_issues = selection_blockers(blockers, result["rejected"], continuity, time_evidence)
     if downloaded is None:
         eligibility_issues += ("fecha_de_descarga_no_acreditada",)
+    if manifest is not None and manifest["source"]["url"] == MITECO_STATIONS_URL:
+        partition = partition_observation(
+            row_count=len(rows),
+            matched=result["matched"],
+            rejected=result["rejected"],
+            previous_provinces={key: item["province_id"] for key, item in anchors.items()},
+            missing_reasons=missing_by_id,
+            moved_ids=frozenset(large_moves),
+        )
+        preview_blockers = [*partition.blockers, *blockers, *catalog_time_blockers(time_evidence)]
+        if downloaded is None:
+            preview_blockers.append("fecha_de_descarga_no_acreditada")
+        if (
+            previous is None
+            or previous.latest_possible_at is None
+            or source_time <= previous.latest_possible_at
+        ):
+            preview_blockers.append("fecha_no_demostrada_posterior_a_miteco")
+        preview = {
+            "withheld_row_counts": dict(Counter(partition.withheld_rows.values())),
+            "unobserved_id_counts": dict(Counter(partition.unobserved_ids.values())),
+            "unobserved_ids_sample": sorted(partition.unobserved_ids, key=int)[:200],
+            "blockers": preview_blockers,
+            "staged_station_count": None,
+            "never_publish": True,
+            "consumers": None,
+        }
+        if not preview_blockers and downloaded is not None:
+            try:
+                with TemporaryDirectory(prefix="fuelshift-geoportal-continuidad-") as temp:
+                    normalized = normalize_geoportal(
+                        rows,
+                        partition.accepted,
+                        mapped_prices,
+                        lambda row: resolve_geography(row, geography),
+                        lambda row: location(row, ("Longitud", "Latitud"))[:2],
+                        withheld=partition.withheld_rows,
+                    )
+                    preview_stage = stage_geoportal(
+                        normalized,
+                        observed_at=downloaded,
+                        reported_at=source_time,
+                        reported_raw=raw_time,
+                        previous_station_count=len(anchors),
+                        thresholds=QualityThresholds(),
+                        staging=Path(temp),
+                        schemas=Path(__file__).resolve().parents[1] / "contracts/schemas",
+                    )
+                    preview["staged_station_count"] = preview_stage.station_count
+                    if args.verify_consumers:
+                        verifier = Path(__file__).with_name("verify-geoportal-consumers.mjs")
+                        checked = subprocess.run(
+                            ["node", str(verifier.resolve()), str(preview_stage.destination)],
+                            capture_output=True,
+                            check=True,
+                            text=True,
+                            timeout=90,
+                        )
+                        preview["consumers"] = json.loads(checked.stdout)
+            except (PublicationError, QualityGateError, SourceContractError) as error:
+                preview_blockers.append(str(error))
+            except (subprocess.SubprocessError, OSError, json.JSONDecodeError):
+                consumer_failed = True
+                preview_blockers.append("validacion_node_o_mapa_fallida")
     staged_station_count = None
     with TemporaryDirectory(prefix="fuelshift-geoportal-") as scratch:
         # La CLI no toma una ruta de publicación ni reemplaza la referencia.
@@ -672,6 +764,7 @@ def main() -> None:
                 "fallback_eligible": False,
                 "fallback_blockers": simulation.as_dict()["attempts"].get("geoportal", []),
                 "staged_station_count": staged_station_count,
+                "isolated_partition_preview": preview,
                 "shadow_selection_primary_failure": simulation.as_dict(),
                 "source": "geoportal_oficial_csv_xls",
                 "xls_timestamp_madrid": source_time.isoformat(),
@@ -698,7 +791,7 @@ def main() -> None:
             indent=2,
         )
     )
-    if blockers:
+    if blockers or consumer_failed:
         raise SystemExit(1)
 
 

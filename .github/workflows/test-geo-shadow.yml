@@ -25,7 +25,7 @@ jobs:
           github.event.changes.body &&
           contains(github.event.pull_request.body, 'FuelShift-Shadow-SHA: ') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 12
     env:
       PYTHONPATH: pipeline/src
     steps:
@@ -55,12 +55,16 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
       - name: Instalar dependencias de la prueba
         run: |
+          npm ci --ignore-scripts --no-audit --no-fund
           python -m pip install -r requirements-dev.lock
           python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements-geoportal-shadow.lock
       - name: Ejecutar pruebas sin red
-        run: python -m pytest -q pipeline/tests/test_geoportal_shadow.py pipeline/tests/test_source_selection.py pipeline/tests/test_geoportal_staging.py
+        run: python -m pytest -q pipeline/tests/test_geoportal_shadow.py pipeline/tests/test_source_selection.py pipeline/tests/test_geoportal_staging.py pipeline/tests/test_geoportal_continuity.py
       - name: Descargar solo una vez y validar sin publicar
         shell: bash
         run: |
@@ -94,4 +98,4 @@ jobs:
             download --max-time 7 --max-filesize 2097152 --output "$temp/baseline/provinces/$province.json" "https://fuelshift.pages.dev/data/miteco/provinces/$province.json"
           done < "$temp/provinces.txt"
           python scripts/audit-geoportal.py "$temp/estaciones.csv" "$temp/precios.xls" \
-            --previous "$temp/baseline" --downloaded-at "$downloaded_at"
+            --previous "$temp/baseline" --downloaded-at "$downloaded_at" --verify-consumers

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { validateSource } from "./static-dataset.mjs";
+import { verifyGeoportalConsumers } from "./verify-geoportal-consumers.mjs";
 
 const catalog =
   "https://datos.gob.es/es/catalogo/e05068001-instalaciones-de-suministro-de-combustibles-a-vehiculos-con-venta-publica";
@@ -34,6 +35,11 @@ it("valida procedencia Geoportal en sombra sin abrir el perfil de publicación",
       validateSource("miteco", temp, options),
     ).resolves.toMatchObject({
       manifest: { source: { catalog } },
+    });
+    await expect(verifyGeoportalConsumers(temp, now)).resolves.toMatchObject({
+      provinces: manifest.province_count,
+      stations: manifest.station_count,
+      map_bytes_identical: true,
     });
     manifest.source.documentation = "https://example.invalid/";
     await writeFile(location, JSON.stringify(manifest), "utf8");
