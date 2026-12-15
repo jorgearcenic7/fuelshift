@@ -70,3 +70,36 @@ en tres días y con fechas oficiales nuevas; no repetir un fallo en bucle. Conse
 hashes y resultados. No hay cron, artefactos, despliegues ni secretos nuevos. El
 histórico mensual y la cadencia existente quedan aparte. No activar respaldo hasta
 verificar estabilidad, continuidad de IDs respecto a producción y tratamiento de discrepancias.
+
+## Primera observación en Actions y política de continuidad
+
+La [ejecución del 15 de diciembre](https://github.com/jorgearcenic7/fuelshift/actions/runs/49609793461)
+validó el CSV completo (3.010.410 bytes) y el XLS completo (7.879.168 bytes, fecha
+oficial 19:00 Madrid). Asociaciones: 11.547 de 11.550 filas, con tres sin asociar
+y 69 IDs anteriores sin cruce (65 no constan en el CSV, dos siguen públicos y dos
+figuran restringidos). Los dos desplazamientos de más de 0,001 grados persisten.
+Los rótulos incompletos de las candidatas 12225 y 9114 no se sustituyen con el
+dato anterior; la ausencia de contradicción visible no acredita su identidad.
+
+Al evaluar el respaldo se distingue la fecha de generación del XLS de
+`FechaPvp`/`HoraPvp` del CSV. Estas últimas son observaciones por estación,
+no una fecha global de generación del catálogo. La auditoría informa si faltan,
+si no son interpretables y si hay valores posteriores al XLS. No equipara por
+defecto la zona horaria no declarada de MITECO a la zona que usa la auditoría
+del Geoportal. Un intervalo temporal no comparable no permite publicar.
+
+Criterios antes de activar el respaldo:
+
+- Si solo desaparece una fila, se considera no observada: no es una baja ni se
+  reusa el identificador. Se contrasta el estado con fuentes oficiales de otra
+  edición. Una discrepancia de venta no habilita mostrar la estación como
+  pública. Un cambio de coordenadas no autoriza reidentificarla.
+- La integración debe validar un candidato completo antes de publicarlo. Si la
+  exclusión deja un candidato que no cumple las comprobaciones de continuidad,
+  se conserva la generación anterior íntegra, con procedencia y fecha visibles.
+  No se mezclan precios anteriores con una fecha nueva. Una ausencia prolongada
+  no acredita actividad: la antigüedad debe seguir expuesta y revisarse.
+- El flujo programado seguirá intentando primero MITECO. Usará el respaldo solo
+  con evidencia suficiente, y volverá a MITECO al obtener datos completos, válidos
+  y no anteriores a lo publicado. El histórico no se reconstruirá ni se
+  mezclará con observaciones cuyo significado no se haya verificado.
