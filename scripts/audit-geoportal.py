@@ -1,0 +1,431 @@
+"""Cruce en sombra de los precios XLS con los identificadores oficiales del CSV."""
+
+import argparse
+import csv
+import hashlib
+import json
+import re
+import unicodedata
+from collections import Counter, defaultdict
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from fuelshift_data.normalization import PRODUCT_FIELDS
+
+COL_CSV = ("Direccion", "Municipio", "CodPostal", "Rotulo", "TipoVenta", "Provincia")
+COL_XLS = ("Dirección", "Municipio", "Código postal", "Rótulo", "Tipo venta", "Provincia")
+MADRID = ZoneInfo("Europe/Madrid")
+MAX_FILE = 25 * 1024 * 1024
+MAX_ROWS = 30_000
+MIN_OBSERVATION_ROWS = 8_000
+MIN_MATCH_PERCENT = 99
+CSV_REQUIRED = {*COL_CSV, "Id", "Operador", "Margen", "CoordenadaXDec", "CoordenadaYDec"}
+XLS_REQUIRED = {*COL_XLS, "Margen", "Longitud", "Latitud"}
+
+
+def label(value: str) -> str:
+    # El CSV quita las comas y comillas del mismo texto publicado en el XLS.
+    text = unicodedata.normalize("NFKD", value.replace(",", "").replace('"', "").upper())
+    return " ".join(
+        re.findall(r"[A-Z0-9]+", "".join(c for c in text if not unicodedata.combining(c)))
+    )
+
+
+def coordinate(value: str, limit: int) -> Decimal:
+    value = str(value).strip().replace(",", ".")
+    if not re.fullmatch(r"[+-]?[0-9]{1,3}(?:\.[0-9]{1,10})?", value):
+        raise ValueError("Coordenada Geoportal no representable")
+    number = Decimal(value)
+    if abs(number) > limit:
+        raise ValueError("Coordenada Geoportal fuera de rango")
+    return number
+
+
+def location(row: dict, columns: tuple[str, str]) -> tuple:
+    lon, lat = (coordinate(row[col], limit) for col, limit in zip(columns, (180, 90), strict=True))
+    margin = label(row["Margen"])
+    if (lon == lat == 0) or margin not in {"I", "N", "D"}:
+        raise ValueError("Ubicación Geoportal no válida")
+    return lon, lat, margin
+
+
+def identity(row: dict, columns: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(label(str(row[col])) for col in columns)
+
+
+def read_catalog(stream) -> list[dict]:
+    reader = csv.reader(stream, delimiter="|", quoting=csv.QUOTE_NONE, strict=True)
+    header = next(reader, [])
+    if (
+        header[:3] != ["Id", "Rotulo", "Operador"]
+        or len(header) > 80
+        or len(set(header)) != len(header)
+        or not CSV_REQUIRED <= set(header)
+    ):
+        raise ValueError("Cabecera del CSV oficial no reconocida")
+    rows = []
+    for fields in reader:
+        if len(rows) >= MAX_ROWS:
+            raise ValueError("El CSV oficial excede el máximo de filas")
+        # El exportador no escapa las dos barras de un rótulo «|> nombre <|».
+        # Solo se recompone esta forma inequívoca en el segundo campo.
+        if (
+            len(fields) == len(header) + 2
+            and fields[1] == fields[3] == ""
+            and fields[2].startswith("> ")
+            and fields[2].endswith(" <")
+        ):
+            fields = [fields[0], "|".join(fields[1:4]), *fields[4:]]
+        if len(fields) != len(header):
+            raise ValueError("Fila CSV ambigua por delimitadores no escapados")
+        rows.append(dict(zip(header, fields, strict=True)))
+    return rows
+
+
+def same_address(left: str, right: str) -> bool:
+    # El CSV quita comas y comillas, pero el resto de la puntuación distingue domicilios.
+    def normalize(value: str) -> str:
+        value = unicodedata.normalize("NFC", value.replace(",", "").replace('"', ""))
+        return " ".join(value.casefold().split())
+
+    csv_address, xls_address = normalize(left), normalize(right)
+    return csv_address == xls_address or (
+        len(csv_address) == len(xls_address)
+        and all(
+            a == b or (a, b) == ("?", "ž") for a, b in zip(csv_address, xls_address, strict=True)
+        )
+    )
+
+
+def reconcile(stations: list[dict], prices: list[dict]) -> dict:
+    by_location = defaultdict(list)
+    by_id = Counter()
+    invalid_csv = 0
+    for row in stations:
+        official = row["Id"]
+        if not re.fullmatch(r"[1-9][0-9]{0,15}", official):
+            raise ValueError("El CSV contiene un IDEESS inválido")
+        by_id[official] += 1
+        if row["TipoVenta"] != "P":
+            continue
+        try:
+            key = location(row, ("CoordenadaXDec", "CoordenadaYDec"))
+        except ValueError:
+            invalid_csv += 1
+            continue
+        by_location[key].append((official, row["Direccion"], identity(row, COL_CSV[1:])))
+
+    rows = []
+    reused = Counter()
+    groups = defaultdict(list)
+    for position, row in enumerate(prices, start=5):
+        if row["Tipo venta"] != "P":
+            rows.append((position, None, "venta_no_publica"))
+            continue
+        try:
+            key = location(row, ("Longitud", "Latitud"))
+        except ValueError:
+            rows.append((position, None, "coordenadas_invalidas"))
+            continue
+        attrs = identity(row, COL_XLS[1:])
+        candidates = [
+            official
+            for official, address, known in by_location.get(key, [])
+            if attrs == known
+            and all(attrs)
+            and label(row["Dirección"])
+            and same_address(address, row["Dirección"])
+            and by_id[official] == 1
+        ]
+        groups[key].append(position)
+        if len(candidates) != 1:
+            rows.append((position, None, "ambiguo" if candidates else "sin_correspondencia"))
+            continue
+        official = candidates[0]
+        reused[official] += 1
+        rows.append((position, official, None))
+    matched = {}
+    rejected = {}
+    for position, official, reason in rows:
+        if official is not None and reused[official] == 1:
+            matched[position] = official
+        else:
+            rejected[position] = reason or "id_reutilizado"
+    collisions = [positions for positions in groups.values() if len(positions) > 1]
+    return {
+        "csv_invalid_locations": invalid_csv,
+        "matched": matched,
+        "rejected": rejected,
+        "collision_groups": len(collisions),
+        "collision_groups_resolved": sum(all(i in matched for i in v) for v in collisions),
+    }
+
+
+def read_previous_snapshot(folder: Path) -> dict[str, tuple[Decimal, Decimal]]:
+    def read_bounded(path: Path, maximum: int) -> bytes:
+        with path.open("rb") as stream:
+            content = stream.read(maximum + 1)
+        if not content or len(content) > maximum:
+            raise ValueError("Tamaño del fichero de referencia fuera de límites")
+        return content
+
+    manifest = json.loads(read_bounded(folder / "manifest.json", 256 * 1024))
+    provinces = manifest["provinces"]
+    if (
+        manifest["schema_version"] != "1.0.0"
+        or len(provinces) != 52
+        or manifest["province_count"] != 52
+        or {entry["id"] for entry in provinces} != {f"{index:02d}" for index in range(1, 53)}
+        or not 1 <= manifest["station_count"] <= MAX_ROWS
+    ):
+        raise ValueError("Manifiesto MITECO no reconocido")
+    coordinates = {}
+    seen_provinces = set()
+    for entry in provinces:
+        province_id = entry["id"]
+        if not re.fullmatch(r"[0-9]{2}", province_id) or province_id in seen_provinces:
+            raise ValueError("Provincia MITECO inválida o repetida")
+        seen_provinces.add(province_id)
+        filename = f"provinces/{province_id}.json"
+        if entry["file"] != filename:
+            raise ValueError("Ruta provincial MITECO no reconocida")
+        content = read_bounded(folder / filename, 2 * 1024 * 1024)
+        if len(content) != entry["bytes"] or hashlib.sha256(content).hexdigest() != entry["sha256"]:
+            raise ValueError("Tamaño o hash provincial MITECO distinto del manifiesto")
+        province = json.loads(content, parse_float=Decimal)
+        if (
+            province["schema_version"] != "1.0.0"
+            or province["province"]["id"] != province_id
+            or len(province["stations"]) != entry["station_count"]
+        ):
+            raise ValueError("Provincia MITECO no corresponde al manifiesto")
+        for station in province["stations"]:
+            key = station["id"]
+            if not re.fullmatch(r"[1-9][0-9]{0,15}", key) or key in coordinates:
+                raise ValueError("Identificador MITECO inválido o duplicado")
+            point = station["location"]
+            coordinates[key] = (
+                coordinate(point["longitude"], 180),
+                coordinate(point["latitude"], 90),
+            )
+        if len(coordinates) > manifest["station_count"]:
+            raise ValueError("Exceso de estaciones MITECO")
+    if len(coordinates) != manifest["station_count"]:
+        raise ValueError("Recuento nacional MITECO distinto del manifiesto")
+    return coordinates
+
+
+def compare_previous(
+    previous: dict[str, tuple[Decimal, Decimal]],
+    stations: list[dict],
+    prices: list[dict],
+    matched: dict[int, str],
+) -> dict:
+    catalog = defaultdict(list)
+    for row in stations:
+        catalog[row["Id"]].append(row["TipoVenta"])
+    current = {
+        key: location(prices[position - 5], ("Longitud", "Latitud"))[:2]
+        for position, key in matched.items()
+    }
+    missing = defaultdict(list)
+    for key in sorted(previous.keys() - current.keys(), key=int):
+        states = catalog.get(key, [])
+        if not states:
+            reason = "ausente_del_csv_no_acredita_baja"
+        elif len(states) != 1:
+            reason = "id_duplicado_en_csv"
+        else:
+            reason = {
+                "P": "venta_publica_sin_precio_enlazado",
+                "R": "venta_restringida_en_csv",
+            }.get(states[0], "tipo_de_venta_no_reconocido")
+        missing[reason].append(key)
+    changed = {"hasta_0_001_grados": [], "mas_de_0_001_grados": []}
+    common = previous.keys() & current.keys()
+    for key in sorted(common, key=int):
+        delta = max(abs(a - b) for a, b in zip(previous[key], current[key], strict=True))
+        if delta:
+            band = "hasta_0_001_grados" if delta <= Decimal("0.001") else "mas_de_0_001_grados"
+            changed[band].append({"id": key, "delta_max_grados": str(delta)})
+    return {
+        "previous": len(previous),
+        "common": len(common),
+        "previous_unmatched_counts": {reason: len(keys) for reason, keys in missing.items()},
+        "previous_unmatched_ids_sample": {reason: ids[:200] for reason, ids in missing.items()},
+        "current_only_count": len(current.keys() - previous.keys()),
+        "current_only_ids_sample": sorted(current.keys() - previous.keys(), key=int)[:200],
+        "coordinate_change_counts": {band: len(items) for band, items in changed.items()},
+        "coordinate_changes_sample": {band: items[:200] for band, items in changed.items()},
+    }
+
+
+def row_review(stations: list[dict], prices: list[dict], rejected: dict[int, str]) -> dict:
+    if not rejected:
+        return {}
+    # Vecinos exactos por ubicación solo son pistas, nunca IDs atribuibles.
+    groups = defaultdict(list)
+    for station in stations:
+        try:
+            groups[location(station, ("CoordenadaXDec", "CoordenadaYDec"))].append(station)
+        except ValueError:
+            continue
+    output = {}
+    for position in sorted(rejected)[:200]:
+        row = prices[position - 5]
+        try:
+            key = location(row, ("Longitud", "Latitud"))
+        except ValueError:
+            output[position] = {"reason": rejected[position], "clues": []}
+            continue
+        clues = []
+        for candidate in sorted(groups.get(key, []), key=lambda x: int(x["Id"]))[:20]:
+            differences = [
+                expected
+                for expected, observed in zip(COL_CSV[1:], COL_XLS[1:], strict=True)
+                if label(str(candidate[expected])) != label(str(row[observed]))
+            ]
+            if not same_address(candidate["Direccion"], row["Dirección"]):
+                differences.append("Direccion")
+            clues.append({"id_no_confirmado": candidate["Id"], "different_fields": differences})
+        output[position] = {"reason": rejected[position], "clues": clues}
+    return output
+
+
+def price_fields(headers: list[str]) -> tuple[dict, list[str]]:
+    aliases = {
+        label("Precio BGNC"): label("Precio Biogas Natural Comprimido"),
+        label("Precio BGNL"): label("Precio Biogas Natural Licuado"),
+        label("Precio gases licuados del petróleo"): label("Precio Gases licuados del petróleo"),
+    }
+    workbook = {}
+    for header in filter(None, headers):
+        normalized = label(header)
+        canonical = aliases.get(normalized, normalized)
+        if canonical in workbook:
+            raise ValueError("Columnas XLS equivalentes tras normalización")
+        workbook[canonical] = header
+    known = {}
+    missing = []
+    for field, fuel in PRODUCT_FIELDS.items():
+        name = workbook.get(label(field))
+        if name is None:
+            missing.append(fuel.value)
+        else:
+            known[fuel.value] = name
+    return known, sorted(missing)
+
+
+def observation_failures(
+    csv_rows: int, xls_rows: int, matched: int, missing: list[str], invalid: Counter
+) -> list[str]:
+    reasons = []
+    if min(csv_rows, xls_rows) < MIN_OBSERVATION_ROWS:
+        reasons.append("cobertura_nacional_insuficiente")
+    if not xls_rows or matched * 100 < MIN_MATCH_PERCENT * xls_rows:
+        reasons.append("correspondencias_insuficientes")
+    if missing:
+        reasons.append("faltan_columnas_combustibles")
+    if invalid:
+        reasons.append("precios_invalidos")
+    return reasons
+
+
+def published_at(value: str, now: datetime) -> datetime:
+    date = datetime.strptime(value, "%d/%m/%Y %H:%M")
+    first = date.replace(tzinfo=MADRID, fold=0)
+    if first.utcoffset() != date.replace(tzinfo=MADRID, fold=1).utcoffset():
+        raise ValueError("Hora XLS ambigua o inexistente al cambiar la hora")
+    if not -timedelta(minutes=5) <= now - first <= timedelta(hours=4):
+        raise ValueError("Fecha oficial XLS fuera de la ventana de observación de cuatro horas")
+    return first
+
+
+def main() -> None:
+    import xlrd
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv", type=Path)
+    parser.add_argument("xls", type=Path)
+    parser.add_argument(
+        "--previous", type=Path, help="Carpeta local con manifest.json y provinces/"
+    )
+    args = parser.parse_args()
+    if any(not 0 < p.stat().st_size <= MAX_FILE for p in (args.csv, args.xls)):
+        raise ValueError("Tamaño del fichero Geoportal fuera de límites")
+    with args.csv.open(encoding="cp1252", newline="") as f:
+        stations = read_catalog(f)
+    book = xlrd.open_workbook(args.xls, on_demand=True)
+    try:
+        sheet = book.sheet_by_index(0)
+        if (
+            not 5 <= sheet.nrows <= MAX_ROWS + 4
+            or not len(XLS_REQUIRED) <= sheet.ncols <= 80
+            or sheet.cell_value(0, 0) != "Fecha:"
+        ):
+            raise ValueError("Estructura del XLS oficial no reconocida")
+        source_time = published_at(sheet.cell_value(0, 1), datetime.now(UTC))
+        header = [str(v).strip() for v in sheet.row_values(3)]
+        if len(set(header)) != len(header) or not XLS_REQUIRED <= set(header):
+            raise ValueError("Cabecera del XLS oficial no reconocida")
+        rows = [dict(zip(header, sheet.row_values(i), strict=True)) for i in range(4, sheet.nrows)]
+    finally:
+        book.release_resources()
+
+    result = reconcile(stations, rows)
+    mapped_prices, missing = price_fields(header)
+    populated_prices = Counter()
+    invalid_prices = Counter()
+    for row in rows:
+        for code, col in mapped_prices.items():
+            value = str(row[col]).strip().replace(",", ".")
+            if value:
+                if not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,8})?", value) or Decimal(value) <= 0:
+                    invalid_prices[code] += 1
+                else:
+                    populated_prices[code] += 1
+    blockers = observation_failures(
+        len(stations), len(rows), len(result["matched"]), missing, invalid_prices
+    )
+    print(
+        json.dumps(
+            {
+                "observation_ok": not blockers,
+                "observation_failures": blockers,
+                "fallback_eligible": False,
+                "source": "geoportal_oficial_csv_xls",
+                "xls_timestamp_madrid": source_time.isoformat(),
+                "xls_timestamp_utc": source_time.astimezone(UTC).isoformat(),
+                "csv_rows": len(stations),
+                "xls_rows": len(rows),
+                "matched_ids": len(result["matched"]),
+                "unmatched_xls_row_counts": dict(Counter(result["rejected"].values())),
+                "unmatched_xls_rows_sample": row_review(stations, rows, result["rejected"]),
+                "previous_snapshot_review": (
+                    compare_previous(
+                        read_previous_snapshot(args.previous), stations, rows, result["matched"]
+                    )
+                    if args.previous
+                    else None
+                ),
+                "collision_groups": result["collision_groups"],
+                "collision_groups_resolved": result["collision_groups_resolved"],
+                "csv_invalid_locations": result["csv_invalid_locations"],
+                "verified_price_columns": mapped_prices,
+                "missing_fuels": missing,
+                "observed_xls_price_counts": dict(populated_prices),
+                "invalid_price_counts": dict(invalid_prices),
+                "did_publish": False,
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+    if blockers:
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
