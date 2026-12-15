@@ -66,3 +66,12 @@ distintas. Conservar hashes y resultado de cada ejecución.
 No promover DGT mientras falte cobertura o compatibilidad de IDs/campos. La puesta en
 producción, si posteriormente se aprueba, debe validar en staging y dejar intacto el
 último snapshot completo si fallan ambas fuentes.
+
+## Comprobación del límite de publicación
+
+La prueba del consumidor de entrega intenta seleccionar un candidato de recarga
+más reciente con procedencia DGT y verifica que se conserva RIPREE byte a byte:
+manifiesto, provincias, índice, huella y fecha. Sin una referencia válida,
+el candidato se rechaza. Si aparece un nuevo RIPREE oficial y válido, vuelve a
+ser seleccionado. No se asignan por posición IDs de conector ni se renombran
+datos DGT como RIPREE para superar esta frontera.
