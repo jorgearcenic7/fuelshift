@@ -33,6 +33,7 @@ class VerifiedCandidate:
     fingerprint: str
     effective_at: datetime | None
     issues: tuple[str, ...] = ()
+    latest_possible_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -124,7 +125,9 @@ def select_source(
                         attempts.append(Assessment(source))
                         return Decision(DecisionStatus.UNCHANGED, previous, tuple(attempts))
                     if not has_timezone(previous.effective_at):
-                        issues = ("fecha_anterior_no_comparable",)
+                        bound = previous.latest_possible_at
+                        if not has_timezone(bound) or bound is None or instant <= bound:
+                            issues = ("fecha_anterior_no_comparable",)
                     else:
                         assert previous.effective_at is not None
                         previous_instant = previous.effective_at.astimezone(UTC)

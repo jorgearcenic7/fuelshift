@@ -60,7 +60,7 @@ jobs:
           python -m pip install -r requirements-dev.lock
           python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements-geoportal-shadow.lock
       - name: Ejecutar pruebas sin red
-        run: python -m pytest -q pipeline/tests/test_geoportal_shadow.py pipeline/tests/test_source_selection.py
+        run: python -m pytest -q pipeline/tests/test_geoportal_shadow.py pipeline/tests/test_source_selection.py pipeline/tests/test_geoportal_staging.py
       - name: Descargar solo una vez y validar sin publicar
         shell: bash
         run: |
@@ -75,6 +75,7 @@ jobs:
           }
           download --max-time 45 --max-filesize 26214400 --output "$temp/estaciones.csv" 'https://geoportalgasolineras.es/geoportal/downloadCSVEstacionesDeServicio?idProvincia='
           download --max-time 45 --max-filesize 26214400 --output "$temp/precios.xls" 'https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls'
+          downloaded_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           wc -c "$temp/estaciones.csv" "$temp/precios.xls"
           sha256sum "$temp/estaciones.csv" "$temp/precios.xls"
           mkdir -p "$temp/baseline/provinces"
@@ -92,4 +93,5 @@ jobs:
           while IFS= read -r province; do
             download --max-time 7 --max-filesize 2097152 --output "$temp/baseline/provinces/$province.json" "https://fuelshift.pages.dev/data/miteco/provinces/$province.json"
           done < "$temp/provinces.txt"
-          python scripts/audit-geoportal.py "$temp/estaciones.csv" "$temp/precios.xls" --previous "$temp/baseline"
+          python scripts/audit-geoportal.py "$temp/estaciones.csv" "$temp/precios.xls" \
+            --previous "$temp/baseline" --downloaded-at "$downloaded_at"

@@ -175,3 +175,14 @@ def test_real_downloader_error_type_allows_switch_without_leaking_its_message():
     )
     assert result.status == DecisionStatus.ALTERNATIVE
     assert result.as_dict()["attempts"]["miteco"] == ["descarga_no_disponible"]
+
+
+def test_unknown_previous_zone_may_use_a_conservative_bound_but_never_overlap():
+    backup = candidate(Source.GEOPORTAL, "new", NOW - HOUR)
+    unavailable = Assessment(Source.MITECO, issues=("timeout",))
+    earlier = VerifiedCandidate(Source.MITECO, "old", None, latest_possible_at=NOW - 2 * HOUR)
+    result, _ = scenario(unavailable, backup, previous=earlier, enabled=True)
+    assert result.status == DecisionStatus.ALTERNATIVE
+    overlap = VerifiedCandidate(Source.MITECO, "old", None, latest_possible_at=NOW)
+    result, _ = scenario(unavailable, backup, previous=overlap, enabled=True)
+    assert result.status == DecisionStatus.RETAINED and result.selected is overlap

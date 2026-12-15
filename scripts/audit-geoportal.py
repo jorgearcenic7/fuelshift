@@ -10,8 +10,16 @@ from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
+from fuelshift_data.exceptions import SourceContractError
+from fuelshift_data.geoportal_staging import (
+    Geography,
+    fuel_fingerprint,
+    normalize_geoportal,
+    stage_geoportal,
+)
 from fuelshift_data.normalization import PRODUCT_FIELDS
 from fuelshift_data.source_selection import (
     Assessment,
@@ -19,12 +27,14 @@ from fuelshift_data.source_selection import (
     VerifiedCandidate,
     select_source,
 )
+from fuelshift_data.validation import QualityThresholds
 
 COL_CSV = ("Direccion", "Municipio", "CodPostal", "Rotulo", "TipoVenta", "Provincia")
 COL_XLS = ("Dirección", "Municipio", "Código postal", "Rótulo", "Tipo venta", "Provincia")
 MADRID = ZoneInfo("Europe/Madrid")
 MAX_FILE = 25 * 1024 * 1024
 MAX_ROWS = 30_000
+MAX_LOCATION_COLLISION = 64
 MIN_OBSERVATION_ROWS = 8_000
 MIN_MATCH_PERCENT = 99
 CSV_REQUIRED = {*COL_CSV, "Id", "Operador", "Margen", "CoordenadaXDec", "CoordenadaYDec"}
@@ -105,7 +115,24 @@ def same_address(left: str, right: str) -> bool:
     )
 
 
-def reconcile(stations: list[dict], prices: list[dict]) -> dict:
+def previous_identity_matches(old: dict, row: dict, key: tuple) -> bool:
+    if key[:2] != old["coordinates"] or not same_address(old["address"], row["Dirección"]):
+        return False
+    return all(
+        str(old[prior]).strip() == str(row[current]).strip()
+        if prior == "postal_code"
+        else label(str(old[prior])) == label(str(row[current]))
+        for prior, current in (
+            ("postal_code", "Código postal"),
+            ("municipality", "Municipio"),
+            ("province", "Provincia"),
+        )
+    )
+
+
+def reconcile(
+    stations: list[dict], prices: list[dict], anchors: dict[str, dict] | None = None
+) -> dict:
     by_location = defaultdict(list)
     by_id = Counter()
     invalid_csv = 0
@@ -121,11 +148,14 @@ def reconcile(stations: list[dict], prices: list[dict]) -> dict:
         except ValueError:
             invalid_csv += 1
             continue
+        if len(by_location[key]) >= MAX_LOCATION_COLLISION:
+            raise ValueError("Demasiadas estaciones CSV en una sola ubicación")
         by_location[key].append((official, row["Direccion"], identity(row, COL_CSV[1:])))
 
     rows = []
     reused = Counter()
     groups = defaultdict(list)
+    supplemented = set()
     for position, row in enumerate(prices, start=5):
         if row["Tipo venta"] != "P":
             rows.append((position, None, "venta_no_publica"))
@@ -135,6 +165,8 @@ def reconcile(stations: list[dict], prices: list[dict]) -> dict:
         except ValueError:
             rows.append((position, None, "coordenadas_invalidas"))
             continue
+        if len(groups[key]) >= MAX_LOCATION_COLLISION:
+            raise ValueError("Demasiadas filas XLS en una sola ubicación")
         attrs = identity(row, COL_XLS[1:])
         candidates = [
             official
@@ -145,6 +177,22 @@ def reconcile(stations: list[dict], prices: list[dict]) -> dict:
             and same_address(address, row["Dirección"])
             and by_id[official] == 1
         ]
+        if not candidates and not attrs[2] and all(attrs[i] for i in (0, 1, 3, 4)) and anchors:
+            # Una marca ausente en ambas fuentes no es una equivalencia por
+            # descarte. Se exige además el mismo IDEESS y la identidad física
+            # exacta en la generación completa anterior.
+            candidates = [
+                official
+                for official, address, known in by_location.get(key, [])
+                if attrs == known
+                and label(row["Dirección"])
+                and same_address(address, row["Dirección"])
+                and by_id[official] == 1
+                and official in anchors
+                and previous_identity_matches(anchors[official], row, key)
+            ]
+            if len(candidates) == 1:
+                supplemented.add(position)
         groups[key].append(position)
         if len(candidates) != 1:
             rows.append((position, None, "ambiguo" if candidates else "sin_correspondencia"))
@@ -164,6 +212,7 @@ def reconcile(stations: list[dict], prices: list[dict]) -> dict:
         "csv_invalid_locations": invalid_csv,
         "matched": matched,
         "rejected": rejected,
+        "confirmed_without_brand": sum(position in matched for position in supplemented),
         "collision_groups": len(collisions),
         "collision_groups_resolved": sum(all(i in matched for i in v) for v in collisions),
     }
@@ -178,7 +227,10 @@ def read_bounded(path: Path, maximum: int) -> bytes:
 
 
 def read_previous_snapshot(
-    folder: Path, manifest_bytes: bytes | None = None
+    folder: Path,
+    manifest_bytes: bytes | None = None,
+    geography: dict[tuple[str, str, str], set[Geography]] | None = None,
+    anchors: dict[str, dict] | None = None,
 ) -> dict[str, tuple[Decimal, Decimal]]:
     if manifest_bytes is None:
         manifest_bytes = read_bounded(folder / "manifest.json", 256 * 1024)
@@ -216,11 +268,24 @@ def read_previous_snapshot(
             key = station["id"]
             if not re.fullmatch(r"[1-9][0-9]{0,15}", key) or key in coordinates:
                 raise ValueError("Identificador MITECO inválido o duplicado")
+            if geography is not None:
+                name = province["province"]["name"]
+                entry_key = label(name), label(station["municipality"]), station["postal_code"]
+                value = Geography(province_id, name, station["municipality_id"])
+                geography.setdefault(entry_key, set()).add(value)
             point = station["location"]
             coordinates[key] = (
                 coordinate(point["longitude"], 180),
                 coordinate(point["latitude"], 90),
             )
+            if anchors is not None:
+                anchors[key] = {
+                    "coordinates": coordinates[key],
+                    "address": station["address"],
+                    "municipality": station["municipality"],
+                    "postal_code": station["postal_code"],
+                    "province": province["province"]["name"],
+                }
         if len(coordinates) > manifest["station_count"]:
             raise ValueError("Exceso de estaciones MITECO")
     if len(coordinates) != manifest["station_count"]:
@@ -405,12 +470,37 @@ def catalog_time_evidence(
     }
 
 
+def resolve_geography(
+    row: dict, geography: dict[tuple[str, str, str], set[Geography]]
+) -> Geography:
+    # El nombre por sí solo no genera un código. Solo reutiliza una correspondencia
+    # única y ya acreditada en la referencia para esa misma provincia y municipio.
+    postal = str(row["Código postal"]).strip()
+    key = label(str(row["Provincia"])), label(str(row["Municipio"])), postal
+    matches = geography.get(key, set())
+    if not all(key) or len(matches) != 1 or next(iter(matches)).province_id != postal[:2]:
+        raise SourceContractError("El Geoportal no acredita un código geográfico inequívoco")
+    return next(iter(matches))
+
+
+def previous_time_bound(reported: dict) -> datetime | None:
+    if reported.get("timezone") is not None or not isinstance(reported.get("local"), str):
+        return None
+    try:
+        local = datetime.fromisoformat(reported["local"])
+        if local.tzinfo is None:
+            # La cota no es una fecha atribuida: cualquier desplazamiento civil
+            # válido tiene magnitud inferior a 24 h. Si se solapan, no se cambia.
+            return local.replace(tzinfo=UTC) + timedelta(days=1)
+    except (ValueError, OverflowError):
+        return None
+    return None
+
+
 def selection_blockers(
     transport_issues: list[str], rejected: dict, continuity: dict | None, time_evidence: dict
 ) -> tuple[str, ...]:
-    # Todavía no hay un productor Geoportal que escriba un manifiesto con su
-    # procedencia. No se presenta la auditoría como el conjunto estático validado.
-    blockers = [*transport_issues, "contrato_estatico_y_procedencia_geoportal_no_habilitados"]
+    blockers = list(transport_issues)
     if rejected:
         blockers.append("filas_xls_no_conciliadas")
     if continuity is None:
@@ -444,21 +534,14 @@ def published_at(value: str, now: datetime) -> datetime:
     return first
 
 
-def main() -> None:
+def read_inputs(csv_path: Path, xls_path: Path, now: datetime) -> tuple:
     import xlrd
 
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("csv", type=Path)
-    parser.add_argument("xls", type=Path)
-    parser.add_argument(
-        "--previous", type=Path, help="Carpeta local con manifest.json y provinces/"
-    )
-    args = parser.parse_args()
-    if any(not 0 < p.stat().st_size <= MAX_FILE for p in (args.csv, args.xls)):
+    if any(not 0 < p.stat().st_size <= MAX_FILE for p in (csv_path, xls_path)):
         raise ValueError("Tamaño del fichero Geoportal fuera de límites")
-    with args.csv.open(encoding="cp1252", newline="") as f:
+    with csv_path.open(encoding="cp1252", newline="") as f:
         stations = read_catalog(f)
-    book = xlrd.open_workbook(args.xls, on_demand=True)
+    book = xlrd.open_workbook(xls_path, on_demand=True)
     try:
         sheet = book.sheet_by_index(0)
         if (
@@ -467,7 +550,8 @@ def main() -> None:
             or sheet.cell_value(0, 0) != "Fecha:"
         ):
             raise ValueError("Estructura del XLS oficial no reconocida")
-        source_time = published_at(sheet.cell_value(0, 1), datetime.now(UTC))
+        raw_time = sheet.cell_value(0, 1)
+        source_time = published_at(raw_time, now)
         header = [str(v).strip() for v in sheet.row_values(3)]
         if len(set(header)) != len(header) or not XLS_REQUIRED <= set(header):
             raise ValueError("Cabecera del XLS oficial no reconocida")
@@ -475,7 +559,39 @@ def main() -> None:
     finally:
         book.release_resources()
 
-    result = reconcile(stations, rows)
+    return stations, rows, header, raw_time, source_time
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("csv", type=Path)
+    parser.add_argument("xls", type=Path)
+    parser.add_argument(
+        "--previous", type=Path, help="Carpeta local con manifest.json y provinces/"
+    )
+    parser.add_argument("--downloaded-at", type=datetime.fromisoformat)
+    args = parser.parse_args()
+    now = datetime.now(UTC)
+    stations, rows, header, raw_time, source_time = read_inputs(args.csv, args.xls, now)
+    downloaded = args.downloaded_at
+    if downloaded is not None and (
+        downloaded.utcoffset() is None
+        or not timedelta() <= now - downloaded <= timedelta(hours=4)
+        or source_time > downloaded + timedelta(minutes=5)
+    ):
+        parser.error("--downloaded-at debe indicar el momento comprobado de la descarga")
+
+    geography: dict[tuple[str, str, str], set[Geography]] = {}
+    anchors: dict[str, dict] = {}
+    manifest = None
+    prior_coordinates = None
+    if args.previous:
+        manifest_bytes = read_bounded(args.previous / "manifest.json", 256 * 1024)
+        manifest = json.loads(manifest_bytes)
+        prior_coordinates = read_previous_snapshot(
+            args.previous, manifest_bytes, geography, anchors
+        )
+    result = reconcile(stations, rows, anchors)
     mapped_prices, missing = price_fields(header)
     populated_prices = Counter()
     invalid_prices = Counter()
@@ -494,33 +610,68 @@ def main() -> None:
     continuity = None
     previous = None
     previous_reported = None
-    if args.previous:
-        manifest = read_bounded(args.previous / "manifest.json", 256 * 1024)
-        continuity = compare_previous(
-            read_previous_snapshot(args.previous, manifest), stations, rows, result["matched"]
-        )
-        previous_reported = json.loads(manifest)["source"]["reported_at"]
+    if manifest is not None and prior_coordinates is not None:
+        continuity = compare_previous(prior_coordinates, stations, rows, result["matched"])
+        previous_reported = manifest["source"]["reported_at"]
         # MITECO no declara zona horaria en el contrato 1.0; la fecha no se
         # convierte con una suposición ni se cambia por retrieved_at.
-        previous = VerifiedCandidate(Source.MITECO, hashlib.sha256(manifest).hexdigest(), None)
+        previous = VerifiedCandidate(
+            Source.MITECO,
+            fuel_fingerprint(manifest),
+            None,
+            latest_possible_at=previous_time_bound(previous_reported),
+        )
     eligibility_issues = selection_blockers(blockers, result["rejected"], continuity, time_evidence)
-    simulation = select_source(
-        lambda: Assessment(Source.MITECO, issues=("fallo_principal_simulado_no_consultado",)),
-        lambda: Assessment(Source.GEOPORTAL, issues=eligibility_issues),
-        sources=(Source.MITECO, Source.GEOPORTAL),
-        previous=previous,
-        now=datetime.now(UTC),
-        primary_max_age=timedelta(hours=24),
-        alternative_max_age=timedelta(hours=4),
-        enable_alternative=True,
-    )
+    if downloaded is None:
+        eligibility_issues += ("fecha_de_descarga_no_acreditada",)
+    staged_station_count = None
+    with TemporaryDirectory(prefix="fuelshift-geoportal-") as scratch:
+        # La CLI no toma una ruta de publicación ni reemplaza la referencia.
+        observation_now = datetime.now(UTC)
+
+        def acquire_alternative() -> Assessment:
+            nonlocal staged_station_count
+            if eligibility_issues or continuity is None:
+                return Assessment(Source.GEOPORTAL, issues=eligibility_issues)
+            normalized = normalize_geoportal(
+                rows,
+                result["matched"],
+                mapped_prices,
+                lambda row: resolve_geography(row, geography),
+                lambda row: location(row, ("Longitud", "Latitud"))[:2],
+            )
+            assert downloaded is not None
+            staged = stage_geoportal(
+                normalized,
+                observed_at=downloaded,
+                reported_at=source_time,
+                reported_raw=raw_time,
+                previous_station_count=continuity["previous"],
+                thresholds=QualityThresholds(),
+                staging=Path(scratch),
+                schemas=Path(__file__).resolve().parents[1] / "contracts/schemas",
+            )
+            staged_station_count = staged.station_count
+            return staged.assessment()
+
+        simulation = select_source(
+            lambda: Assessment(Source.MITECO, issues=("fallo_principal_simulado_no_consultado",)),
+            acquire_alternative,
+            sources=(Source.MITECO, Source.GEOPORTAL),
+            previous=previous,
+            now=observation_now,
+            primary_max_age=timedelta(hours=24),
+            alternative_max_age=timedelta(hours=4),
+            enable_alternative=True,
+        )
     print(
         json.dumps(
             {
                 "observation_ok": not blockers,
                 "observation_failures": blockers,
                 "fallback_eligible": False,
-                "fallback_blockers": eligibility_issues,
+                "fallback_blockers": simulation.as_dict()["attempts"].get("geoportal", []),
+                "staged_station_count": staged_station_count,
                 "shadow_selection_primary_failure": simulation.as_dict(),
                 "source": "geoportal_oficial_csv_xls",
                 "xls_timestamp_madrid": source_time.isoformat(),
@@ -528,6 +679,7 @@ def main() -> None:
                 "csv_rows": len(stations),
                 "xls_rows": len(rows),
                 "matched_ids": len(result["matched"]),
+                "matched_without_brand_using_previous_identity": result["confirmed_without_brand"],
                 "csv_pvp_time_evidence": time_evidence,
                 "unmatched_xls_row_counts": dict(Counter(result["rejected"].values())),
                 "unmatched_xls_rows_sample": row_review(stations, rows, result["rejected"]),
