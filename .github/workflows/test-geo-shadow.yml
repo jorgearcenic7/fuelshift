@@ -60,7 +60,7 @@ jobs:
           python -m pip install -r requirements-dev.lock
           python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements-geoportal-shadow.lock
       - name: Ejecutar pruebas sin red
-        run: python -m pytest -q pipeline/tests/test_geoportal_shadow.py
+        run: python -m pytest -q pipeline/tests/test_geoportal_shadow.py pipeline/tests/test_source_selection.py
       - name: Descargar solo una vez y validar sin publicar
         shell: bash
         run: |

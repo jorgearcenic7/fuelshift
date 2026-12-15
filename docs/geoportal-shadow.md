@@ -103,3 +103,19 @@ Criterios antes de activar el respaldo:
   con evidencia suficiente, y volverá a MITECO al obtener datos completos, válidos
   y no anteriores a lo publicado. El histórico no se reconstruirá ni se
   mezclará con observaciones cuyo significado no se haya verificado.
+
+## Conmutación ensayada sin publicación
+
+El selector encapsula el orden principal → respaldo oficial habilitado → último
+conjunto verificado. Solo consume candidaturas ya verificadas y no escribe ni
+descarga. El respaldo está desactivado por defecto y ningún workflow de
+producción invoca este selector. Los tests ejercitan recuperación de la fuente
+principal, datos futuros o viejos, misma fecha con otro contenido, datos
+sin zona horaria, indisponibilidad total y conservación sin rejuvenecer fechas.
+
+La auditoría de Actions incluye una decisión de sombra simulando la caída de
+MITECO, sin hacerle otra petición. Expone por separado transporte y aptitud
+del candidato. El CSV/XLS observado sigue bloqueado por los casos sin resolver,
+la frescura no acreditada cuando falte evidencia y la ausencia de un productor
+Geoportal de artefactos con procedencia compatible. No se convierte el XLS en
+una publicación MITECO ni se interpreta `retrieved_at` como fecha oficial.
