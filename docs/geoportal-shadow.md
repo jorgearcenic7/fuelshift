@@ -151,3 +151,32 @@ la generación Geoportal, que el perfil normal no la acepta y que un REST
 posterior válido recupera la prioridad. La prueba nacional en Actions conserva
 los bloqueos por cobertura, filas ambiguas, fechas o desplazamientos; no envía
 el snapshot al publicador, incluso cuando la simulación lo elija.
+
+## Ensayo de continuidad con filas en cuarentena
+
+El informe experimental `isolated_partition_preview` prueba por separado si la
+falta de unas pocas filas permite **generar**, no publicar, un candidato. Solo
+contiene precios del XLS con identidad y venta pública acreditadas. Las filas
+ambiguas y los cambios grandes de ubicación quedan fuera; los IDEESS ausentes
+se registran como no observados, no como bajas. No se asignan las filas excluidas
+a un IDEESS dudoso ni se recuperan precios del snapshot anterior para rellenarlas.
+El generador incorpora al manifiesto los recuentos reales de rechazo.
+
+Los límites iniciales del ensayo son 1 % de filas XLS excluidas y 1 % de IDs del
+último snapshot MITECO verificado no observados. Además, exige conservar todas
+las provincias y al menos el 95 % de los IDs de referencia de cada una. Las altas
+no compensan ausencias. Siguen siendo obligatorios los controles de fecha,
+validez, formato y códigos geográficos. Estos límites se revisarán con la
+observación nacional, no se ajustan automáticamente para que un conjunto pase.
+
+El resultado se borra al salir del directorio temporal y no modifica la decisión
+estricta del selector. Antes de habilitar una publicación hay que llevar la
+condición «no observado» al consumidor (incluidos enlaces y favoritos) y mantener
+una referencia MITECO independiente para no olvidar ausencias de un día al
+siguiente. El histórico no consume esta vista.
+
+Cuando el ensayo nacional genera el candidato, verifica además esos mismos bytes
+con el perfil Node aislado y con el preparador real del mapa. El informe indica
+el SHA-256 del manifiesto, el total de provincias y estaciones, y si la copia
+es idéntica. No se repite ninguna descarga ni se expone el resultado en `public/`.
+Una observación verde sin generación no equivale a superar estos controles.

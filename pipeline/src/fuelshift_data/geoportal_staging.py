@@ -15,7 +15,7 @@ from jsonschema.exceptions import ValidationError as SchemaValidationError
 from fuelshift_data.exceptions import QualityGateError, SourceContractError
 from fuelshift_data.generation import GEO_XLS_URL, PublicationMetadata, publish_static_dataset
 from fuelshift_data.models import Coordinates, FuelCode, FuelPrice, Station
-from fuelshift_data.normalization import NormalizationResult
+from fuelshift_data.normalization import NormalizationResult, RejectedRecord
 from fuelshift_data.source_selection import Assessment, Source, VerifiedCandidate
 from fuelshift_data.validation import QualityThresholds, assess_quality
 
@@ -48,13 +48,23 @@ def normalize_geoportal(
     products: Mapping[str, str],
     resolve_geography: Callable[[dict], Geography],
     get_location: Callable[[dict], tuple[Decimal, Decimal]],
+    *,
+    withheld: Mapping[int, str] | None = None,
 ) -> NormalizationResult:
-    if len(ids) != len(workbook) or len(set(ids.values())) != len(ids):
+    exclusions = {} if withheld is None else withheld
+    if (
+        set(ids) & set(exclusions)
+        or set(ids) | set(exclusions) != set(range(5, 5 + len(workbook)))
+        or any(not reason for reason in exclusions.values())
+        or len(set(ids.values())) != len(ids)
+    ):
         raise QualityGateError("El Geoportal no tiene un IDEESS único por fila")
     if set(products) != {code.value for code in FuelCode}:
         raise SourceContractError("El Geoportal no suministra todas las columnas del contrato")
     stations = []
     for position, row in enumerate(workbook, 5):
+        if position in exclusions:
+            continue
         identifier = ids.get(position)
         if identifier is None or row["Tipo venta"] != "P":
             raise QualityGateError("Fila Geoportal sin identificación o venta pública acreditada")
@@ -89,7 +99,14 @@ def normalize_geoportal(
             raise SourceContractError(
                 "Estación Geoportal fuera del contrato normalizado"
             ) from error
-    return NormalizationResult(stations=tuple(stations), rejections=(), source_count=len(workbook))
+    return NormalizationResult(
+        stations=tuple(stations),
+        rejections=tuple(
+            RejectedRecord(position, None, reason, "Fila no observada en el candidato Geoportal")
+            for position, reason in sorted(exclusions.items())
+        ),
+        source_count=len(workbook),
+    )
 
 
 def stage_geoportal(

@@ -212,3 +212,53 @@ def test_geoportal_cannot_resolve_ambiguous_municipality_or_partial_workbook(geo
                 }
             },
         )
+
+
+def test_isolated_snapshot_never_includes_withheld_price(geo_inputs, tmp_path):
+    _, rows, header, raw, reported = geo_inputs
+    mapped, _ = API["price_fields"](header)
+    untrusted = {**rows[0], mapped["diesel_a"]: "9,999"}
+    result = normalize_geoportal(
+        [*rows, untrusted],
+        {5: "123"},
+        mapped,
+        lambda _: Geography("33", "Asturias", "44"),
+        lambda row: API["location"](row, ("Longitud", "Latitud"))[:2],
+        withheld={6: "ambiguo"},
+    )
+    with pytest.raises(QualityGateError, match="rechazos"):
+        stage_geoportal(
+            result,
+            observed_at=NOW,
+            reported_at=reported,
+            reported_raw=raw,
+            previous_station_count=1,
+            thresholds=THRESHOLDS,
+            staging=tmp_path,
+            schemas=ROOT / "contracts/schemas",
+        )
+    # Permitir 1 % en la validación real, sin bajar los límites de producción.
+    neighbors = dict.fromkeys(range(6, 105), rows[0])
+    normalized = normalize_geoportal(
+        [*rows, *neighbors.values(), untrusted],
+        {5: "123", **{i: str(i + 1000) for i in neighbors}},
+        mapped,
+        lambda _: Geography("33", "Asturias", "44"),
+        lambda row: API["location"](row, ("Longitud", "Latitud"))[:2],
+        withheld={105: "ambiguo"},
+    )
+    staged = stage_geoportal(
+        normalized,
+        observed_at=NOW,
+        reported_at=reported,
+        reported_raw=raw,
+        previous_station_count=100,
+        thresholds=THRESHOLDS,
+        staging=tmp_path,
+        schemas=ROOT / "contracts/schemas",
+    )
+    province = json.loads((staged.destination / "provinces/33.json").read_bytes())
+    manifest = json.loads((staged.destination / "manifest.json").read_bytes())
+    assert len(province["stations"]) == 100
+    assert {row["fuels"]["diesel_a"] for row in province["stations"]} == {"1.234"}
+    assert manifest["quality"]["rejection_reasons"] == {"ambiguo": 1}
