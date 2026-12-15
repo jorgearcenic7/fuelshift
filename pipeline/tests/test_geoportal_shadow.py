@@ -216,3 +216,27 @@ def test_csv_pvp_time_is_diagnostic_and_can_reveal_newer_prices():
         "sin_fecha_interpretable": 1,
     }
     assert api["catalog_time_evidence"]([origin()], {5: "123"}, xls_time)["available"] is False
+
+
+def test_good_transport_is_not_a_ready_geoportal_snapshot():
+    continuity = {
+        "previous_unmatched_counts": {"ausente_del_csv_no_acredita_baja": 2},
+        "coordinate_change_counts": {"mas_de_0_001_grados": 1},
+    }
+    assert set(
+        api["selection_blockers"](
+            [],
+            {5: "ambiguo"},
+            continuity,
+            {
+                "available": True,
+                "counts": {"pvp_posterior_a_hora_xls": 1},
+            },
+        )
+    ) == {
+        "contrato_estatico_y_procedencia_geoportal_no_habilitados",
+        "filas_xls_no_conciliadas",
+        "ids_previos_sin_continuidad_acreditada",
+        "cambios_de_ubicacion_sin_confirmacion",
+        "coherencia_temporal_no_acreditada",
+    }

@@ -13,6 +13,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from fuelshift_data.normalization import PRODUCT_FIELDS
+from fuelshift_data.source_selection import (
+    Assessment,
+    Source,
+    VerifiedCandidate,
+    select_source,
+)
 
 COL_CSV = ("Direccion", "Municipio", "CodPostal", "Rotulo", "TipoVenta", "Provincia")
 COL_XLS = ("Dirección", "Municipio", "Código postal", "Rótulo", "Tipo venta", "Provincia")
@@ -163,15 +169,20 @@ def reconcile(stations: list[dict], prices: list[dict]) -> dict:
     }
 
 
-def read_previous_snapshot(folder: Path) -> dict[str, tuple[Decimal, Decimal]]:
-    def read_bounded(path: Path, maximum: int) -> bytes:
-        with path.open("rb") as stream:
-            content = stream.read(maximum + 1)
-        if not content or len(content) > maximum:
-            raise ValueError("Tamaño del fichero de referencia fuera de límites")
-        return content
+def read_bounded(path: Path, maximum: int) -> bytes:
+    with path.open("rb") as stream:
+        content = stream.read(maximum + 1)
+    if not content or len(content) > maximum:
+        raise ValueError("Tamaño del fichero de referencia fuera de límites")
+    return content
 
-    manifest = json.loads(read_bounded(folder / "manifest.json", 256 * 1024))
+
+def read_previous_snapshot(
+    folder: Path, manifest_bytes: bytes | None = None
+) -> dict[str, tuple[Decimal, Decimal]]:
+    if manifest_bytes is None:
+        manifest_bytes = read_bounded(folder / "manifest.json", 256 * 1024)
+    manifest = json.loads(manifest_bytes)
     provinces = manifest["provinces"]
     if (
         manifest["schema_version"] != "1.0.0"
@@ -394,6 +405,35 @@ def catalog_time_evidence(
     }
 
 
+def selection_blockers(
+    transport_issues: list[str], rejected: dict, continuity: dict | None, time_evidence: dict
+) -> tuple[str, ...]:
+    # Todavía no hay un productor Geoportal que escriba un manifiesto con su
+    # procedencia. No se presenta la auditoría como el conjunto estático validado.
+    blockers = [*transport_issues, "contrato_estatico_y_procedencia_geoportal_no_habilitados"]
+    if rejected:
+        blockers.append("filas_xls_no_conciliadas")
+    if continuity is None:
+        blockers.append("sin_referencia_completa")
+    else:
+        if continuity["previous_unmatched_counts"]:
+            blockers.append("ids_previos_sin_continuidad_acreditada")
+        if continuity["coordinate_change_counts"]["mas_de_0_001_grados"]:
+            blockers.append("cambios_de_ubicacion_sin_confirmacion")
+    if not time_evidence["available"]:
+        blockers.append("csv_sin_evidencia_temporal")
+    elif any(
+        time_evidence["counts"].get(key, 0)
+        for key in (
+            "pvp_posterior_a_hora_xls",
+            "hora_local_ambigua_o_inexistente",
+            "sin_fecha_interpretable",
+        )
+    ):
+        blockers.append("coherencia_temporal_no_acreditada")
+    return tuple(blockers)
+
+
 def published_at(value: str, now: datetime) -> datetime:
     date = datetime.strptime(value, "%d/%m/%Y %H:%M")
     first = date.replace(tzinfo=MADRID, fold=0)
@@ -450,30 +490,49 @@ def main() -> None:
     blockers = observation_failures(
         len(stations), len(rows), len(result["matched"]), missing, invalid_prices
     )
+    time_evidence = catalog_time_evidence(stations, result["matched"], source_time)
+    continuity = None
+    previous = None
+    previous_reported = None
+    if args.previous:
+        manifest = read_bounded(args.previous / "manifest.json", 256 * 1024)
+        continuity = compare_previous(
+            read_previous_snapshot(args.previous, manifest), stations, rows, result["matched"]
+        )
+        previous_reported = json.loads(manifest)["source"]["reported_at"]
+        # MITECO no declara zona horaria en el contrato 1.0; la fecha no se
+        # convierte con una suposición ni se cambia por retrieved_at.
+        previous = VerifiedCandidate(Source.MITECO, hashlib.sha256(manifest).hexdigest(), None)
+    eligibility_issues = selection_blockers(blockers, result["rejected"], continuity, time_evidence)
+    simulation = select_source(
+        lambda: Assessment(Source.MITECO, issues=("fallo_principal_simulado_no_consultado",)),
+        lambda: Assessment(Source.GEOPORTAL, issues=eligibility_issues),
+        sources=(Source.MITECO, Source.GEOPORTAL),
+        previous=previous,
+        now=datetime.now(UTC),
+        primary_max_age=timedelta(hours=24),
+        alternative_max_age=timedelta(hours=4),
+        enable_alternative=True,
+    )
     print(
         json.dumps(
             {
                 "observation_ok": not blockers,
                 "observation_failures": blockers,
                 "fallback_eligible": False,
+                "fallback_blockers": eligibility_issues,
+                "shadow_selection_primary_failure": simulation.as_dict(),
                 "source": "geoportal_oficial_csv_xls",
                 "xls_timestamp_madrid": source_time.isoformat(),
                 "xls_timestamp_utc": source_time.astimezone(UTC).isoformat(),
                 "csv_rows": len(stations),
                 "xls_rows": len(rows),
                 "matched_ids": len(result["matched"]),
-                "csv_pvp_time_evidence": catalog_time_evidence(
-                    stations, result["matched"], source_time
-                ),
+                "csv_pvp_time_evidence": time_evidence,
                 "unmatched_xls_row_counts": dict(Counter(result["rejected"].values())),
                 "unmatched_xls_rows_sample": row_review(stations, rows, result["rejected"]),
-                "previous_snapshot_review": (
-                    compare_previous(
-                        read_previous_snapshot(args.previous), stations, rows, result["matched"]
-                    )
-                    if args.previous
-                    else None
-                ),
+                "previous_snapshot_review": continuity,
+                "previous_reported_at_as_published": previous_reported,
                 "collision_groups": result["collision_groups"],
                 "collision_groups_resolved": result["collision_groups_resolved"],
                 "csv_invalid_locations": result["csv_invalid_locations"],
