@@ -119,7 +119,9 @@ def test_unmatched_station_clue_does_not_assign_id():
     result = api["reconcile"]([station], xls)
     assert result["matched"] == {}
     clue = api["row_review"]([station], xls, result["rejected"])[5]
-    assert clue["clues"] == [{"id_no_confirmado": "123", "different_fields": ["TipoVenta"]}]
+    assert clue["clues"] == [
+        {"id_no_confirmado": "123", "different_fields": ["TipoVenta"], "unknown_fields": []}
+    ]
 
 
 def test_snapshot_comparison_separates_absence_restriction_and_coordinate_changes():
@@ -194,3 +196,23 @@ def test_previous_snapshot_requires_hash_counts_and_province_path(tmp_path):
     file.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(ValueError, match="Ruta"):
         api["read_previous_snapshot"](tmp_path)
+
+
+def test_csv_pvp_time_is_diagnostic_and_can_reveal_newer_prices():
+    xls_time = datetime.fromisoformat("2026-12-15T19:00:00+01:00")
+    csv_rows = [
+        {**origin("1"), "FechaPvp": "15/12/2026", "HoraPvp": "19:01"},
+        {**origin("2"), "FechaPvp": "15/12/2026", "HoraPvp": "18:59:49"},
+        {**origin("3"), "FechaPvp": "25/10/2026", "HoraPvp": "02:30"},
+        {**origin("4"), "FechaPvp": "imposible", "HoraPvp": ""},
+    ]
+    report = api["catalog_time_evidence"](csv_rows, {5: "1", 6: "2", 7: "3", 8: "4"}, xls_time)
+    assert report["newest_interpretable_pvp_madrid"] == "2026-12-15T19:01:00+01:00"
+    assert report["later_ids_sample"] == ["1"]
+    assert report["counts"] == {
+        "pvp_posterior_a_hora_xls": 1,
+        "pvp_no_posterior_a_hora_xls": 1,
+        "hora_local_ambigua_o_inexistente": 1,
+        "sin_fecha_interpretable": 1,
+    }
+    assert api["catalog_time_evidence"]([origin()], {5: "123"}, xls_time)["available"] is False

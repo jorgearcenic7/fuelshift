@@ -287,9 +287,20 @@ def row_review(stations: list[dict], prices: list[dict], rejected: dict[int, str
                 for expected, observed in zip(COL_CSV[1:], COL_XLS[1:], strict=True)
                 if label(str(candidate[expected])) != label(str(row[observed]))
             ]
+            unknown = [
+                expected
+                for expected, observed in zip(COL_CSV[1:], COL_XLS[1:], strict=True)
+                if not label(str(candidate[expected])) or not label(str(row[observed]))
+            ]
             if not same_address(candidate["Direccion"], row["Dirección"]):
                 differences.append("Direccion")
-            clues.append({"id_no_confirmado": candidate["Id"], "different_fields": differences})
+            clues.append(
+                {
+                    "id_no_confirmado": candidate["Id"],
+                    "different_fields": differences,
+                    "unknown_fields": unknown,
+                }
+            )
         output[position] = {"reason": rejected[position], "clues": clues}
     return output
 
@@ -331,6 +342,56 @@ def observation_failures(
     if invalid:
         reasons.append("precios_invalidos")
     return reasons
+
+
+def catalog_time_evidence(
+    stations: list[dict], matched: dict[int, str], workbook_time: datetime
+) -> dict:
+    """Fecha por estación: evidencia de precios declarados, no fecha del catálogo."""
+    if not stations or not {"FechaPvp", "HoraPvp"} <= set(stations[0]):
+        return {"available": False, "reason": "sin_columnas_fecha_hora_pvp"}
+    selected = set(matched.values())
+    counts = Counter()
+    newest = None
+    samples = []
+    for row in stations:
+        if row["Id"] not in selected:
+            continue
+        stamp = f"{row['FechaPvp'].strip()} {row['HoraPvp'].strip()}"
+        parsed = None
+        for pattern in (
+            "%d/%m/%Y %H:%M",
+            "%d/%m/%Y %H:%M:%S",
+            "%Y-%m-%d %H:%M",
+            "%Y-%m-%d %H:%M:%S",
+        ):
+            try:
+                parsed = datetime.strptime(stamp, pattern)
+                break
+            except ValueError:
+                continue
+        if parsed is None:
+            counts["sin_fecha_interpretable"] += 1
+            continue
+        local = parsed.replace(tzinfo=MADRID, fold=0)
+        if local.utcoffset() != parsed.replace(tzinfo=MADRID, fold=1).utcoffset():
+            counts["hora_local_ambigua_o_inexistente"] += 1
+            continue
+        if local > workbook_time:
+            counts["pvp_posterior_a_hora_xls"] += 1
+            if len(samples) < 20:
+                samples.append(row["Id"])
+        else:
+            counts["pvp_no_posterior_a_hora_xls"] += 1
+        newest = local if newest is None else max(newest, local)
+    return {
+        "available": True,
+        "evaluated_csv_ids": len(selected),
+        "interpretation": "hora_local_madrid_solo_para_diagnostico_no_es_fecha_del_catalogo",
+        "counts": dict(counts),
+        "newest_interpretable_pvp_madrid": newest.isoformat() if newest else None,
+        "later_ids_sample": samples,
+    }
 
 
 def published_at(value: str, now: datetime) -> datetime:
@@ -401,6 +462,9 @@ def main() -> None:
                 "csv_rows": len(stations),
                 "xls_rows": len(rows),
                 "matched_ids": len(result["matched"]),
+                "csv_pvp_time_evidence": catalog_time_evidence(
+                    stations, result["matched"], source_time
+                ),
                 "unmatched_xls_row_counts": dict(Counter(result["rejected"].values())),
                 "unmatched_xls_rows_sample": row_review(stations, rows, result["rejected"]),
                 "previous_snapshot_review": (
