@@ -866,6 +866,17 @@ export function RoutePlannerApp() {
         ? 0
         : dockHeight;
 
+  // Deja espacio para los controles de 44 px y para la atribución. Cuando una
+  // hoja abierta ocupa ese hueco, no deja controles tapados en el orden de Tab.
+  const mapControlsSpace =
+    workspaceSize.height - cardBox.bottom - panelClearance;
+  const mapControlsLayout =
+    !isMobile || workspaceSize.height === 0 || mapControlsSpace >= 248
+      ? "column"
+      : mapControlsSpace >= 60
+        ? "row"
+        : "covered";
+
   return (
     <main
       id="contenido"
@@ -873,6 +884,7 @@ export function RoutePlannerApp() {
       className="route-workspace"
       data-mobile={isMobile}
       data-sheet-open={isMobile && panelVisible}
+      data-map-controls={mapControlsLayout}
       data-electric-elapsed-ms={
         isElectric ? electric.state.elapsedMs : undefined
       }
