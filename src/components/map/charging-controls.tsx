@@ -254,7 +254,7 @@ export function ChargingMark({ kw }: { kw: number }) {
   return (
     <span
       className="charging-mark charging-mark-sm"
-      data-power-class={powerClass(kw)}
+      data-power-class={kw > 0 ? powerClass(kw) : "unknown"}
       aria-hidden="true"
     >
       <BoltIcon className="size-4" />
@@ -323,7 +323,9 @@ export function ChargingResultsList({
                   <span
                     className={`num optical text-[1.0625rem] leading-none font-extrabold tracking-[-0.02em] whitespace-nowrap ${selected ? "text-accent-strong" : "text-ink"}`}
                   >
-                    {formatKw(site.maxPowerKw)}
+                    {site.groups.length
+                      ? formatKw(site.maxPowerKw)
+                      : "No confirmada"}
                   </span>
                   {site.powerInconsistent ? (
                     // Cifra oficial dudosa: se dice con texto, no solo color.

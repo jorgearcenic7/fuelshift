@@ -779,9 +779,15 @@ export function FuelMapApp({
     }
     const { key, type } = shareTarget;
     if (type === "fuel" ? loading : !chargingSettled) return;
-    setShareTarget({ kind: "none" });
     const station = type === "fuel" ? stationsById.get(key) : undefined;
     const site = type === "charging" ? chargingByKey.get(key) : undefined;
+    if (type === "charging" && !site && chargingIndex?.discovery) {
+      setShareNotice(
+        "No se pudo verificar el cargador del enlace con los datos de respaldo. Se conserva el enlace para volver a intentarlo cuando regrese RIPREE.",
+      );
+      return;
+    }
+    setShareTarget({ kind: "none" });
     const resolution = resolveSharedInstallation(type, {
       found: Boolean(station ?? site),
       sourceFailed: type === "fuel" ? Boolean(loadError) : !chargingIndex,
@@ -1056,7 +1062,14 @@ export function FuelMapApp({
                 key,
                 kind: "charging",
                 title: site.name ?? site.operator,
-                subtitle: `${site.operator}, hasta ${formatKw(site.maxPowerKw)}`,
+                subtitle: [
+                  site.operator,
+                  site.groups.length
+                    ? `hasta ${formatKw(site.maxPowerKw)}`
+                    : "potencia no confirmada",
+                ]
+                  .filter(Boolean)
+                  .join(", "),
               },
             ]
           : [];
@@ -1121,7 +1134,9 @@ export function FuelMapApp({
     charging.state.status === "loading"
       ? "loading"
       : chargingIndex
-        ? "ready"
+        ? chargingIndex.discovery
+          ? "discovery"
+          : "ready"
         : "failed";
   const chargingListKey = [
     search,
@@ -1242,15 +1257,49 @@ export function FuelMapApp({
                     ) : null}
                     {chargingIndex ? (
                       <p className="num text-muted mt-1 text-[0.8125rem] leading-[1.15rem]">
-                        Recarga, descarga{" "}
-                        {formatRetrievedAt(chargingIndex.retrievedAt)} del
-                        registro RIPREE (CC BY 4.0). Sin precios ni
-                        disponibilidad.
+                        {chargingIndex.discovery ? (
+                          <>
+                            Recarga, DGT (DATEX II). Publicación{" "}
+                            <time dateTime={chargingIndex.discovery.reportedAt}>
+                              {formatRetrievedAt(
+                                chargingIndex.discovery.reportedAt,
+                              )}
+                            </time>
+                            .
+                          </>
+                        ) : (
+                          <>
+                            Recarga, descarga{" "}
+                            {formatRetrievedAt(chargingIndex.retrievedAt)} del
+                            registro RIPREE (CC BY 4.0). Sin precios ni
+                            disponibilidad.
+                          </>
+                        )}
                       </p>
                     ) : null}
                   </details>
                 </div>
 
+                {chargingIndex?.discovery ? (
+                  <div
+                    className={noticeClass}
+                    role="status"
+                    data-charging-discovery
+                  >
+                    <AlertIcon
+                      className="mt-px size-4 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <p>
+                      <strong>Recarga en modo reducido (DGT).</strong> Datos del{" "}
+                      <time dateTime={chargingIndex.discovery.reportedAt}>
+                        {formatRetrievedAt(chargingIndex.discovery.reportedAt)}
+                      </time>
+                      . Las fichas son resumidas y el planificador eléctrico no
+                      está disponible. Conservamos tus favoritos y preferencias.
+                    </p>
+                  </div>
+                ) : null}
                 {stale ? (
                   <div className={noticeClass} role="status">
                     <AlertIcon className="mt-px size-4 shrink-0 text-amber-600" />
@@ -1809,7 +1858,9 @@ export function FuelMapApp({
                       </strong>{" "}
                       {activeTab === "fuel"
                         ? "Pulsa un marcador o un resultado para consultar su dirección, horario y todos los precios comunicados."
-                        : "Pulsa un marcador o un resultado para ver operador, horario, potencia y conectores."}
+                        : chargingIndex?.discovery
+                          ? "Pulsa un marcador para ver la ubicación y las características acreditadas."
+                          : "Pulsa un marcador o un resultado para ver operador, horario, potencia y conectores."}
                     </>
                   )}
                 </p>

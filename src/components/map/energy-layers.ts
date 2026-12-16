@@ -166,7 +166,7 @@ export function chargingFeatures(
           id: site.key,
           kind: "charging",
           power: site.maxPowerKw,
-          pclass: powerClass(site.maxPowerKw),
+          pclass: site.groups.length ? powerClass(site.maxPowerKw) : -1,
           // Potencia máxima declarada incoherente: marca ámbar en el icono.
           warn: site.powerInconsistent ? 1 : 0,
         },
@@ -449,6 +449,8 @@ export function chargingPointLayers(): LayerSpecification[] {
           "charging-2",
           1,
           "charging-1",
+          -1,
+          "charging-unknown",
           "charging-0",
         ],
         // Las ultrarrápidas, algo mayores; ninguna se oculta por colisión,
@@ -508,6 +510,8 @@ export function selectionLayers(
           "charging-2",
           1,
           "charging-1",
+          -1,
+          "charging-unknown",
           "charging-0",
         ],
         "icon-size": 1.3,
@@ -672,6 +676,7 @@ export function addChargingImages(map: MapLibreMap) {
   const add = (name: string, draw: () => ImageData) => {
     if (!map.hasImage(name)) map.addImage(name, draw(), { pixelRatio });
   };
+  add("charging-unknown", () => drawChargingIcon("#64748b", pixelRatio));
   CHARGING_COLORS.forEach((color, index) => {
     add(`charging-${index}`, () => drawChargingIcon(color, pixelRatio));
   });

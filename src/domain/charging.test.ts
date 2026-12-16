@@ -38,7 +38,7 @@ function site(
     municipality: "Madrid",
     address: "Calle Mayor 1",
     evseCount: 1,
-    connectorCount: groups.reduce((sum, group) => sum + group.count, 0),
+    connectorCount: groups.reduce((sum, group) => sum + (group.count ?? 0), 0),
     groups,
     ...sitePower(groups),
     searchText: `sitio ${id} operador a calle mayor 1 madrid`,

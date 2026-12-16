@@ -373,6 +373,11 @@ _FORMATS = {"cableMode3": "CABLE", "socket": "SOCKET"}
 _POWER_TYPES = {"mode4DC": "DC", "mode3AC3p": "AC_3_PHASE", "mode2AC1p": "AC_1_PHASE"}
 
 
+def connector_classification(connector: DgtConnector) -> tuple[str | None, str | None]:
+    """Nombres técnicos compartidos, no identidades de conectores RIPREE."""
+    return _STANDARDS.get(connector.connector_type), _POWER_TYPES.get(connector.charging_mode)
+
+
 def _connector_differences(datex: DgtConnector, baseline: Connector) -> frozenset[str]:
     comparisons = (
         (_STANDARDS, datex.connector_type, baseline.standard, "tipo"),
