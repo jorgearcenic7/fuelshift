@@ -57,6 +57,11 @@ jobs:
           python-version: "3.12"
       - name: Instalar dependencias de la prueba
         run: python -m pip install -r requirements-dev.lock
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Instalar dependencias bloqueadas del selector
+        run: npm ci --ignore-scripts
       - name: Ejecutar pruebas sin red
         run: python -m pytest -q pipeline/tests/test_datex_dgt.py
       - name: Descargar solo una vez y validar sin publicar
@@ -76,7 +81,8 @@ jobs:
           download --max-time 20 --max-filesize 150000 --output "$temp/manifest.json" 'https://fuelshift.pages.dev/data/recarga/manifest.json'
           wc -c "$temp/dgt.xml" "$temp/index.json" "$temp/manifest.json"
           sha256sum "$temp/dgt.xml" "$temp/index.json" "$temp/manifest.json"
-          mkdir -p "$temp/baseline"
+          mkdir -p "$temp/baseline/provinces"
+          cp "$temp/index.json" "$temp/manifest.json" "$temp/baseline/"
           python - "$temp/manifest.json" > "$temp/provinces.txt" <<'PY'
           import json, re, sys
           from pathlib import Path
@@ -90,7 +96,9 @@ jobs:
           print("\n".join(ids))
           PY
           while IFS= read -r province; do
-            download --max-time 7 --max-filesize 12582912 --output "$temp/baseline/$province.json" "https://fuelshift.pages.dev/data/recarga/provinces/$province.json"
+            download --max-time 7 --max-filesize 12582912 --output "$temp/baseline/provinces/$province.json" "https://fuelshift.pages.dev/data/recarga/provinces/$province.json"
           done < "$temp/provinces.txt"
           python scripts/audit-dgt-datex.py "$temp/dgt.xml" "$temp/index.json" \
-            --baseline-manifest "$temp/manifest.json" --baseline-dir "$temp/baseline"
+            --baseline-manifest "$temp/manifest.json" --baseline-dir "$temp/baseline/provinces" \
+            --preview-discovery --preview-output "$temp/discovery.json"
+          node scripts/verify-dgt-shadow.mjs "$temp/baseline" "$temp/discovery.json"
