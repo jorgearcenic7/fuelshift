@@ -180,3 +180,30 @@ con el perfil Node aislado y con el preparador real del mapa. El informe indica
 el SHA-256 del manifiesto, el total de provincias y estaciones, y si la copia
 es idéntica. No se repite ninguna descarga ni se expone el resultado en `public/`.
 Una observación verde sin generación no equivale a superar estos controles.
+
+### Discrepancias geográficas
+
+El informe incluye todas las filas conciliadas cuyo código geográfico no pudo
+acreditarse, con número de fila XLS, IDEESS, provincia, municipio y código postal
+del XLS y evidencia del conjunto MITECO verificado. Un código postal de formato
+incorrecto o con prefijo incompatible no se confunde con un código válido no
+observado en ese municipio. Un municipio distinto del anterior requiere
+comprobación: no se considera un alias ni un traslado por defecto. Un IDEESS
+ausente de la referencia no acredita por sí solo una nueva apertura.
+
+Las discrepancias no resueltas se suman a la cuarentena y a los denominadores
+existentes. Cuando el IDEESS estaba en la referencia cuenta también para
+los límites nacional y provincial de continuidad. La selección estricta
+conserva sus bloqueos; solo el ensayo aislado admite esa cuarentena.
+
+El [catálogo oficial del INE](https://www.ine.es/dyngs/INEbase/es/operacion.htm?c=Estadistica_C&cid=1254736177031&idp=1254734710990)
+es útil para contrastar nombres oficiales y códigos de provincia, pero no
+contiene una tabla de conversión a `IDMunicipio` de MITECO ni acredita códigos
+postales. Por ejemplo, Madrid y Alcalá de Henares son 28079 y 28005 en el
+[GeoServer del INE](https://www.ine.es/geoserver/ogc/features/v1/collections/WMS_INE_SECCIONES_G01%3ASecciones_Censo_Poblacion_Viviendas_2001/items?f=text%2Fhtml&limit=50&startIndex=5800)
+y en la [metodología de Indicadores Urbanos](https://www.ine.es/metodologia/iu/metodologia_IU.pdf),
+respectivamente, mientras que el [ejemplo del contrato FuelShift](../contracts/examples/miteco/provinces/28.json)
+usa 4280 y 4285. La auditoría no sustituye un identificador MITECO por uno del
+INE ni añade otra descarga al workflow. Para usar el catálogo como evidencia
+adicional se necesitaría una correspondencia oficial verificable y, donde
+corresponda, una fuente oficial que vincule el código postal con el municipio.

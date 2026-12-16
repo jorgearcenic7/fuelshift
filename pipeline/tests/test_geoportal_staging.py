@@ -262,3 +262,48 @@ def test_isolated_snapshot_never_includes_withheld_price(geo_inputs, tmp_path):
     assert len(province["stations"]) == 100
     assert {row["fuels"]["diesel_a"] for row in province["stations"]} == {"1.234"}
     assert manifest["quality"]["rejection_reasons"] == {"ambiguo": 1}
+
+
+def test_geography_audit_reports_all_cases_without_guessing(geo_inputs):
+    _, rows, _, _, _ = geo_inputs
+    base = rows[0]
+    oviedo = Geography("33", "Asturias", "44")
+    geography = {
+        ("ASTURIAS", "OVIEDO", "33001"): {oviedo},
+        ("ASTURIAS", "AMBIGUO", "33001"): {oviedo, Geography("33", "Asturias", "45")},
+        ("ASTURIAS", "OTRO", "33002"): {Geography("33", "Asturias", "45")},
+    }
+    prior = dict(
+        province="Asturias",
+        province_id="33",
+        postal_code="33001",
+        municipality="Oviedo",
+        municipality_id="44",
+    )
+    cases = [
+        {"Código postal": "no válido"},
+        {"Código postal": "28001"},
+        {"Municipio": "Oviedo / Uviéu"},
+        {"Municipio": "Ambiguo"},
+        {"Municipio": "Sin referencia"},
+        {"Código postal": "33009"},
+        {"Municipio": "Otro", "Código postal": "33002"},
+        {"Municipio": "Oviédo"},
+        {},
+    ]
+    patched = [{**base, **case} for case in cases]
+    matched = {i: str(i + 100) for i in range(5, 14)}
+    anchors = {matched[i]: prior for i in [5, 6, 7, 11, 12]}
+    result = API["audit_geography"](patched, matched, geography, anchors)
+    assert {pos: issue["reason"] for pos, issue in result.items()} == {
+        5: "codigo_postal_formato_invalido",
+        6: "codigo_postal_otro_prefijo_provincial",
+        7: "municipio_distinto_de_la_referencia",
+        8: "municipio_ambiguo",
+        9: "municipio_sin_correspondencia",
+        10: "codigo_postal_no_acreditado_para_municipio",
+        11: "codigo_geografico_distinto_de_la_referencia",
+    }
+    assert result[8]["candidate_miteco_municipality_ids"] == ["44", "45"]
+    assert result[9]["absent_from_baseline"] is True
+    assert result[7]["previous_municipality"] == "Oviedo"
