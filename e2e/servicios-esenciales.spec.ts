@@ -324,3 +324,51 @@ test("OFF: sin accesos, peticiones, tratamientos futuros ni CSP ampliada", async
   expect(log.externalScripts).toHaveLength(0);
   expect(log.feedback.bodies).toHaveLength(0);
 });
+
+test("ON: la cabecera conserva un foco visible en tableta", async ({
+  page,
+}) => {
+  test.skip(!enabled, "Solo build de simuladores ON");
+
+  for (const width of [390, 768, 820, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/comparador/");
+    await expect(
+      page.getByRole("banner").getByRole("button", { name: "Sugerencias" }),
+    ).toBeVisible();
+
+    await page.keyboard.press("Tab");
+    await expect(
+      page.getByRole("link", { name: "Saltar al contenido" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+
+    const brandLink = page
+      .getByRole("banner")
+      .getByRole("link", { name: "FuelShift" });
+    await expect(brandLink).toBeFocused();
+    const logoBox = await brandLink.boundingBox();
+    expect(
+      logoBox?.width ?? 0,
+      `logo visible a ${width} px`,
+    ).toBeGreaterThanOrEqual(44);
+
+    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+    await expect(
+      nav.getByRole("link", { name: "Mapa", exact: true }),
+    ).toBeVisible();
+    if (width >= 768) {
+      const navBox = await nav.boundingBox();
+      expect(navBox?.x ?? 0).toBeGreaterThanOrEqual(
+        (logoBox?.x ?? 0) + (logoBox?.width ?? 0),
+      );
+      const feedbackBox = await page
+        .getByRole("banner")
+        .getByRole("button", { name: "Sugerencias" })
+        .boundingBox();
+      expect(feedbackBox?.x ?? 0).toBeGreaterThanOrEqual(
+        (navBox?.x ?? 0) + (navBox?.width ?? 0),
+      );
+    }
+  }
+});
