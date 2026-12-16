@@ -33,7 +33,7 @@ export const DEFAULTS = {
   timeoutMs: 20_000,
 };
 
-const PAGES = ["/", "/comparador/", "/estadisticas/"];
+const PAGES = ["/", "/rutas/", "/comparador/", "/estadisticas/"];
 const MADRID_DATE = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Madrid",
   year: "numeric",
