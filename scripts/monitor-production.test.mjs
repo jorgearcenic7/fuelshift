@@ -42,6 +42,7 @@ function fakeSite(overrides = {}) {
     '<link rel="stylesheet" href="/_next/static/css/app.css">';
   const routes = {
     "/": html,
+    "/rutas/": "<title>FuelShift</title>",
     "/comparador/": "<title>FuelShift</title>",
     "/estadisticas/": "<title>FuelShift</title>",
     "/_next/static/chunks/app.js": "js",
@@ -76,6 +77,17 @@ describe("runChecks", () => {
       fetchImpl: fakeSite(),
     });
     expect(failures(results)).toEqual([]);
+  });
+
+  it("detecta la ausencia de Rutas aunque el resto del sitio responda", async () => {
+    const results = await runChecks({
+      siteUrl: SITE,
+      now: NOW,
+      fetchImpl: fakeSite({
+        "/rutas/": new Response("no", { status: 404 }),
+      }),
+    });
+    expect(failures(results)).toEqual(["Página /rutas/"]);
   });
 
   it("detecta una página caída y un recurso JS perdido", async () => {

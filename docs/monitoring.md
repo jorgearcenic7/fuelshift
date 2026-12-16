@@ -13,17 +13,17 @@ D1 de lectura separado.
 La lógica está en [`scripts/monitor-production.mjs`](../scripts/monitor-production.mjs) y sus
 pruebas en `scripts/monitor-production.test.mjs`.
 
-| Comprobación                                  | Falla si…                                                                                      |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Páginas `/`, `/comparador/`, `/estadisticas/` | no responden 200 o la respuesta no es la web de FuelShift                                      |
-| Recursos estáticos                            | algún JS o CSS de `/_next/static/` enlazado desde la portada no responde (despliegue a medias) |
-| Manifiesto MITECO                             | no es JSON válido o no cumple el contrato (mismo validador que usa el despliegue)              |
-| Antigüedad de los datos                       | `retrieved_at` tiene más de **14 h** o está en el futuro                                       |
-| Archivos provinciales                         | el hash SHA-256 o el tamaño de alguna provincia no coincide con el manifiesto                  |
-| Estadísticas                                  | `/data/estadisticas.json` es de otra descarga distinta a la del manifiesto                     |
-| Histórico diario                              | el último día de `/data/historico/nacional.json` es anterior a ayer (hora de Madrid)           |
-| Ejecuciones de la ingesta                     | las **2** últimas ejecuciones terminadas de la ingesta han fallado                             |
-| Acceso a sugerencias                          | con vigilancia autorizada, el preflight falla o CORS no permite el formulario                  |
+| Comprobación                                             | Falla si…                                                                                      |
+| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Páginas `/`, `/rutas/`, `/comparador/`, `/estadisticas/` | no responden 200 o la respuesta no es la web de FuelShift                                      |
+| Recursos estáticos                                       | algún JS o CSS de `/_next/static/` enlazado desde la portada no responde (despliegue a medias) |
+| Manifiesto MITECO                                        | no es JSON válido o no cumple el contrato (mismo validador que usa el despliegue)              |
+| Antigüedad de los datos                                  | `retrieved_at` tiene más de **14 h** o está en el futuro                                       |
+| Archivos provinciales                                    | el hash SHA-256 o el tamaño de alguna provincia no coincide con el manifiesto                  |
+| Estadísticas                                             | `/data/estadisticas.json` es de otra descarga distinta a la del manifiesto                     |
+| Histórico diario                                         | el último día de `/data/historico/nacional.json` es anterior a ayer (hora de Madrid)           |
+| Ejecuciones de la ingesta                                | las **2** últimas ejecuciones terminadas de la ingesta han fallado                             |
+| Acceso a sugerencias                                     | con vigilancia autorizada, el preflight falla o CORS no permite el formulario                  |
 
 ### Por qué 14 horas y 2 fallos
 
