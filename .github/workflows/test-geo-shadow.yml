@@ -65,25 +65,36 @@ jobs:
           python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements-geoportal-shadow.lock
       - name: Ejecutar pruebas sin red
         run: python -m pytest -q pipeline/tests/test_geoportal_shadow.py pipeline/tests/test_source_selection.py pipeline/tests/test_geoportal_staging.py pipeline/tests/test_geoportal_continuity.py
-      - name: Descargar solo una vez y validar sin publicar
+      - name: Descargar y validar sin publicar
         shell: bash
         run: |
           set -euo pipefail
           temp="$(mktemp -d)"
           trap 'rm -rf "$temp"' EXIT
           download() {
-            local status
-            status="$(curl -q --proto '=https' --fail --silent --show-error \
-              --connect-timeout 10 --write-out '%{http_code}' "$@")" || return "$?"
+            local label="$1" status report rc=0
+            shift
+            local format='%{http_code} bytes=%{size_download} dns=%{time_namelookup}s tcp=%{time_connect}s tls=%{time_appconnect}s primer_byte=%{time_starttransfer}s total=%{time_total}s'
+            printf 'Geoportal [%s] iniciando descarga\n' "$label"
+            # La línea final registra tiempos acumulados del último intento, no cabeceras.
+            report="$(curl -q --proto '=https' --fail --no-progress-meter --show-error \
+              --connect-timeout 10 --write-out "$format" "$@")" || rc=$?
+            status="${report%% *}"
+            printf 'Geoportal [%s] curl=%s HTTP=%s %s\n' \
+              "$label" "$rc" "${status:-000}" "${report#* }"
+            (( rc == 0 )) || return "$rc"
             [[ "$status" == 200 ]]
           }
-          download --max-time 45 --max-filesize 26214400 --output "$temp/estaciones.csv" 'https://geoportalgasolineras.es/geoportal/downloadCSVEstacionesDeServicio?idProvincia='
-          download --max-time 45 --max-filesize 26214400 --output "$temp/precios.xls" 'https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls'
+          # Solo los dos archivos oficiales admiten un reintento transitorio.
+          # curl aplica la espera progresiva y respeta Retry-After.
+          # Reintento iniciado antes de 55 s, máximo 45 s por intento: hasta 100 s por archivo.
+          download csv --retry 1 --retry-max-time 55 --max-time 45 --max-filesize 26214400 --output "$temp/estaciones.csv" 'https://geoportalgasolineras.es/geoportal/downloadCSVEstacionesDeServicio?idProvincia='
+          download xls --retry 1 --retry-max-time 55 --max-time 45 --max-filesize 26214400 --output "$temp/precios.xls" 'https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls'
           downloaded_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           wc -c "$temp/estaciones.csv" "$temp/precios.xls"
           sha256sum "$temp/estaciones.csv" "$temp/precios.xls"
           mkdir -p "$temp/baseline/provinces"
-          download --max-time 20 --max-filesize 262144 --output "$temp/baseline/manifest.json" 'https://fuelshift.pages.dev/data/miteco/manifest.json'
+          download referencia-manifiesto --max-time 20 --max-filesize 262144 --output "$temp/baseline/manifest.json" 'https://fuelshift.pages.dev/data/miteco/manifest.json'
           python - "$temp/baseline/manifest.json" > "$temp/provinces.txt" <<'PY'
           import json, sys
           from pathlib import Path
@@ -95,7 +106,7 @@ jobs:
           print("\n".join(ids))
           PY
           while IFS= read -r province; do
-            download --max-time 7 --max-filesize 2097152 --output "$temp/baseline/provinces/$province.json" "https://fuelshift.pages.dev/data/miteco/provinces/$province.json"
+            download "referencia-provincia-$province" --max-time 7 --max-filesize 2097152 --output "$temp/baseline/provinces/$province.json" "https://fuelshift.pages.dev/data/miteco/provinces/$province.json"
           done < "$temp/provinces.txt"
           python scripts/audit-geoportal.py "$temp/estaciones.csv" "$temp/precios.xls" \
             --previous "$temp/baseline" --downloaded-at "$downloaded_at" --verify-consumers
