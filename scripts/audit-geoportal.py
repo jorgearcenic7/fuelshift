@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import subprocess
+import sys
 import unicodedata
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
@@ -287,6 +288,7 @@ def read_previous_snapshot(
                     "province_id": province_id,
                     "address": station["address"],
                     "municipality": station["municipality"],
+                    "municipality_id": station["municipality_id"],
                     "postal_code": station["postal_code"],
                     "province": province["province"]["name"],
                 }
@@ -489,9 +491,83 @@ def resolve_geography(
     postal = str(row["Código postal"]).strip()
     key = label(str(row["Provincia"])), label(str(row["Municipio"])), postal
     matches = geography.get(key, set())
-    if not all(key) or len(matches) != 1 or next(iter(matches)).province_id != postal[:2]:
+    if (
+        not all(key)
+        or not re.fullmatch(r"[0-9]{5}", postal)
+        or len(matches) != 1
+        or next(iter(matches)).province_id != postal[:2]
+    ):
         raise SourceContractError("El Geoportal no acredita un código geográfico inequívoco")
     return next(iter(matches))
+
+
+def audit_geography(
+    rows: list[dict],
+    matched: dict[int, str],
+    geography: dict[tuple[str, str, str], set[Geography]],
+    anchors: dict[str, dict],
+) -> dict[int, dict]:
+    """Recoger todos los cruces geográficos sin acreditar antes de generar."""
+    province_ids = defaultdict(set)
+    municipality_ids = defaultdict(set)
+    postal_municipalities = defaultdict(set)
+    for (province, municipality, postal), candidates in geography.items():
+        province_ids[province].update(item.province_id for item in candidates)
+        municipality_ids[province, municipality].update(item.municipality_id for item in candidates)
+        postal_municipalities[province, postal].add(municipality)
+
+    issues = {}
+    for pos, station_id in sorted(matched.items()):
+        row = rows[pos - 5]
+        prior = anchors.get(station_id)
+        try:
+            resolved = resolve_geography(row, geography)
+        except SourceContractError:
+            resolved = None
+        if resolved is not None and (
+            prior is None
+            or (resolved.province_id, resolved.municipality_id)
+            == (prior["province_id"], prior["municipality_id"])
+        ):
+            continue
+        postal = str(row["Código postal"]).strip()
+        province, municipality = (label(str(row[field])) for field in ("Provincia", "Municipio"))
+        candidates = municipality_ids[province, municipality]
+        if resolved is not None:
+            reason = "codigo_geografico_distinto_de_la_referencia"
+        elif not re.fullmatch(r"[0-9]{5}", postal):
+            reason = "codigo_postal_formato_invalido"
+        elif not province_ids[province]:
+            reason = "provincia_sin_correspondencia"
+        elif len(province_ids[province]) != 1:
+            reason = "provincia_ambigua"
+        elif postal[:2] not in province_ids[province]:
+            reason = "codigo_postal_otro_prefijo_provincial"
+        elif not municipality:
+            reason = "municipio_vacio"
+        elif len(candidates) > 1:
+            reason = "municipio_ambiguo"
+        elif not candidates and prior and province == label(prior["province"]):
+            reason = "municipio_distinto_de_la_referencia"
+        elif not candidates:
+            reason = "municipio_sin_correspondencia"
+        else:
+            reason = "codigo_postal_no_acreditado_para_municipio"
+        issues[pos] = {
+            "id": station_id,
+            "reason": reason,
+            "absent_from_baseline": prior is None,
+            "province": str(row["Provincia"]).strip(),
+            "municipality": str(row["Municipio"]).strip(),
+            "postal_code": postal,
+            "candidate_miteco_municipality_ids": sorted(candidates),
+            "baseline_municipalities_for_postal_code": sorted(
+                postal_municipalities[province, postal]
+            ),
+            "previous_municipality": prior["municipality"] if prior else None,
+            "previous_postal_code": prior["postal_code"] if prior else None,
+        }
+    return issues
 
 
 def previous_time_bound(reported: dict) -> datetime | None:
@@ -557,7 +633,7 @@ def read_inputs(csv_path: Path, xls_path: Path, now: datetime) -> tuple:
         raise ValueError("Tamaño del fichero Geoportal fuera de límites")
     with csv_path.open(encoding="cp1252", newline="") as f:
         stations = read_catalog(f)
-    book = xlrd.open_workbook(xls_path, on_demand=True)
+    book = xlrd.open_workbook(xls_path, on_demand=True, logfile=sys.stderr)
     try:
         sheet = book.sheet_by_index(0)
         if (
@@ -652,7 +728,11 @@ def main() -> None:
     eligibility_issues = selection_blockers(blockers, result["rejected"], continuity, time_evidence)
     if downloaded is None:
         eligibility_issues += ("fecha_de_descarga_no_acreditada",)
+    geographic_issues = {}
     if manifest is not None and manifest["source"]["url"] == MITECO_STATIONS_URL:
+        geographic_issues = audit_geography(rows, result["matched"], geography, anchors)
+        if geographic_issues:
+            eligibility_issues += ("ubicaciones_no_acreditadas",)
         partition = partition_observation(
             row_count=len(rows),
             matched=result["matched"],
@@ -660,6 +740,7 @@ def main() -> None:
             previous_provinces={key: item["province_id"] for key, item in anchors.items()},
             missing_reasons=missing_by_id,
             moved_ids=frozenset(large_moves),
+            geographic_rejections={pos: item["reason"] for pos, item in geographic_issues.items()},
         )
         preview_blockers = [*partition.blockers, *blockers, *catalog_time_blockers(time_evidence)]
         if downloaded is None:
@@ -765,6 +846,10 @@ def main() -> None:
                 "fallback_blockers": simulation.as_dict()["attempts"].get("geoportal", []),
                 "staged_station_count": staged_station_count,
                 "isolated_partition_preview": preview,
+                "geographic_reference_verified": (
+                    manifest is not None and manifest["source"]["url"] == MITECO_STATIONS_URL
+                ),
+                "geographic_issues": geographic_issues,
                 "shadow_selection_primary_failure": simulation.as_dict(),
                 "source": "geoportal_oficial_csv_xls",
                 "xls_timestamp_madrid": source_time.isoformat(),

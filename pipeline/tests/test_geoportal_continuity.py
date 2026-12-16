@@ -61,3 +61,31 @@ def test_incomplete_or_contradictory_evidence_fails_closed(matched, rejected, mi
             missing_reasons=missing,
             moved_ids=moved,
         )
+
+
+def test_geographic_quarantine_counts_previous_and_new_ids_separately():
+    matched = {pos: str(pos) for pos in range(5, 205)}
+    previous = {str(pos): "33" if pos < 25 else "28" for pos in range(5, 204)}
+    common = dict(
+        row_count=200,
+        matched=matched,
+        rejected={},
+        previous_provinces=previous,
+        missing_reasons={},
+        moved_ids=frozenset(),
+    )
+    partition = partition_observation(
+        **common, geographic_rejections={5: "municipio_ambiguo", 204: "sin_referencia"}
+    )
+    assert partition.blockers == ()
+    assert partition.withheld_rows == {5: "municipio_ambiguo", 204: "sin_referencia"}
+    assert partition.unobserved_ids == {"5": "municipio_ambiguo"}
+    assert set(partition.accepted.values()) == set(matched.values()) - {"5", "204"}
+    partition = partition_observation(
+        **common, geographic_rejections={5: "ambiguo", 6: "ambiguo", 204: "sin_referencia"}
+    )
+    assert set(partition.blockers) == {
+        "mas_del_1_pct_de_filas_xls_no_observadas",
+        "mas_del_1_pct_de_ids_miteco_no_observados",
+        "cobertura_provincial_insuficiente:33",
+    }
