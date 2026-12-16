@@ -75,3 +75,40 @@ manifiesto, provincias, índice, huella y fecha. Sin una referencia válida,
 el candidato se rechaza. Si aparece un nuevo RIPREE oficial y válido, vuelve a
 ser seleccionado. No se asignan por posición IDs de conector ni se renombran
 datos DGT como RIPREE para superar esta frontera.
+
+## Prototipo de modo reducido para el mismo mapa
+
+`--preview-discovery` prueba una vista de tamaño acotado contra la referencia
+RIPREE completa y verificada. No se guarda ni publica el resultado. Se aceptan
+solo IDs de emplazamiento que ambas fuentes acreditan en la misma provincia y
+ubicación; una ausencia se considera no observada, no retirada. No se emiten
+IDs de punto/toma, datos de accesibilidad, horarios, recuentos inferidos o tarifas.
+Un grupo de filtro contiene un estándar, modo y potencia de la misma toma DATEX;
+desconocido no significa inexistente. Se conserva `publicationTime` de la DGT.
+
+La variante de datos reducidos permite mantener los componentes del mapa,
+conservar favoritos y enlaces `c:<id>` y mostrar (por separado) la fecha y la
+procedencia. No debe cargar el detalle RIPREE cuando el mapa muestre otra
+generación. El planificador eléctrico exige un índice y detalles coherentes con
+los IDs de sus preferencias y tarifas, y el lector actual no acredita una fecha
+oficial global RIPREE: `retrieved_at` es solo la descarga. La primera integración
+deberá deshabilitar temporalmente la planificación eléctrica en modo reducido
+sin borrar configuración y rehabilitarla solo al volver a RIPREE válido.
+
+El lector del mapa admite la variante en la misma ruta `recarga/index.json`
+solo con activación explícita de la compilación (`NEXT_PUBLIC_ENABLE_DGT_DISCOVERY`,
+desactivada por defecto; se habilita en el build E2E). No solicita provincias
+RIPREE en ese modo. Muestra fecha de publicación DATEX, aviso y fichas reducidas;
+la ausencia temporal conserva el favorito y el enlace. Las firmas agrupadas no
+presentan recuentos inferidos. El trabajador de planificación impide iniciar o
+confirmar un itinerario con un índice DGT y no escribe las preferencias. En modo
+DGT, el mapa revalida el índice al recuperar el foco, como máximo cada cinco
+minutos; si falla, mantiene el último conjunto en memoria.
+
+`scripts/charging-fallback.mjs` prueba la selección con archivos locales reales
+y sin publicador. Valida el RIPREE con el verificador de entrega, exige que el
+respaldo mantenga los IDs de la referencia RIPREE, y conserva los bytes de la
+última generación si fallan ambas fuentes. Para volver a RIPREE solo compara
+cotas conservadoras derivadas de horas locales de registros, sin convertirlas en
+fecha oficial global. Si no puede demostrar actualidad o un avance, no cambia.
+Este selector no está conectado a despliegues ni cron de producción.

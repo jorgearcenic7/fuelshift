@@ -13,6 +13,7 @@ from fuelshift_data.charging.datex_dgt import (
     diagnose_connector_differences,
     parse_datex_dgt,
 )
+from fuelshift_data.charging.dgt_discovery import build_dgt_discovery
 from fuelshift_data.charging.models import ChargingSite
 
 
@@ -85,7 +86,10 @@ def main() -> None:
     parser.add_argument("--baseline-dir", type=Path)
     parser.add_argument("--baseline-manifest", type=Path, required=True)
     parser.add_argument("--sample-baseline", action="store_true")
+    parser.add_argument("--preview-discovery", action="store_true")
     args = parser.parse_args()
+    if args.preview_discovery and (args.sample_baseline or not args.baseline_dir):
+        parser.error("--preview-discovery requiere la referencia RIPREE completa")
     if args.sample_baseline and not args.baseline_dir:
         parser.error("--sample-baseline requiere --baseline-dir")
     with args.xml.open("rb") as source:
@@ -146,6 +150,21 @@ def main() -> None:
         result["baseline_comparison"] = dict(outcomes)
         result["connector_diagnostic_site_counts"] = dict(sorted(diagnostic_counts.items()))
         result["connector_diagnostic_sites_examined"] = sum(outcomes.values())
+        if args.preview_discovery:
+            try:
+                discovery = build_dgt_discovery(feed, baseline, now=datetime.now(UTC))
+                content = json.dumps(
+                    discovery, sort_keys=True, ensure_ascii=False, separators=(",", ":")
+                ).encode()
+                result["isolated_discovery_preview"] = {
+                    "sites": len(discovery["sites"]),
+                    "reported_at": discovery["reported_at"],
+                    "bytes": len(content),
+                    "sha256": hashlib.sha256(content).hexdigest(),
+                    "contains_connector_ids": False,
+                }
+            except DgtDatexError as error:
+                result["isolated_discovery_preview"] = {"blocker": str(error)}
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if not observation_ok:
         raise SystemExit(1)

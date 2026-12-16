@@ -1,7 +1,13 @@
 import type { ElectricSite } from "@/domain/electric-trip-plan/planning-types";
 
-import { createChargingDetailStore, loadChargingIndex } from "./charging";
+import { createChargingDetailStore, loadChargingIndex, type ChargingIndex } from "./charging";
 import { DataContractError } from "./miteco";
+
+export function requireRipreeIndex(index: ChargingIndex): asserts index is Extract<ChargingIndex, { retrievedAt: string }> {
+  if (index.discovery) {
+    throw new DataContractError("El planificador eléctrico no está disponible en modo DGT. Se conservan tus preferencias y tarifas.");
+  }
+}
 
 export interface ElectricCatalog {
   sites: ElectricSite[];
@@ -42,7 +48,9 @@ export async function loadElectricCatalog(
   signal?.addEventListener("abort", cancel, { once: true });
   try {
     const index = await loadChargingIndex(controller.signal);
-    if (!Number.isFinite(Date.parse(index.retrievedAt))) {
+    requireRipreeIndex(index);
+    const retrievedAt = index.retrievedAt;
+    if (!Number.isFinite(Date.parse(retrievedAt))) {
       throw new DataContractError("Fecha del catálogo eléctrico inválida.");
     }
     const store = createChargingDetailStore();
@@ -112,7 +120,7 @@ export async function loadElectricCatalog(
                   provenance: {
                     source: "RIPREE (MITECO)",
                     generation: index.generation,
-                    retrievedAt: index.retrievedAt,
+                    retrievedAt,
                   },
                 })),
               ),
@@ -144,7 +152,7 @@ export async function loadElectricCatalog(
       sites,
       labels,
       generation: index.generation,
-      retrievedAt: index.retrievedAt,
+      retrievedAt,
       source: "RIPREE (MITECO)",
     };
   } finally {

@@ -282,3 +282,70 @@ def test_explains_ambiguity_and_keeps_registry_matching_strict():
     assert diagnose_connector_differences(site, baseline(registry="other")) == {
         "identidad_registral_no_verificada"
     }
+
+
+def test_discovery_uses_site_identity_but_never_evse_or_connector_identity():
+    from fuelshift_data.charging.dgt_discovery import build_dgt_discovery
+
+    feed = parse_datex_dgt(BytesIO(document().encode()))
+    (site,) = feed.sites
+    (point,) = site.points
+    (connector,) = point.connectors
+    # Dos firmas técnicas diferentes y una repetida: nunca se cruza Tipo 2 a
+    # mayor potencia con la potencia del CCS, ni se afirma un total de tomas.
+    point = replace(
+        point,
+        connectors=(
+            connector,
+            connector,
+            replace(
+                connector,
+                connector_type="iec62196T2",
+                charging_mode="mode3AC3p",
+                max_power_w=Decimal(22_000),
+            ),
+            replace(connector, connector_type="unknown"),
+        ),
+    )
+    feed = replace(feed, sites=(replace(site, points=(point,), operator_name=None),))
+    old = baseline(connector_count=1)
+    candidate = build_dgt_discovery(
+        feed, {old.site_id: old}, now=feed.publication_time, minimum_sites=1
+    )
+    from jsonschema import Draft202012Validator, FormatChecker
+
+    schema = Path(__file__).resolve().parents[2] / "contracts/schemas"
+    Draft202012Validator(
+        json.loads((schema / "charging-discovery-dgt.schema.json").read_bytes()),
+        format_checker=FormatChecker(),
+    ).validate(candidate)
+    assert candidate["reported_at"] == "2026-12-15T09:16:49.570000Z"
+    (record,) = candidate["sites"]
+    assert record["id"] == "site-12" and record["operator"] is None
+    assert record["groups"] == [
+        {"standard": "IEC_62196_T2", "power_type": "AC_3_PHASE", "max_power_kw": 22.0},
+        {"standard": "IEC_62196_T2_COMBO", "power_type": "DC", "max_power_kw": 350.0},
+    ]
+    assert "point-12" not in json.dumps(candidate)
+    assert all("id" not in group for group in record["groups"])
+
+
+def test_discovery_rejects_reused_or_moved_ids_and_stale_feed():
+    from datetime import timedelta
+
+    from fuelshift_data.charging.dgt_discovery import build_dgt_discovery
+
+    feed = parse_datex_dgt(BytesIO(document().encode()))
+    (site,) = feed.sites
+    old = baseline()
+    for catalog, date, message in (
+        (replace(feed, sites=(site, site)), feed.publication_time, "repetidos"),
+        (
+            replace(feed, sites=(replace(site, latitude=site.latitude + Decimal("0.01")),)),
+            feed.publication_time,
+            "Cobertura nacional",
+        ),
+        (feed, feed.publication_time + timedelta(hours=49), "Fecha DATEX"),
+    ):
+        with pytest.raises(DgtDatexError, match=message):
+            build_dgt_discovery(catalog, {old.site_id: old}, now=date, minimum_sites=1)

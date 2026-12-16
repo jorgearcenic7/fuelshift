@@ -57,7 +57,7 @@ export interface ConnectorGroup {
   powerType: PowerType;
   /** Potencia declarada en RIPREE, sin corregir. */
   powerKw: number;
-  count: number;
+  count: number | null;
   /** La potencia declarada supera tensión × intensidad (señal del pipeline). */
   inconsistent: boolean;
   /** Estado de tres valores; en datos 1.1.0, adaptado desde `inconsistent`. */
@@ -75,8 +75,8 @@ export interface ChargingSiteSummary {
   operator: string;
   municipality: string;
   address: string | null;
-  evseCount: number;
-  connectorCount: number;
+  evseCount: number | null;
+  connectorCount: number | null;
   groups: readonly ConnectorGroup[];
   /** Máxima potencia declarada, tal como la publica RIPREE. */
   maxPowerKw: number;
@@ -300,6 +300,7 @@ export function chargingOperators(
 ): { name: string; count: number }[] {
   const counts = new Map<string, number>();
   for (const site of sites) {
+    if (!site.operator) continue;
     counts.set(site.operator, (counts.get(site.operator) ?? 0) + 1);
   }
   return [...counts]
@@ -316,7 +317,7 @@ export function chargingStandards(
     for (const group of site.groups) {
       counts.set(
         group.standard,
-        (counts.get(group.standard) ?? 0) + group.count,
+        (counts.get(group.standard) ?? 0) + (group.count ?? 0),
       );
     }
   }
@@ -334,7 +335,7 @@ export function describeGroups(groups: readonly ConnectorGroup[]): string {
     .sort((a, b) => b.powerKw - a.powerKw)
     .map(
       (group) =>
-        `${group.count} × ${standardLabel(group.standard)} ${formatKw(group.powerKw)}${group.inconsistent ? " (incoherente)" : ""}`,
+        `${group.count === null ? "" : `${group.count} × `}${standardLabel(group.standard)} ${formatKw(group.powerKw)}${group.inconsistent ? " (incoherente)" : ""}`,
     )
     .join(" · ");
 }
@@ -342,6 +343,7 @@ export function describeGroups(groups: readonly ConnectorGroup[]): string {
 /** Texto del tooltip de un cargador en el mapa. */
 export function chargerTooltip(site: ChargingSiteSummary): string {
   const name = site.name ?? site.operator;
+  if (!site.groups.length) return `${name} · potencia no confirmada`;
   return site.powerInconsistent
     ? `${name} · ${formatKw(site.maxPowerKw)} declarados, incoherentes con su tensión e intensidad`
     : `${name} · hasta ${formatKw(site.maxPowerKw)}`;

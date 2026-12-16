@@ -47,6 +47,27 @@ describe("favoritos ausentes", () => {
     expect(html).not.toContain("Quitar");
   });
 
+  it("en respaldo deja el cargador ausente guardado sin afirmar una baja", () => {
+    const html = renderToStaticMarkup(
+      <FavoritesList
+        keys={["c:123"]}
+        blocked={false}
+        stationsById={new Map()}
+        chargingByKey={new Map()}
+        fuel="gasoline_95_e5"
+        unit="€/L"
+        fuelState="ready"
+        chargingState="discovery"
+        selectedId={null}
+        onSelect={noop}
+        onRemove={noop}
+      />,
+    );
+    expect(html).toContain("Este cargador sigue guardado");
+    expect(html).not.toContain("Quitar");
+    expect(html).not.toContain("ya no aparece");
+  });
+
   it("distingue cada estado sin afirmar una baja salvo con datos completos", () => {
     for (const state of ["loading", "partial", "failed"] as const) {
       expect(missingFavoriteText(false, state)).not.toContain("ya no aparece");
