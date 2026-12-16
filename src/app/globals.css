@@ -823,9 +823,10 @@ body:has(.route-workspace) {
 
 @media (max-width: 47.999rem) {
   .route-workspace {
-    height: calc(
+    --route-mobile-height: calc(
       100dvh - var(--header-h) - var(--tabbar-h) - env(safe-area-inset-bottom)
     );
+    height: var(--route-mobile-height);
   }
 }
 
@@ -861,7 +862,10 @@ body:has(.route-workspace) {
   }
 
   .route-search {
-    max-height: calc(var(--keyboard-free, 100dvh) - 1.25rem);
+    max-height: min(
+      calc(var(--keyboard-free, 100dvh) - 1.25rem),
+      calc(var(--route-mobile-height) - 4.5rem)
+    );
   }
 }
 
@@ -1091,10 +1095,49 @@ body:has(.route-workspace) {
     right: 0.625rem;
   }
 
+  /* En poca altura, una fila deja libre la esquina de la atribución y no
+     invade la barra inferior. La lista se abre hacia dentro del mapa. */
+  .route-workspace[data-map-controls="row"] .route-controls-position {
+    right: max(4rem, calc(env(safe-area-inset-right) + 3.5rem));
+    flex-direction: row;
+  }
+
+  .route-workspace[data-map-controls="row"] .map-control-group {
+    flex-direction: row;
+  }
+
+  .route-workspace[data-map-controls="row"] .map-control + .map-control {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .route-workspace[data-map-controls="row"] .map-territories {
+    top: auto;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    max-height: max(3rem, var(--route-card-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform-origin: bottom right;
+  }
+
+  .route-workspace[data-map-controls="column"] .map-territories {
+    top: auto;
+    bottom: 0;
+  }
+
+  .route-workspace[data-map-controls="covered"] .route-controls-position {
+    display: none;
+  }
+
   .station-controls-position {
     top: 0.625rem;
     right: 0.625rem;
   }
+}
+
+.route-controls-position .map-control:focus-visible {
+  outline-offset: -3px;
 }
 
 .map-control-group {
