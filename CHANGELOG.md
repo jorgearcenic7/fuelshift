@@ -7,13 +7,6 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
-### Cambiado (V2: estadísticas de carburantes)
-
-- El histórico diario nacional se muestra por separado si no está disponible
-  la vista de precios actuales. Sin inventario provincial validado no ofrece
-  selección provincial para el diario. Las fotografías mensuales oficiales
-  conservan sus propios filtros y no completan huecos del diario.
-
 ### Añadido (V2, bloque 3: rutas y vehículos)
 
 - Autocompletado de salida y destino mientras se escribe: los municipios salen de
@@ -57,6 +50,13 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Nombres, direcciones y cifras del itinerario y del vehículo ya no se recortan.
 - `/privacidad` describe el autocompletado (municipios sin envío; direcciones
   tras una pausa o con Intro) y los perfiles con nombre.
+
+### Cambiado (V2: estadísticas de carburantes)
+
+- El histórico diario nacional se muestra por separado si no está disponible
+  la vista de precios actuales. Sin inventario provincial validado no ofrece
+  selección provincial para el diario. Las fotografías mensuales oficiales
+  conservan sus propios filtros y no completan huecos del diario.
 
 ### Añadido (V2, bloque 2: mapa y búsqueda)
 
