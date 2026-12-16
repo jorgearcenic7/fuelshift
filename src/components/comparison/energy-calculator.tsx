@@ -8,6 +8,7 @@ import { trackAnalytics } from "@/data/analytics-client";
 // restablezca el ejemplo.
 
 import {
+  useEffect,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -24,6 +25,21 @@ import {
   type EnergyInputs,
 } from "@/domain/energy-comparison";
 import { FUEL_LABELS } from "@/domain/stations";
+import { useVehicleProfiles } from "@/components/routes/use-vehicle-profiles";
+import {
+  acceptsComparisonValue,
+  CHARGING_MODES,
+  COMPARISON_STORAGE_KEY,
+  comparisonConsumption,
+  comparisonNumber,
+  DEFAULT_COMPARISON,
+  getScenarioPrice,
+  parseComparisonPreferences,
+  SCENARIO_LIMITS,
+  type ChargingMode,
+  type ComparisonPreferences,
+  type ScenarioField,
+} from "@/domain/comparison-preferences";
 
 type Values = Record<EnergyField, string>;
 
@@ -65,8 +81,27 @@ const decimal = (value: number, digits = 1) =>
   new Intl.NumberFormat("es-ES", { maximumFractionDigits: digits }).format(
     value,
   );
-const toNumber = (value: string) =>
-  value.trim() === "" ? Number.NaN : Number(value);
+const toNumber = comparisonNumber;
+
+const MODE_LABELS: Record<ChargingMode, string> = {
+  single: "Un precio",
+  home: "En casa",
+  public: "Pública",
+  mixed: "Mixta",
+};
+
+const SCENARIO_LABELS: Record<ScenarioField, string> = {
+  homePrice: "Precio en casa (€/kWh)",
+  publicPrice: "Precio de recarga pública (€/kWh)",
+  homeShare: "Porcentaje de kWh recargados en casa",
+};
+
+function selectInput(
+  event: React.ChangeEvent<HTMLSelectElement>,
+): ChargingMode {
+  const value = event.target.value;
+  return CHARGING_MODES.find((entry) => entry === value) ?? "single";
+}
 
 // La URL no cambia mientras la página está abierta; en el HTML estático se lee vacía.
 const subscribeToNothing = () => () => {};
@@ -157,20 +192,68 @@ export function EnergyCalculator() {
     readSearch,
     readServerSearch,
   );
-  const [edits, setEdits] = useState<Partial<Values>>({});
+  const [{ settings, storage }, setLocal] = useState<{
+    settings: ComparisonPreferences;
+    storage: "loading" | "ok" | "unavailable";
+  }>({ settings: DEFAULT_COMPARISON, storage: "loading" });
   const [stationDismissed, setStationDismissed] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
+  const [profileId, setProfileId] = useState("");
+  const [profileNotice, setProfileNotice] = useState("");
+  const { profiles, loaded: profilesLoaded } = useVehicleProfiles();
+  const { advanced, edits, mode } = settings;
 
-  // Prioridad de valores: ejemplo < precio de la estación < lo que escribe la persona.
+  useEffect(() => {
+    let saved: ComparisonPreferences | null = null;
+    try {
+      saved = parseComparisonPreferences(
+        localStorage.getItem(COMPARISON_STORAGE_KEY),
+      );
+    } catch {
+      // Algunos navegadores pueden impedir incluso la lectura.
+    }
+    // Hidratación única, como los perfiles de Rutas: no se escribe al leer.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLocal({
+      settings: saved ?? DEFAULT_COMPARISON,
+      storage: saved ? "ok" : "unavailable",
+    });
+  }, []);
+
+  const save = (next: ComparisonPreferences) => {
+    let nextStorage = storage;
+    if (storage === "ok") {
+      try {
+        const edits = Object.fromEntries(
+          Object.entries(next.edits).filter(([field, value]) =>
+            acceptsComparisonValue(field as EnergyField | ScenarioField, value),
+          ),
+        );
+        localStorage.setItem(
+          COMPARISON_STORAGE_KEY,
+          JSON.stringify({ ...next, edits }),
+        );
+      } catch {
+        nextStorage = "unavailable";
+      }
+    }
+    setLocal({ settings: next, storage: nextStorage });
+  };
+
+  // Un precio recibido del mapa se aplica a esta visita. No se guarda al persistir.
   const station = stationDismissed ? null : parseComparatorParams(search);
   const values: Values = {
     ...EXAMPLE_VALUES,
-    ...(station ? { [station.field]: String(station.price) } : {}),
     ...edits,
+    ...(station ? { [station.field]: String(station.price) } : {}),
   };
-  const stationPriceInUse = station !== null && !(station.field in edits);
+  const effectiveMode = advanced ? mode : "single";
+  const scenarioValues = {
+    homePrice: edits.homePrice ?? "",
+    publicPrice: edits.publicPrice ?? "",
+    homeShare: edits.homeShare ?? "50",
+  };
+  const scenario = getScenarioPrice(effectiveMode, scenarioValues);
 
-  // En modo sencillo los campos avanzados ocultos usan los valores de ejemplo.
   const inputs = Object.fromEntries(
     (Object.keys(EXAMPLE_INPUTS) as EnergyField[]).map((field) => [
       field,
@@ -179,20 +262,38 @@ export function EnergyCalculator() {
         : EXAMPLE_INPUTS[field],
     ]),
   ) as unknown as EnergyInputs;
+  if (effectiveMode !== "single") inputs.electricPrice = scenario.price;
   const invalidFields = new Set(findInvalidFields(inputs));
   const result = calculateEnergyComparison(inputs);
 
-  const updateValue = (field: EnergyField, value: string) => {
+  const updateValue = (field: EnergyField | ScenarioField, value: string) => {
     trackAnalytics({
       event: "comparison_used",
       page: "comparador",
       detail: "updated",
     });
-    setEdits((current) => ({ ...current, [field]: value }));
+    if (station?.field === field) setStationDismissed(true);
+    save({ ...settings, edits: { ...edits, [field]: value } });
   };
   const reset = () => {
-    setEdits({});
+    save(DEFAULT_COMPARISON);
     setStationDismissed(true);
+    setProfileNotice("");
+    setProfileId("");
+  };
+  const compatibleProfiles = profiles.filter((profile) =>
+    comparisonConsumption(profile),
+  );
+  const applyProfile = () => {
+    const profile = compatibleProfiles.find((entry) => entry.id === profileId);
+    if (!profile) return;
+    const consumption = comparisonConsumption(profile);
+    if (consumption) {
+      updateValue(consumption.field, String(consumption.value));
+      setProfileNotice(
+        `Consumo de «${profile.name}» aplicado. No se cambió el perfil de Rutas.`,
+      );
+    }
   };
   const field = (name: EnergyField) => (
     <InlineField
@@ -205,7 +306,9 @@ export function EnergyCalculator() {
   // Solo los campos visibles: en modo sencillo los ocultos usan el ejemplo.
   const visibleInvalid = (Object.keys(FIELDS) as EnergyField[]).filter(
     (name) =>
-      invalidFields.has(name) && (advanced || SIMPLE_FIELDS.includes(name)),
+      invalidFields.has(name) &&
+      (advanced || SIMPLE_FIELDS.includes(name)) &&
+      (name !== "electricPrice" || effectiveMode === "single"),
   );
 
   const kmValue = toNumber(values.annualKm);
@@ -254,7 +357,7 @@ export function EnergyCalculator() {
                 key={label}
                 type="button"
                 aria-pressed={advanced === value}
-                onClick={() => setAdvanced(value)}
+                onClick={() => save({ ...settings, advanced: value })}
                 className="seg-option"
               >
                 <span className="optical">{label}</span>
@@ -267,7 +370,7 @@ export function EnergyCalculator() {
         </div>
       </div>
 
-      {stationPriceInUse ? (
+      {station ? (
         <div
           role="status"
           className="bg-positive-soft text-positive-strong mt-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl py-2 pr-2 pl-4 text-[0.875rem] font-semibold"
@@ -275,10 +378,10 @@ export function EnergyCalculator() {
           <p className="pt-0.5">
             Precio de {FUEL_LABELS[station.fuel]}
             {station.stationId
-              ? ` de la estación MITECO ${station.stationId}`
+              ? ` para la estación ${station.stationId}`
               : ""}{" "}
-            cargado desde el mapa. Puedes editarlo; comprueba su antigüedad en
-            el mapa.
+            indicado en el enlace. Comprueba en el mapa la procedencia y la
+            fecha del precio oficial.
           </p>
           <button
             type="button"
@@ -343,11 +446,16 @@ export function EnergyCalculator() {
               <span className="inline-measure">
                 {field("dieselPrice")} <span className="measure-unit">€/L</span>
               </span>{" "}
-              y la electricidad a{" "}
-              <span className="inline-measure">
-                {field("electricPrice")}{" "}
-                <span className="measure-unit">€/kWh</span>
-              </span>
+              {effectiveMode === "single" ? (
+                <>
+                  {" "}
+                  y la electricidad a{" "}
+                  <span className="inline-measure">
+                    {field("electricPrice")}{" "}
+                    <span className="measure-unit">€/kWh</span>
+                  </span>
+                </>
+              ) : null}
               .
             </p>
             {advanced ? (
@@ -375,6 +483,136 @@ export function EnergyCalculator() {
               </p>
             ) : null}
           </div>
+
+          {advanced ? (
+            <div className="border-line mt-5 grid gap-5 border-t pt-5">
+              <fieldset className="grid gap-3">
+                <legend className="text-ink-2 mb-2 font-bold">
+                  Escenario de recarga
+                </legend>
+                <label className="grid gap-1">
+                  <span>Modalidad de recarga</span>
+                  <select
+                    className="border-line bg-surface min-h-11 w-full rounded-xl border px-3"
+                    value={mode}
+                    onChange={(event) =>
+                      save({ ...settings, mode: selectInput(event) })
+                    }
+                  >
+                    {CHARGING_MODES.map((entry) => (
+                      <option key={entry} value={entry}>
+                        {MODE_LABELS[entry]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {effectiveMode !== "single" ? (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(["homePrice", "publicPrice", "homeShare"] as const)
+                      .filter(
+                        (name) =>
+                          effectiveMode === "mixed" ||
+                          (effectiveMode === "home"
+                            ? name === "homePrice"
+                            : name === "publicPrice"),
+                      )
+                      .map((name) => {
+                        const invalid = scenario.invalid.includes(name);
+                        const { min, max } = SCENARIO_LIMITS[name];
+                        return (
+                          <label key={name} className="grid gap-1">
+                            <span>{SCENARIO_LABELS[name]}</span>
+                            <input
+                              className="border-line bg-surface min-h-11 w-full min-w-0 rounded-xl border px-3"
+                              type="number"
+                              inputMode="decimal"
+                              min={min}
+                              max={max}
+                              step="any"
+                              value={scenarioValues[name]}
+                              aria-invalid={invalid}
+                              aria-describedby={
+                                invalid ? `${name}-error` : undefined
+                              }
+                              onChange={(event) =>
+                                updateValue(name, event.target.value)
+                              }
+                            />
+                            {invalid ? (
+                              <span
+                                id={`${name}-error`}
+                                className="text-dear text-sm"
+                              >
+                                Introduce un valor de {min} a {max}.
+                              </span>
+                            ) : null}
+                          </label>
+                        );
+                      })}
+                  </div>
+                ) : null}
+                <p className="text-muted text-sm">
+                  Usa tus propios precios, no tarifas oficiales. En recarga
+                  mixta el precio se pondera por kWh, no por número de sesiones.
+                  {effectiveMode !== "single" && !scenario.invalid.length
+                    ? ` Precio equivalente: ${decimal(scenario.price, 4)} €/kWh.`
+                    : ""}
+                </p>
+              </fieldset>
+              {profilesLoaded ? (
+                <fieldset className="grid gap-2">
+                  <legend className="text-ink-2 mb-2 font-bold">
+                    Perfil de Rutas
+                  </legend>
+                  {compatibleProfiles.length ? (
+                    <>
+                      <label className="grid gap-1">
+                        <span>Vehículo compatible</span>
+                        <select
+                          className="border-line bg-surface min-h-11 w-full rounded-xl border px-3"
+                          value={profileId}
+                          onChange={(event) => setProfileId(event.target.value)}
+                        >
+                          <option value="">Elige un perfil</option>
+                          {compatibleProfiles.map((profile) => (
+                            <option key={profile.id} value={profile.id}>
+                              {profile.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <button
+                        type="button"
+                        className="link-action press min-h-11 justify-self-start"
+                        disabled={!profileId}
+                        onClick={applyProfile}
+                      >
+                        Usar su consumo
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-muted text-sm">
+                      No hay perfiles compatibles en este navegador.
+                    </p>
+                  )}
+                  <p className="text-muted text-sm">
+                    Solo se copia el consumo de gasolina, diésel de automoción o
+                    electricidad. No se cambian el perfil, las tarifas ni la
+                    configuración de Rutas.
+                  </p>
+                  <p role="status" className="text-muted text-sm">
+                    {profileNotice}
+                  </p>
+                </fieldset>
+              ) : null}
+            </div>
+          ) : null}
+          {storage === "unavailable" ? (
+            <p role="status" className="text-muted mt-4 text-sm">
+              No se pueden guardar los cambios en este navegador. Solo se
+              aplican a esta visita.
+            </p>
+          ) : null}
 
           {visibleInvalid.length > 0 ? (
             <ul className="mt-4 flex flex-col gap-1 text-[0.875rem] text-amber-900">
@@ -418,7 +656,8 @@ export function EnergyCalculator() {
             <>
               <p className="num text-muted mt-1.5 text-[0.9375rem]">
                 Para {decimal(inputs.annualKm)} km al año y una proyección a{" "}
-                {inputs.years} años.
+                {inputs.years} años, con precios, consumos y kilometraje
+                constantes.
               </p>
               <div className="results-chart">
                 {costs.map(({ name, unit, data }) => (

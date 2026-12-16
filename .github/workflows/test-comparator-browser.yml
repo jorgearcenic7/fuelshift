@@ -1,0 +1,50 @@
+name: Pruebas de navegador del comparador
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/test-comparator-browser.yml"
+      - "e2e/comparador-v2.spec.ts"
+      - "src/app/comparador/**"
+      - "src/components/comparison/**"
+      - "src/domain/comparison-preferences*"
+      - "src/domain/energy-comparison*"
+      - "src/domain/comparator-link*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: comparador-browser-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FUELSHIFT_E2E_SERVICES: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Instalar dependencias del repositorio
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Instalar Chromium de Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Generar la exportación de prueba sin servicios reales
+        run: |
+          node scripts/prepare-map-data.mjs contracts/examples/miteco public/data/miteco
+          npm run build:e2e
+      - name: Probar el comparador en escritorio y móvil
+        shell: bash
+        run: |
+          base="$(mktemp -d)"
+          trap 'rm -rf "$base"' EXIT
+          npx playwright test e2e/comparador-v2.spec.ts \
+            --project=chromium-escritorio --project=chromium-movil \
+            --output="$base/resultados" --reporter=list --retries=0

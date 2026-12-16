@@ -37,8 +37,10 @@ se distinguen de los datos oficiales y de los resultados calculados por FuelShif
   y electricidad, con estrategias, itinerario numerado, evolución estimada del
   depósito o batería y preparación de la vuelta como viaje independiente.
 - **Comparador:** gasto energético de gasolina, diésel y electricidad con consumos,
-  precios y kilometraje editables. Compara energía, no coste total de propiedad;
-  los valores iniciales son ejemplos y no tarifas oficiales.
+  precios y kilometraje editables. El modo personalizado permite copiar el
+  consumo de un perfil de Rutas y estimar recarga en casa, pública o mixta
+  con precios propios. Recuerda las preferencias en el navegador. Compara
+  energía, no coste total de propiedad; los valores iniciales no son tarifas oficiales.
 - **Estadísticas:** medias nacionales y provinciales, extremos, diferencias territoriales
   y coste de un depósito de referencia. Separa el histórico diario de FuelShift desde
   el 19/10/2026 de las fotografías oficiales mensuales de MITECO desde enero de 2007,

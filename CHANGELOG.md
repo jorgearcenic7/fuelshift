@@ -7,6 +7,16 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (V2: comparador energético)
+
+- Escenarios de recarga doméstica, pública y mixta con precios introducidos por
+  la persona. La opción mixta pondera el precio por los kWh de cada modalidad.
+  No son tarifas oficiales ni una estimación del coste total de propiedad.
+- El modo personalizado permite copiar el consumo de un perfil de Rutas
+  compatible, sin cambiar el perfil original. Las preferencias se guardan en
+  este navegador; no se guarda automáticamente el precio recibido desde el
+  mapa. La proyección mantiene constantes precios, consumo y kilometraje.
+
 ### Añadido (V2, bloque 3: rutas y vehículos)
 
 - Autocompletado de salida y destino mientras se escribe: los municipios salen de
