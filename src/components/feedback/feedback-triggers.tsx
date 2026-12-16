@@ -22,7 +22,7 @@ function SpeechIcon({ className }: { className?: string }) {
   );
 }
 
-/** Cabecera: «Sugerencias» con icono; en móvil, solo el icono con nombre accesible. */
+/** Cabecera: «Sugerencias» con icono; en pantallas estrechas, solo el icono con nombre accesible. */
 export function FeedbackHeaderButton() {
   const { enabled, open } = useFeedback();
   if (!enabled) return null;
@@ -35,7 +35,7 @@ export function FeedbackHeaderButton() {
       aria-haspopup="dialog"
     >
       <SpeechIcon className="size-5" />
-      <span className="hidden md:inline" aria-hidden="true">
+      <span className="hidden lg:inline" aria-hidden="true">
         Sugerencias
       </span>
     </button>

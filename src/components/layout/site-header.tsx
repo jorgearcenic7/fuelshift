@@ -85,7 +85,7 @@ export function SiteHeader({
   return (
     <>
       <header className="site-header border-line relative z-30 h-[var(--header-h)] border-b bg-white">
-        <div className="mx-auto grid h-full w-full grid-cols-[1fr_auto] items-center gap-2 px-4 md:grid-cols-[1fr_auto_1fr] md:px-5">
+        <div className="mx-auto grid h-full w-full grid-cols-[1fr_auto] items-center gap-2 px-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:px-5 lg:grid-cols-[1fr_auto_1fr]">
           <a
             className="press inline-flex h-11 items-center justify-self-start rounded-lg"
             href={MAP_HREF}
@@ -98,19 +98,19 @@ export function SiteHeader({
               width={LOGO.width}
               height={LOGO.height}
               alt="FuelShift"
-              className="block h-9 w-auto"
+              className="block h-9 w-auto shrink-0"
             />
           </a>
           {/* Escritorio y tableta: navegación en la cabecera. En móvil la
               misma navegación pasa a la barra inferior. */}
           <nav
             aria-label="Navegación principal"
-            className="desktop-nav hidden items-center gap-1 md:flex"
+            className="desktop-nav hidden items-center gap-1 justify-self-center md:flex"
           >
             {NAV_ITEMS.map(({ id, href, label, icon }) => (
               <a
                 key={id}
-                className={`nav-link group relative flex items-center px-3.5 text-[0.9375rem] font-bold transition-colors duration-150 ${active === id ? "text-ink" : "text-muted hover-fine:text-ink"}`}
+                className={`nav-link group relative flex items-center px-2.5 text-[0.9375rem] font-bold transition-colors duration-150 lg:px-3.5 ${active === id ? "text-ink" : "text-muted hover-fine:text-ink"}`}
                 href={href}
                 aria-current={active === id ? "page" : undefined}
               >
@@ -123,7 +123,7 @@ export function SiteHeader({
           </nav>
           <div className="flex items-center gap-2 justify-self-end">
             <FeedbackHeaderButton />
-            <span className="header-country text-muted hidden text-sm font-semibold md:block">
+            <span className="header-country text-muted hidden text-sm font-semibold lg:block">
               España
             </span>
           </div>
