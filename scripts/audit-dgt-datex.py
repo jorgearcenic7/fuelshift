@@ -87,7 +87,10 @@ def main() -> None:
     parser.add_argument("--baseline-manifest", type=Path, required=True)
     parser.add_argument("--sample-baseline", action="store_true")
     parser.add_argument("--preview-discovery", action="store_true")
+    parser.add_argument("--preview-output", type=Path)
     args = parser.parse_args()
+    if args.preview_output and not args.preview_discovery:
+        parser.error("--preview-output requiere --preview-discovery")
     if args.preview_discovery and (args.sample_baseline or not args.baseline_dir):
         parser.error("--preview-discovery requiere la referencia RIPREE completa")
     if args.sample_baseline and not args.baseline_dir:
@@ -156,6 +159,9 @@ def main() -> None:
                 content = json.dumps(
                     discovery, sort_keys=True, ensure_ascii=False, separators=(",", ":")
                 ).encode()
+                if args.preview_output and observation_ok:
+                    with args.preview_output.open("xb") as target:
+                        target.write(content)
                 result["isolated_discovery_preview"] = {
                     "sites": len(discovery["sites"]),
                     "reported_at": discovery["reported_at"],
