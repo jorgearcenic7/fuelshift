@@ -350,8 +350,7 @@ export function PriceHistoryPanel({
           className="mt-3 rounded-xl bg-amber-50 px-4 pt-3.5 pb-3 text-[0.9375rem] leading-6 text-amber-950"
           role="alert"
         >
-          El histórico no se ha podido validar y no se muestra. Las estadísticas
-          actuales no se ven afectadas.
+          El histórico diario no se ha podido validar y no se muestra.
         </p>
       ) : national.status === "missing" ||
         national.value.entries.length === 0 ? (
@@ -440,27 +439,34 @@ function HistoryContent({
           value={String(period)}
           onChange={(value) => setPeriod(Number(value) as HistoryPeriod)}
         />
-        <div className="min-w-48 flex-1 sm:max-w-64">
-          <label
-            htmlFor="history-province"
-            className="text-muted mb-1.5 block text-[0.75rem] font-bold"
-          >
-            Ámbito
-          </label>
-          <select
-            id="history-province"
-            className="control"
-            value={provinceId}
-            onChange={(event) => selectProvince(event.target.value)}
-          >
-            <option value="">España</option>
-            {provinces.map((province) => (
-              <option key={province.id} value={province.id}>
-                {province.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {provinces.length > 0 ? (
+          <div className="min-w-48 flex-1 sm:max-w-64">
+            <label
+              htmlFor="history-province"
+              className="text-muted mb-1.5 block text-[0.75rem] font-bold"
+            >
+              Ámbito
+            </label>
+            <select
+              id="history-province"
+              className="control"
+              value={provinceId}
+              onChange={(event) => selectProvince(event.target.value)}
+            >
+              <option value="">España</option>
+              {provinces.map((province) => (
+                <option key={province.id} value={province.id}>
+                  {province.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <p className="text-muted text-sm">
+            Histórico diario de España. El ámbito provincial no está disponible
+            sin una referencia provincial validada.
+          </p>
+        )}
       </div>
 
       {provinceLoad?.status === "loading" ? (
