@@ -77,6 +77,39 @@ async function sent(
   return events.some(match);
 }
 
+test("ON: aviso compacto con decisiones iguales y sin bloquear el mapa", async ({
+  page,
+}) => {
+  test.skip(!enabled, "Solo build de simuladores ON");
+  const log = await setup(page);
+  await page.goto("/");
+  await waitForMapApp(page);
+  const panel = consentPanel(page);
+  await expect(panel).toBeVisible();
+  expect(await panel.boundingBox()).not.toBeNull();
+  const accept = panel.getByRole("button", { name: "Aceptar" });
+  const reject = panel.getByRole("button", { name: "Rechazar" });
+  const [yes, no] = await Promise.all([
+    accept.boundingBox(),
+    reject.boundingBox(),
+  ]);
+  expect(yes?.height).toBeGreaterThanOrEqual(44);
+  expect(no?.height).toBe(yes?.height);
+  expect(no?.width).toBeCloseTo(yes?.width ?? 0, 0);
+  // El buscador sigue siendo accionable mientras el aviso está abierto.
+  const search = page.getByRole("searchbox").first();
+  await search.click();
+  await expect(search).toBeFocused();
+  await flush(page);
+  expect(log.events).toHaveLength(0);
+  expect(log.externalScripts).toHaveLength(0);
+  expect(log.feedback.turnstileRequests).toHaveLength(0);
+  await chooseAnalytics(page, "Rechazar");
+  await page.reload();
+  await waitForMapApp(page);
+  await expect(consentPanel(page)).toHaveCount(0);
+});
+
 test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async ({
   page,
 }) => {
