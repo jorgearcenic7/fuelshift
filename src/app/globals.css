@@ -1634,13 +1634,13 @@ body:has(.route-workspace) {
   inset-inline: 0.75rem;
   bottom: calc(var(--tabbar-h) + 0.75rem + env(safe-area-inset-bottom));
   z-index: 55;
-  max-width: 34rem;
+  max-width: 23rem;
   margin-inline: auto;
-  padding: 1rem;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 0.75rem;
   background: var(--surface);
-  box-shadow: 0 18px 40px -18px rgb(15 29 46 / 45%);
+  box-shadow: 0 6px 20px -8px rgb(15 29 46 / 35%);
 }
 
 @media (min-width: 48rem) {
@@ -1663,7 +1663,7 @@ body:has(.route-workspace) {
 @media (max-width: 22.5rem) {
   .consent-panel {
     inset-inline: 0.5rem;
-    padding: 0.875rem;
+    padding: 0.625rem;
   }
 }
 
@@ -1675,8 +1675,8 @@ body:has(.route-workspace) {
      que el pie de la lista o de la ficha (y el elemento enfocado) se puedan
      sacar de debajo. Alto estimado del aviso en la columna más estrecha. */
   body:has(.consent-panel) .map-workspace .panel-scroll {
-    padding-bottom: min(18rem, 55dvh);
-    scroll-padding-bottom: min(18rem, 55dvh);
+    padding-bottom: min(13rem, 55dvh);
+    scroll-padding-bottom: min(13rem, 55dvh);
   }
 
   body:has(.map-workspace) .consent-panel {
@@ -1684,18 +1684,6 @@ body:has(.route-workspace) {
     width: calc(21.5rem - 1.5rem);
     max-height: calc(100dvh - var(--header-h) - 1.5rem);
     margin-inline: 0;
-  }
-}
-
-@media (min-width: 64rem) {
-  body:has(.map-workspace) .consent-panel {
-    width: calc(25rem - 1.5rem);
-  }
-}
-
-@media (min-width: 80rem) {
-  body:has(.map-workspace) .consent-panel {
-    width: calc(28.75rem - 1.5rem);
   }
 }
 
