@@ -1,0 +1,53 @@
+name: Sonda única provincial MITECO
+on:
+  push:
+    branches: [test/diagnostico-fuentes]
+    paths: [.github/workflows/test-miteco-provincia-una-vez.yml]
+permissions: {}
+jobs:
+  comprobar:
+    if: github.repository == 'jorgearcenic7/fuelshift' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comparar un único GET provincial sin publicar
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=$(date -u -d '2026-12-18T18:34:50Z' +%s)
+          now=$(date -u +%s)
+          (( target - now <= 240 && now - target <= 10 )) || { echo 'Fuera de la ventana autorizada; no se consultó MITECO'; exit 2; }
+          if (( now < target )); then sleep "$((target-now))"; fi
+          [[ "$(date -u +%s)" -le "$((target+10))" ]] || exit 2
+          printf 'inicio_utc=%s\n' "$(date -u +%FT%T.%3NZ)"
+          curl --version | head -1
+          if [[ -n "${https_proxy:-${HTTPS_PROXY:-${all_proxy:-${ALL_PROXY:-}}}}" ]]; then echo proxy_configurado=si; else echo proxy_configurado=no; fi
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          rc=0
+          curl -q --silent --show-error --http1.1 --proto '=https' --request GET \
+            --connect-timeout 15 --max-time 22 --max-filesize 262144 \
+            --user-agent 'FuelShift-MITECO-connectivity/1.0' \
+            --header 'Accept: application/json' --header 'Accept-Encoding: identity' \
+            --dump-header "$dir/headers" --output "$dir/body" \
+            --write-out 'http=%{http_code} proxy_connect=%{http_connect} remote=%{remote_ip} bytes=%{size_download} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} ttfb=%{time_starttransfer} total=%{time_total}\n' \
+            'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/FiltroProvincia/42' || rc=$?
+          echo "curl_exit=$rc"
+          for k in content-type content-length date last-modified retry-after; do
+            grep -ai "^$k:" "$dir/headers" | tail -1 | tr -cd '\11\12\15\40-\176' | cut -c1-200 || true
+          done
+          if [[ "$rc" == 0 && -s "$dir/body" ]]; then
+            sha256sum "$dir/body" | cut -d' ' -f1
+            python3 - "$dir/body" <<'PY'
+          import json, sys
+          try:
+              with open(sys.argv[1], 'rb') as f:
+                  data = json.load(f)
+              rows = data.get('ListaEESSPrecio')
+              print(json.dumps({'fecha': data.get('Fecha'), 'resultado': data.get('ResultadoConsulta'), 'filas':len(rows) if isinstance(rows,list) else None}))
+          except (OSError, ValueError, AttributeError):
+              print('cuerpo_no_es_json_miteco')
+          PY
+          fi
+          printf 'fin_utc=%s\n' "$(date -u +%FT%T.%3NZ)"
+          exit "$rc"
