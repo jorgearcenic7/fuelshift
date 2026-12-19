@@ -10,7 +10,6 @@ import {
   canAfford,
   DEFAULT_PLAN_BUDGET,
   mergeValidationCredits,
-  spentCredits,
   type CreditLedger,
   type PlanBudgetLimits,
 } from "@/domain/trip-plan/credits";
@@ -241,7 +240,7 @@ function validRoute(route: RoadRoute): boolean {
   );
 }
 
-/** Consultas y contabilidad exclusivamente a través de los pasos comunes de PR 2. */
+/** Consultas y contabilidad exclusivamente a través de los pasos comunes de orquestación. */
 export async function planElectricTrip(
   provider: TripRoutingProvider,
   request: ElectricPlanRequest,
@@ -672,7 +671,3 @@ export function createElectricTripPlanner(provider: TripRoutingProvider) {
     ) => coordinator.validate(plan, key, options),
   };
 }
-
-/** Métrica común disponible para informes, sin un presupuesto paralelo. */
-export const electricCreditsSpent = (plan: ElectricPlan) =>
-  spentCredits(plan.credits);

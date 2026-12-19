@@ -1,4 +1,3 @@
-import type { InputLimit } from "@/domain/energy-comparison";
 import {
   distanceInKm,
   getStationPrice,
@@ -25,13 +24,6 @@ export interface PreselectionOptions {
   radiusKm: number;
   maxCandidates: number;
 }
-
-export const PRESELECTION_LIMITS: Readonly<
-  Record<keyof PreselectionOptions, InputLimit>
-> = {
-  radiusKm: { min: 1, max: 50 },
-  maxCandidates: { min: 1, max: 50, integer: true },
-};
 
 /**
  * Cada búsqueda cercana pide dos matrices de 1 × N (ida y vuelta). Con 15

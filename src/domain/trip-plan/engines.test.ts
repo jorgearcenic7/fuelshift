@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  engineAvailability,
   type CombustionPlanInput,
   type ElectricPlanInput,
   type ElectricVehicleInput,
@@ -40,17 +39,6 @@ const electric: ElectricPlanInput = {
 };
 
 describe("motores de planificación", () => {
-  it("ofrece ambos motores de dominio sin activar una interfaz", () => {
-    expect(engineAvailability("combustion")).toEqual({
-      kind: "combustion",
-      status: "available",
-    });
-    expect(engineAvailability("electric")).toEqual({
-      kind: "electric",
-      status: "available",
-    });
-  });
-
   it("cada rama conserva sus unidades y no admite las de la otra", () => {
     const describe = (input: PlanInput) =>
       input.kind === "combustion"

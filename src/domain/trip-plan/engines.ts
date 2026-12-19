@@ -58,18 +58,3 @@ export interface ElectricPlanInput {
 }
 
 export type PlanInput = CombustionPlanInput | ElectricPlanInput;
-
-export type EngineAvailability = { kind: EnergyKind; status: "available" };
-
-/**
- * Ambos motores existen en dominio. `createEnergyPlanner` selecciona uno por
- * petición sobre los mismos pasos de orquestación; la UI se integra en PR 6.
- */
-export function engineAvailability(kind: EnergyKind): EngineAvailability {
-  switch (kind) {
-    case "combustion":
-      return { kind, status: "available" };
-    case "electric":
-      return { kind, status: "available" };
-  }
-}

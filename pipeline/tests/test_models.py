@@ -4,7 +4,6 @@ import pytest
 from pydantic import ValidationError
 
 from fuelshift_data.models import Coordinates, FuelCode, FuelPrice, Station
-from fuelshift_data.validation import validate_stations
 
 
 def station_data() -> dict[str, object]:
@@ -49,13 +48,6 @@ def test_station_rejects_unknown_fields() -> None:
 
     with pytest.raises(ValidationError):
         Station.model_validate(data)
-
-
-def test_validate_stations_returns_an_immutable_collection() -> None:
-    stations = validate_stations([station_data()])
-
-    assert isinstance(stations, tuple)
-    assert stations[0].municipality == "Municipio de prueba"
 
 
 def test_coordinates_keep_decimal_precision() -> None:

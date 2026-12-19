@@ -7,7 +7,7 @@ import {
   type PersonalTariff,
 } from "@/domain/electric-trip-plan/tariffs";
 import type { ElectricTripConditions } from "@/domain/trip-plan/engines";
-import { DEFAULT_ROUTE_VEHICLE, type RouteVehicle } from "./vehicle";
+import type { RouteVehicle } from "./vehicle";
 
 export interface ElectricProfile {
   vehicle: ElectricVehicle;
@@ -26,11 +26,6 @@ export interface PlannerPreferences {
  * preferencias; la versión 2 guarda perfiles (`vehicle-profiles.ts`).
  */
 export const PLANNER_STORAGE_KEY = "fuelshift:planificador:vehiculos";
-export const DEFAULT_PLANNER_PREFERENCES: PlannerPreferences = {
-  kind: "combustion",
-  combustion: DEFAULT_ROUTE_VEHICLE,
-  electric: null,
-};
 
 /** Valida el registro entero antes de usarlo, sin convertir unidades heredadas. */
 export function validElectricProfile(profile: ElectricProfile): boolean {

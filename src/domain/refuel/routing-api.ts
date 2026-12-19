@@ -241,11 +241,6 @@ export type RoutingApiErrorCode =
   | "unavailable"
   | "no-route";
 
-export interface RoutingApiError {
-  error: RoutingApiErrorCode;
-  message: string;
-}
-
 export interface LegsResponse {
   provider: RoutingProviderId;
   computedAt: string;

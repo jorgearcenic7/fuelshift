@@ -2,13 +2,11 @@
 
 import json
 from collections import Counter
-from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 
 from fuelshift_data.exceptions import QualityGateError
-from fuelshift_data.models import Station
 from fuelshift_data.normalization import NormalizationResult
 
 
@@ -42,12 +40,6 @@ class QualityMetrics:
     rejection_reasons: dict[str, int]
     previous_station_count: int | None
     station_drop_ratio: Decimal | None
-
-
-def validate_stations(records: Iterable[Mapping[str, object]]) -> tuple[Station, ...]:
-    """Validar una colección que ya usa el contrato normalizado."""
-
-    return tuple(Station.model_validate(record) for record in records)
 
 
 def assess_quality(

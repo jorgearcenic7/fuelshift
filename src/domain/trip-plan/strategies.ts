@@ -233,24 +233,3 @@ function energyCost(
   }
   return { kind: "known", euros: itinerary.outlay + drawn * initialPrice };
 }
-
-/**
- * Para el deslizador del PR 3: la alternativa más barata que no supera en más
- * de `extraSeconds` a la más rápida. Se resuelve en local con la frontera ya
- * calculada, sin consultar al proveedor.
- */
-export function selectWithinExtraTime<T extends Station>(
-  front: readonly PlanAlternative<T>[],
-  extraSeconds: number,
-): PlanAlternative<T> | null {
-  const itineraries = front.map((item) => item.itinerary);
-  const fastest = pick(itineraries, () => true, "time");
-  if (!fastest) return null;
-  const limit = fastest.totalSeconds + Math.max(0, extraSeconds);
-  const chosen = pick(
-    itineraries,
-    (it) => it.totalSeconds <= limit + PRACTICAL_TIME_TIE,
-    "cost",
-  );
-  return front.find((item) => item.itinerary === chosen) ?? null;
-}

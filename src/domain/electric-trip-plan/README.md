@@ -136,7 +136,7 @@ estricto se conserva en `cheapest` y se informa cuando es otra alternativa. Los 
 del viaje; se informan inventario inicial consumido y SOC final. No se calcula ahorro.
 
 `createElectricTripPlanner` reutiliza `createPlanCoordinator` y los pasos de
-`orchestration.ts`; `createEnergyPlanner` permite elegir motor sin ejecutar ambos.
+`orchestration.ts`.
 Comparte peticiones pendientes idénticas, cancela cálculos sustituidos y encola
 validaciones sobre el último libro del plan. No persiste coordenadas ni itinerarios.
 Cada recálculo aceptado cambia la revisión de entradas. Una validación que termina

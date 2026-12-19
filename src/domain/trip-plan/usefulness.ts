@@ -2,7 +2,7 @@ import type { Station } from "@/domain/stations";
 import type { PlanAlternative } from "./strategies";
 
 /**
- * Estudio de la preferencia «cantidad mínima por parada» (PR 3). No cambia el
+ * Estudio de la preferencia «cantidad mínima por parada». No cambia el
  * optimizador: la frontera sigue conteniendo el verdadero óptimo económico, y
  * esto solo ayuda a presentarlo junto a una alternativa más cómoda.
  *
