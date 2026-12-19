@@ -416,6 +416,28 @@ describe("checkIngestionRuns", () => {
     expect(checkIngestionRuns(null, 2).ok).toBe(true);
     expect(checkIngestionRuns([], 2).ok).toBe(true);
   });
+
+  it("no confunde ejecuciones omitidas o canceladas con una recuperación", () => {
+    const result = checkIngestionRuns(
+      [run("skipped"), run("failure"), run("cancelled"), run("timed_out")],
+      2,
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toContain("última: failure");
+    expect(result.detail).toContain("fallos seguidos: 2");
+    expect(
+      checkIngestionRuns(
+        [run("skipped"), run("success"), run("failure"), run("failure")],
+        2,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("distingue la ausencia de intentos reales de una ingesta correcta", () => {
+    expect(
+      checkIngestionRuns([run("skipped"), run("cancelled")], 2).detail,
+    ).toContain("sin intentos de ingesta");
+  });
 });
 
 describe("extractStaticAssets y renderReport", () => {

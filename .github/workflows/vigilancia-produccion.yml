@@ -66,11 +66,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh run list --workflow deploy-cloudflare.yml --branch main --limit 5 \
+          gh run list --workflow deploy-cloudflare.yml --branch main --limit 30 \
             --json status,conclusion,createdAt,url > "$RUNNER_TEMP/runs.json" ||
             echo null > "$RUNNER_TEMP/runs.json"
           if [[ "$RIPREE_ENABLED" == "true" ]]; then
-            gh run list --workflow update-ripree.yml --branch main --limit 5 \
+            gh run list --workflow update-ripree.yml --branch main --limit 30 \
               --json status,conclusion,createdAt,url > "$RUNNER_TEMP/ripree-runs.json" ||
               echo null > "$RUNNER_TEMP/ripree-runs.json"
           else

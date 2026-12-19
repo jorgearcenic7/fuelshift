@@ -40,6 +40,12 @@ lo suele resolver y la web sigue sirviendo el último conjunto válido.
 
 Los umbrales están en `DEFAULTS` dentro del script.
 
+La racha considera solo intentos terminados con éxito o fallo real: `skipped`
+y `cancelled` no acreditan recuperación ni reinician los fallos anteriores.
+Se consultan hasta 30 ejecuciones por fuente; si no hay intentos relevantes en
+esa muestra, el informe lo indica. El control de antigüedad sigue siendo
+independiente y no se desactiva por ese resultado.
+
 El cron pasa a `13 */4 * * *` para evitar el minuto cero. Esto no garantiza
 puntualidad ni corrige la conexión TCP a MITECO/RIPREE. La incidencia **#81 debe
 permanecer abierta hasta que los datos publicados vuelvan a estar actualizados**;
