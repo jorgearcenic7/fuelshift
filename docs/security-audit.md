@@ -1,5 +1,32 @@
 # Auditoría de seguridad del frontend — 16/11/2026
 
+## Seguimiento de dependencias · 19/12/2026
+
+La corrección de cierre actualiza las dependencias transitivas afectadas y solo
+una dependencia directa: Wrangler 4.149.0 → 4.176.0. La CLI anterior incorporaba
+Undici 7.29.1 en su propio JavaScript; un override no sustituía esa copia.
+La nueva CLI importa `undici` como paquete externo y el lock fija 8.13.1.
+No se instala ni se migra a otra herramienta de Cloudflare.
+
+Se mantiene un override específico de `@typescript-eslint/typescript-estree`
+a `minimatch` 11.0.18: la versión del consumidor continúa pidiendo el major 10
+afectado. ESLint se valida con ese árbol; retirar el override cuando el
+consumidor admita una versión corregida sin forzarlo. Los overrides provisionales
+de Miniflare ya no son necesarios con el Wrangler actualizado.
+
+`requirements-dev.lock` y el rango de `pyproject.toml` usan Pytest 9.0.3,
+que corrige el aviso sobre directorios temporales locales de Unix. No se ha
+demostrado exposición de la web estática a ese aviso.
+
+Verificación local: `npm ci` del lock previo corregido, auditorías completa y
+de producción sin avisos; 1623 Vitest, 266 Pytest, Ruff, ESLint y `pip check`
+correctos. Después de actualizar Wrangler: auditoría completa sin avisos,
+220 pruebas de los tres Workers y empaquetado `--dry-run` de rutas, sugerencias
+y analítica correctos. Los dry-run no despliegan, migran D1 ni activan servicios.
+Esto no acredita los paneles privados de alertas ni sustituye la CI del commit
+que el propietario integre. Los apartados siguientes conservan la evidencia de
+la auditoría original de noviembre.
+
 Rama `redesign`, con todos los cambios locales conservados. Comparación real del export estático y `https://fuelshift.pages.dev` en Edge mediante Playwright instalado. Sin MCP de navegador disponible; el conector de GitHub falló al iniciar y se usó `gh` en lectura. Producción usa `main` (`fbb840cd`), sin los cambios locales del rediseño. No se ha desplegado ni escrito en GitHub.
 
 ## 1. Hallazgos y gravedad
