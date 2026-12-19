@@ -739,6 +739,10 @@
 }
 
 /* Mismos colores que los marcadores del mapa (energy-layers.ts). */
+.charging-mark[data-power-class="unknown"] {
+  background: #64748b;
+}
+
 .charging-mark[data-power-class="0"] {
   background: #7b5cc4;
 }

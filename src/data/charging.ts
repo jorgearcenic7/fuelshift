@@ -63,13 +63,20 @@ export interface ChargingProvinceRef {
   siteCount: number;
 }
 
-export interface ChargingIndex {
-  schemaVersion: ChargingSchemaVersion;
+interface CommonChargingIndex {
   generation: string;
-  retrievedAt: string;
   sites: ChargingSiteSummary[];
   provinces: ReadonlyMap<string, ChargingProvinceRef>;
 }
+
+export type ChargingIndex = CommonChargingIndex & (
+  | { schemaVersion: ChargingSchemaVersion; retrievedAt: string; discovery?: undefined }
+  | { schemaVersion: "dgt-discovery-1.0.0"; retrievedAt: null; discovery: { reportedAt: string } }
+);
+
+export const CHARGING_DISCOVERY_ENABLED =
+  process.env.NEXT_PUBLIC_ENABLE_DGT_DISCOVERY === "true";
+
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -241,6 +248,57 @@ export function parseChargingIndex(raw: unknown): ChargingIndex {
   };
 }
 
+export function parseChargingDiscovery(raw: unknown): ChargingIndex {
+  if (!isRecord(raw) || raw.source !== "dgt-datex-ii" || raw.schema_version !== "1.0.0" ||
+    !isGeneration(raw.generation) || typeof raw.reported_at !== "string" ||
+    !/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,6})?Z$/.test(raw.reported_at) ||
+    !Number.isFinite(Date.parse(raw.reported_at)) || !isRecord(raw.provinces) ||
+    Object.keys(raw.provinces).length > 52 || !Array.isArray(raw.sites) ||
+    raw.sites.length < 1 || raw.sites.length > 30_000) fail("vista DGT inválida.");
+  const provinces = new Map<string, ChargingProvinceRef>();
+  for (const [id, name] of Object.entries(raw.provinces)) {
+    if (!/^\d{2}$/.test(id) || typeof name !== "string" || !name.trim()) fail("provincia DGT inválida.");
+    provinces.set(id, { id, name, file: "", siteCount: 0 });
+  }
+  const seen = new Set<string>();
+  const sites = raw.sites.map((row: unknown): ChargingSiteSummary => {
+    if (!isRecord(row) || typeof row.id !== "string" || !/^[^\u0000-\u001f\u007f]{1,64}$/.test(row.id) ||
+      seen.has(row.id) || typeof row.province_id !== "string" ||
+      typeof row.latitude !== "number" || !Number.isFinite(row.latitude) || Math.abs(row.latitude) > 90 ||
+      typeof row.longitude !== "number" || !Number.isFinite(row.longitude) || Math.abs(row.longitude) > 180 ||
+      (row.latitude === 0 && row.longitude === 0) ||
+      typeof row.name !== "string" || !row.name.trim() || !Array.isArray(row.groups) || row.groups.length > 512) fail("emplazamiento DGT inválido o duplicado.");
+    const province = provinces.get(row.province_id);
+    if (!province) fail("provincia DGT desconocida.");
+    province.siteCount++;
+    seen.add(row.id);
+    for (const key of ["operator", "municipality", "address"]) {
+      if (row[key] !== null && (typeof row[key] !== "string" || !String(row[key]).trim())) fail("texto DGT inválido.");
+    }
+    const groupsSeen = new Set<string>();
+    const groups = row.groups.map((group: unknown): ConnectorGroup => {
+      if (!isRecord(group) || typeof group.standard !== "string" || !/^[A-Za-z0-9_]{1,32}$/.test(group.standard) ||
+        !["AC_1_PHASE", "AC_3_PHASE", "DC"].includes(String(group.power_type)) ||
+        typeof group.max_power_kw !== "number" || !Number.isFinite(group.max_power_kw) ||
+        group.max_power_kw <= 0 || group.max_power_kw > 4000) fail("firma DGT inválida.");
+      const key = `${group.standard}:${String(group.power_type)}:${group.max_power_kw}`;
+      if (groupsSeen.has(key)) fail("firma DGT duplicada.");
+      groupsSeen.add(key);
+      return { standard: group.standard, powerType: group.power_type as PowerType,
+        powerKw: group.max_power_kw, count: null, inconsistent: false, consistency: "unverified" };
+    });
+    const operator = nullableText(row.operator) ?? "";
+    const municipality = nullableText(row.municipality) ?? "";
+    const address = nullableText(row.address);
+    return { id: row.id, key: chargingKey(row.id), provinceId: row.province_id,
+      location: { latitude: row.latitude, longitude: row.longitude }, name: row.name,
+      operator, municipality, address, evseCount: null, connectorCount: null, groups,
+      ...sitePower(groups), searchText: normalizeQuery([row.name, operator, municipality, address, province.name].filter(Boolean).join(" ")) };
+  });
+  return { schemaVersion: "dgt-discovery-1.0.0", generation: raw.generation, retrievedAt: null,
+    discovery: { reportedAt: raw.reported_at }, sites, provinces };
+}
+
 function decimal(value: unknown): number | null {
   if (value === null || value === undefined) return null;
   const number = Number(value);
@@ -407,16 +465,12 @@ export async function loadChargingIndex(
     dataRoot = CHARGING_DATA_ROOT,
     reload = false,
     fetcher = fetch,
-  }: { dataRoot?: string; reload?: boolean; fetcher?: Fetcher } = {},
+    enableDiscovery = CHARGING_DISCOVERY_ENABLED,
+  }: { dataRoot?: string; reload?: boolean; fetcher?: Fetcher; enableDiscovery?: boolean } = {},
 ): Promise<ChargingIndex> {
-  return parseChargingIndex(
-    await fetchJson(
-      fetcher,
-      `${dataRoot}index.json`,
-      signal,
-      reload ? "reload" : "no-cache",
-    ),
-  );
+  const raw = await fetchJson(fetcher, `${dataRoot}index.json`, signal, reload ? "reload" : "no-cache");
+  if (enableDiscovery && isRecord(raw) && raw.source === "dgt-datex-ii") return parseChargingDiscovery(raw);
+  return parseChargingIndex(raw);
 }
 
 interface Pending {
@@ -487,6 +541,7 @@ export function createChargingDetailStore({
     provinceId: string,
     signal?: AbortSignal,
   ): Promise<ChargingProvinceDetails> {
+    if (index.schemaVersion === "dgt-discovery-1.0.0") throw new DataContractError("El modo DGT no tiene detalle RIPREE.");
     const province = index.provinces.get(provinceId);
     if (!province) throw new DataContractError(`Provincia ${provinceId} desconocida.`);
     const key = `${index.schemaVersion}:${index.generation}:${provinceId}`;

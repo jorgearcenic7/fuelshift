@@ -22,7 +22,12 @@ import { BoltIcon, FuelPumpIcon, StarIcon } from "./icons";
 // una baja temporal del registro.
 
 /** `partial`: faltan provincias, así que una ausencia no se puede confirmar. */
-export type FavoritesSourceState = "loading" | "ready" | "partial" | "failed";
+export type FavoritesSourceState =
+  | "loading"
+  | "ready"
+  | "partial"
+  | "failed"
+  | "discovery";
 
 /**
  * Texto de un favorito que no está en los datos cargados. Solo con los datos
@@ -32,6 +37,8 @@ export function missingFavoriteText(
   charging: boolean,
   state: FavoritesSourceState,
 ): string {
+  if (state === "discovery")
+    return "Este cargador sigue guardado. No se pudo verificar con los datos de respaldo.";
   if (state === "loading")
     return `Cargando ${charging ? "el cargador" : "la gasolinera"}…`;
   if (state === "failed")
@@ -159,7 +166,11 @@ export function FavoritesList({
                   </span>
                   <span className="num text-ink-2 shrink-0 text-right text-[0.8125rem] font-bold">
                     {site ? (
-                      `hasta ${formatKw(site.maxPowerKw)}`
+                      site.groups.length ? (
+                        `hasta ${formatKw(site.maxPowerKw)}`
+                      ) : (
+                        "Potencia no confirmada"
+                      )
                     ) : price !== null ? (
                       <>
                         {formatPrice(price)}

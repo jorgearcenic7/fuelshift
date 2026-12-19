@@ -88,6 +88,7 @@ export function ChargingDetail({
   const reloadedRef = useRef(false);
 
   useEffect(() => {
+    if (index.discovery) return;
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setState({ status: "loading" });
@@ -122,7 +123,8 @@ export function ChargingDetail({
     return () => controller.abort();
   }, [index, site.id, site.provinceId, store, onReloadIndex, retry]);
 
-  const detail = state.status === "ready" ? state.detail : null;
+  const detail =
+    !index.discovery && state.status === "ready" ? state.detail : null;
   const updated = detail ? latestUpdate(detail) : null;
   const street = detail?.address ?? site.address;
   const place = [detail?.postalCode, site.municipality]
@@ -179,19 +181,23 @@ export function ChargingDetail({
               {site.name ?? site.operator}
             </h2>
             <p className="text-muted mt-0.5 text-[0.8125rem] leading-snug [overflow-wrap:anywhere]">
-              {site.operator}
+              {site.operator || "Operador no informado"}
             </p>
           </div>
         </div>
         <p className="num mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <span className="text-ink text-[1.75rem] leading-none font-extrabold tracking-[-0.03em]">
-            {formatKw(site.maxPowerKw)}
+            {site.groups.length
+              ? formatKw(site.maxPowerKw)
+              : "Potencia no confirmada"}
           </span>
-          <span className="text-ink-2 text-[0.875rem] font-bold">
-            {site.powerInconsistent ? "máximo declarado" : "máximo"} ·{" "}
-            {site.evseCount}{" "}
-            {site.evseCount === 1 ? "punto de recarga" : "puntos de recarga"}
-          </span>
+          {site.evseCount !== null ? (
+            <span className="text-ink-2 text-[0.875rem] font-bold">
+              {site.powerInconsistent ? "máximo declarado" : "máximo"} ·{" "}
+              {site.evseCount}{" "}
+              {site.evseCount === 1 ? "punto de recarga" : "puntos de recarga"}
+            </span>
+          ) : null}
         </p>
         <p className="text-ink-2 num mt-2 text-[0.875rem] leading-5">
           {describeGroups(site.groups)}
@@ -216,8 +222,9 @@ export function ChargingDetail({
           </div>
         </dl>
         <p className="text-muted mt-2 text-[0.75rem] leading-4">
-          El registro oficial RIPREE no publica tarifas ni disponibilidad. Las
-          tarifas de REVE (Red Eléctrica) aún no están activadas.
+          {index.discovery
+            ? "No se han confirmado horarios, accesibilidad ni disponibilidad en este modo."
+            : "El registro oficial RIPREE no publica tarifas ni disponibilidad. Las tarifas de REVE (Red Eléctrica) aún no están activadas."}
         </p>
       </div>
 
@@ -284,119 +291,140 @@ export function ChargingDetail({
                     {line}
                   </span>
                 ))
-              : "Cargando horario…"}
+              : index.discovery
+                ? "Horario no confirmado"
+                : "Cargando horario…"}
           </dd>
         </div>
       </dl>
 
-      <section
-        aria-labelledby="charging-evses-title"
-        className="flex flex-col gap-2"
-      >
-        <h3
-          id="charging-evses-title"
-          className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
+      {!index.discovery ? (
+        <section
+          aria-labelledby="charging-evses-title"
+          className="flex flex-col gap-2"
         >
-          Puntos de recarga
-        </h3>
-        {state.status === "loading" ? (
-          <div aria-hidden="true" className="flex flex-col gap-2">
-            {Array.from({ length: Math.min(site.evseCount, 3) }, (_, key) => (
-              <div
-                key={key}
-                className="bg-mist h-14 animate-pulse rounded-xl"
-              />
-            ))}
-          </div>
-        ) : null}
-        <p className="sr-only" role="status" aria-live="polite">
-          {state.status === "loading"
-            ? "Cargando el detalle del punto de recarga."
-            : ""}
-        </p>
-        {state.status === "error" || state.status === "missing" ? (
-          <div
-            className="rounded-xl bg-amber-50 px-3.5 py-3 text-[0.8125rem] leading-5 text-amber-950"
-            role="alert"
+          <h3
+            id="charging-evses-title"
+            className="text-ink text-[0.9375rem] font-extrabold tracking-[-0.01em]"
           >
-            {state.status === "missing"
-              ? "Este punto de recarga ya no figura en los datos publicados."
-              : state.message}
-            {state.status === "error" ? (
-              <button
-                type="button"
-                className="link-action press mt-1 block"
-                onClick={() => {
-                  reloadedRef.current = false;
-                  setRetry((value) => value + 1);
-                }}
-              >
-                Reintentar
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {detail ? (
-          <ol className="flex flex-col gap-2">
-            {detail.evses.map((evse) => (
-              <li key={evse.id} className="charging-evse">
-                <p className="text-ink-2 flex flex-wrap items-baseline justify-between gap-x-3 text-[0.75rem]">
-                  <span className="font-mono [overflow-wrap:anywhere]">
-                    {evse.id}
-                  </span>
-                  <span className="text-muted">
-                    {evse.accessible === true
-                      ? "Accesible"
-                      : evse.accessible === false
-                        ? "No accesible"
-                        : "Accesibilidad no informada"}
-                  </span>
-                </p>
-                <ul className="mt-1 flex flex-col gap-0.5">
-                  {evse.connectors.map((connector) => {
-                    return (
-                      <li
-                        key={connector.id}
-                        className="num text-ink text-[0.875rem] leading-5"
-                      >
-                        <strong className="font-extrabold">
-                          {standardLabel(connector.standard)}
-                        </strong>{" "}
-                        {formatKw(connector.maxPowerKw)}
-                        <span className="text-muted">
-                          {", "}
-                          {POWER_TYPE_LABELS[connector.powerType]},{" "}
-                          {connector.format === "CABLE" ? "con cable" : "toma"}
-                          {connector.maxVoltageV
-                            ? `, ${connector.maxVoltageV} V`
-                            : ""}
-                          {connector.maxAmperageA
-                            ? `, ${connector.maxAmperageA} A`
-                            : ""}
-                        </span>
-                        {connector.powerInconsistent ? (
-                          <span
-                            className="block text-[0.75rem] leading-4 text-amber-900"
-                            data-power-warning
-                          >
-                            Potencia declarada, incoherente con la tensión y la
-                            intensidad declaradas.
+            Puntos de recarga
+          </h3>
+          {state.status === "loading" ? (
+            <div aria-hidden="true" className="flex flex-col gap-2">
+              {Array.from(
+                { length: Math.min(site.evseCount ?? 0, 3) },
+                (_, key) => (
+                  <div
+                    key={key}
+                    className="bg-mist h-14 animate-pulse rounded-xl"
+                  />
+                ),
+              )}
+            </div>
+          ) : null}
+          <p className="sr-only" role="status" aria-live="polite">
+            {state.status === "loading"
+              ? "Cargando el detalle del punto de recarga."
+              : ""}
+          </p>
+          {state.status === "error" || state.status === "missing" ? (
+            <div
+              className="rounded-xl bg-amber-50 px-3.5 py-3 text-[0.8125rem] leading-5 text-amber-950"
+              role="alert"
+            >
+              {state.status === "missing"
+                ? "Este punto de recarga ya no figura en los datos publicados."
+                : state.message}
+              {state.status === "error" ? (
+                <button
+                  type="button"
+                  className="link-action press mt-1 block"
+                  onClick={() => {
+                    reloadedRef.current = false;
+                    setRetry((value) => value + 1);
+                  }}
+                >
+                  Reintentar
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {detail ? (
+            <ol className="flex flex-col gap-2">
+              {detail.evses.map((evse) => (
+                <li key={evse.id} className="charging-evse">
+                  <p className="text-ink-2 flex flex-wrap items-baseline justify-between gap-x-3 text-[0.75rem]">
+                    <span className="font-mono [overflow-wrap:anywhere]">
+                      {evse.id}
+                    </span>
+                    <span className="text-muted">
+                      {evse.accessible === true
+                        ? "Accesible"
+                        : evse.accessible === false
+                          ? "No accesible"
+                          : "Accesibilidad no informada"}
+                    </span>
+                  </p>
+                  <ul className="mt-1 flex flex-col gap-0.5">
+                    {evse.connectors.map((connector) => {
+                      return (
+                        <li
+                          key={connector.id}
+                          className="num text-ink text-[0.875rem] leading-5"
+                        >
+                          <strong className="font-extrabold">
+                            {standardLabel(connector.standard)}
+                          </strong>{" "}
+                          {formatKw(connector.maxPowerKw)}
+                          <span className="text-muted">
+                            {", "}
+                            {POWER_TYPE_LABELS[connector.powerType]},{" "}
+                            {connector.format === "CABLE"
+                              ? "con cable"
+                              : "toma"}
+                            {connector.maxVoltageV
+                              ? `, ${connector.maxVoltageV} V`
+                              : ""}
+                            {connector.maxAmperageA
+                              ? `, ${connector.maxAmperageA} A`
+                              : ""}
                           </span>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            ))}
-          </ol>
-        ) : null}
-      </section>
+                          {connector.powerInconsistent ? (
+                            <span
+                              className="block text-[0.75rem] leading-4 text-amber-900"
+                              data-power-warning
+                            >
+                              Potencia declarada, incoherente con la tensión y
+                              la intensidad declaradas.
+                            </span>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </section>
+      ) : null}
 
       <p className="text-muted text-[0.75rem] leading-[1.125rem]">
-        Fuente: registro RIPREE del Ministerio para la Transición Ecológica (CC
-        BY 4.0), con transformaciones de FuelShift. Descarga{" "}
-        {formatRetrievedAt(index.retrievedAt)}.
+        {index.discovery ? (
+          <>
+            Fuente de respaldo: DGT (DATEX II). Publicación{" "}
+            <time dateTime={index.discovery.reportedAt}>
+              {formatRetrievedAt(index.discovery.reportedAt)}
+            </time>
+            .
+          </>
+        ) : (
+          <>
+            Fuente: registro RIPREE del Ministerio para la Transición Ecológica
+            (CC BY 4.0), con transformaciones de FuelShift. Descarga{" "}
+            {formatRetrievedAt(index.retrievedAt)}.
+          </>
+        )}
         {updated
           ? ` Última actualización del operador en RIPREE: ${formatLocalDate(updated)} (hora local sin zona declarada).`
           : ""}

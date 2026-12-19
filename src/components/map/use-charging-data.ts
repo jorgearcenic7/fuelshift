@@ -58,5 +58,43 @@ export function useChargingData() {
     return index;
   }, [store]);
 
+  const inDiscovery =
+    state.status === "ready" && Boolean(state.index.discovery);
+  useEffect(() => {
+    if (!inDiscovery) return;
+    const controller = new AbortController();
+    let lastChecked = Date.now();
+    let pending = false;
+    const refresh = () => {
+      if (
+        document.visibilityState !== "visible" ||
+        pending ||
+        Date.now() - lastChecked < 300_000
+      )
+        return;
+      lastChecked = Date.now();
+      pending = true;
+      void loadChargingIndex(controller.signal, { reload: true })
+        .then((index) => {
+          if (controller.signal.aborted) return;
+          store.clear();
+          setState({ status: "ready", index });
+        })
+        .catch(() => {
+          // Un fallo de lectura no reemplaza el último conjunto comprobado.
+        })
+        .finally(() => {
+          pending = false;
+        });
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [inDiscovery, store]);
+
   return { state, store, reload };
 }

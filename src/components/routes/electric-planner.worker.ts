@@ -1,4 +1,8 @@
-import { loadElectricCatalog } from "@/data/electric-catalog";
+import { CHARGING_DISCOVERY_ENABLED, loadChargingIndex } from "@/data/charging";
+import {
+  loadElectricCatalog,
+  requireRipreeIndex,
+} from "@/data/electric-catalog";
 import { withRoutingCache } from "@/data/road-routing/cache";
 import { createWorkerRoutingProvider } from "@/data/road-routing/worker-client";
 import {
@@ -103,7 +107,21 @@ self.addEventListener("message", async ({ data }: MessageEvent<Command>) => {
         elapsedMs: performance.now() - started,
       });
     } else if (planner && current && "plan" in current) {
-      const outcome = await planner.validate(current.plan, data.key, {
+      const plan = current.plan;
+      if (CHARGING_DISCOVERY_ENABLED) {
+        const index = await loadChargingIndex(
+          controller?.signal ?? new AbortController().signal,
+        );
+        if (requestRevision !== revision) return;
+        requireRipreeIndex(index);
+        if (index.generation !== plan.session.input.generation) {
+          current = null;
+          throw new Error(
+            "El catálogo RIPREE ha cambiado. Vuelve a calcular el viaje.",
+          );
+        }
+      }
+      const outcome = await planner.validate(plan, data.key, {
         strategy: data.strategy,
         signal: controller?.signal,
       });

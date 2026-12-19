@@ -1,0 +1,112 @@
+name: Auditoría Geoportal en sombra
+
+on:
+  pull_request:
+    branches: [main]
+    types: [edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuelshift-geo-shadow
+  cancel-in-progress: false
+
+jobs:
+  comprobar:
+    if: >-
+      ${{ github.repository == 'jorgearcenic7/fuelshift' &&
+          github.event.repository.private == false &&
+          github.actor == 'jorgearcenic7' &&
+          github.triggering_actor == 'jorgearcenic7' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          github.event.pull_request.head.ref == 'feat/ingesta-geoportal' &&
+          github.event.pull_request.draft &&
+          github.event.changes.body &&
+          contains(github.event.pull_request.body, 'FuelShift-Shadow-SHA: ') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PYTHONPATH: pipeline/src
+    steps:
+      - name: Exigir autorización para el SHA exacto
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$GITHUB_EVENT_PATH" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+
+          event = json.loads(Path(sys.argv[1]).read_bytes())
+          pull = event["pull_request"]
+          sha = pull["head"]["sha"]
+          old = event["changes"]["body"]["from"] or ""
+          pattern = r"^FuelShift-Shadow-SHA: ([a-f0-9]{40})$"
+          approvals = re.findall(pattern, pull["body"] or "", re.MULTILINE)
+          old_approvals = re.findall(pattern, old, re.MULTILINE)
+          if approvals != [sha] or sha in old_approvals:
+              raise SystemExit("SHA no autorizado por esta edición; no se descargó ningún dato oficial")
+          print(f"SHA autorizado: {sha}")
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Instalar dependencias de la prueba
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          python -m pip install -r requirements-dev.lock
+          python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements-geoportal-shadow.lock
+      - name: Ejecutar pruebas sin red
+        run: python -m pytest -q pipeline/tests/test_geoportal_shadow.py pipeline/tests/test_source_selection.py pipeline/tests/test_geoportal_staging.py pipeline/tests/test_geoportal_continuity.py
+      - name: Descargar y validar sin publicar
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          download() {
+            local label="$1" status report rc=0
+            shift
+            local format='%{http_code} bytes=%{size_download} dns=%{time_namelookup}s tcp=%{time_connect}s tls=%{time_appconnect}s primer_byte=%{time_starttransfer}s total=%{time_total}s'
+            printf 'Geoportal [%s] iniciando descarga\n' "$label"
+            # La línea final registra tiempos acumulados del último intento, no cabeceras.
+            report="$(curl -q --proto '=https' --fail --no-progress-meter --show-error \
+              --connect-timeout 10 --write-out "$format" "$@")" || rc=$?
+            status="${report%% *}"
+            printf 'Geoportal [%s] curl=%s HTTP=%s %s\n' \
+              "$label" "$rc" "${status:-000}" "${report#* }"
+            (( rc == 0 )) || return "$rc"
+            [[ "$status" == 200 ]]
+          }
+          # Solo los dos archivos oficiales admiten un reintento transitorio.
+          # curl aplica la espera progresiva y respeta Retry-After.
+          # Reintento iniciado antes de 55 s, máximo 45 s por intento: hasta 100 s por archivo.
+          download csv --retry 1 --retry-max-time 55 --max-time 45 --max-filesize 26214400 --output "$temp/estaciones.csv" 'https://geoportalgasolineras.es/geoportal/downloadCSVEstacionesDeServicio?idProvincia='
+          download xls --retry 1 --retry-max-time 55 --max-time 45 --max-filesize 26214400 --output "$temp/precios.xls" 'https://geoportalgasolineras.es/geoportal/resources/files/preciosEESS_es.xls'
+          downloaded_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          wc -c "$temp/estaciones.csv" "$temp/precios.xls"
+          sha256sum "$temp/estaciones.csv" "$temp/precios.xls"
+          mkdir -p "$temp/baseline/provinces"
+          download referencia-manifiesto --max-time 20 --max-filesize 262144 --output "$temp/baseline/manifest.json" 'https://fuelshift.pages.dev/data/miteco/manifest.json'
+          python - "$temp/baseline/manifest.json" > "$temp/provinces.txt" <<'PY'
+          import json, sys
+          from pathlib import Path
+
+          entries = json.loads(Path(sys.argv[1]).read_bytes())["provinces"]
+          ids = [item["id"] for item in entries]
+          if len(ids) != 52 or set(ids) != {f"{i:02d}" for i in range(1, 53)}:
+              raise SystemExit("El inventario MITECO debe contener las 52 provincias")
+          print("\n".join(ids))
+          PY
+          while IFS= read -r province; do
+            download "referencia-provincia-$province" --max-time 7 --max-filesize 2097152 --output "$temp/baseline/provinces/$province.json" "https://fuelshift.pages.dev/data/miteco/provinces/$province.json"
+          done < "$temp/provinces.txt"
+          python scripts/audit-geoportal.py "$temp/estaciones.csv" "$temp/precios.xls" \
+            --previous "$temp/baseline" --downloaded-at "$downloaded_at" --verify-consumers

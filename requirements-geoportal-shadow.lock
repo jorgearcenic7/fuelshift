@@ -1,0 +1,4 @@
+# Solo para observar el XLS oficial. No forma parte de la ingesta publicada.
+xlrd==2.0.2 --hash=sha256:ea762c3d29f4cca48d82df517b6d89fbce4db3107f9d78713e48cd321d5c9aa9
+# Base IANA también en Windows; ZoneInfo sigue aplicando Europe/Madrid.
+tzdata==2026.6 --hash=sha256:0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec
