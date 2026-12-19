@@ -349,3 +349,72 @@ def test_discovery_rejects_reused_or_moved_ids_and_stale_feed():
     ):
         with pytest.raises(DgtDatexError, match=message):
             build_dgt_discovery(catalog, {old.site_id: old}, now=date, minimum_sites=1)
+
+
+def test_discovery_requires_each_baseline_province_even_with_national_coverage():
+    from fuelshift_data.charging.dgt_discovery import build_dgt_discovery
+
+    feed = parse_datex_dgt(BytesIO(document().encode()))
+    site = feed.sites[0]
+    old = baseline()
+    known = {
+        f"site-{index}": old.model_copy(update={"site_id": f"site-{index}"}) for index in range(100)
+    }
+    known["site-99"] = old.model_copy(
+        update={"site_id": "site-99", "province_id": "28", "province": "Madrid"}
+    )
+    incoming = replace(
+        feed, sites=tuple(replace(site, site_id=f"site-{index}") for index in range(99))
+    )
+    with pytest.raises(DgtDatexError, match="Cobertura provincial"):
+        build_dgt_discovery(incoming, known, now=feed.publication_time, minimum_sites=1)
+
+
+def test_rejected_preview_exits_before_a_workflow_can_consume_it(tmp_path, monkeypatch, capsys):
+    api = runpy.run_path(str(Path(__file__).resolve().parents[2] / "scripts/audit-dgt-datex.py"))
+    main = api["main"]
+    feed = parse_datex_dgt(BytesIO(document().encode()))
+    feed = replace(
+        feed,
+        publication_time=datetime.now(UTC),
+        sites=tuple(replace(feed.sites[0], site_id=f"site-{i}") for i in range(8_000)),
+    )
+    known = {site.site_id: baseline() for site in feed.sites}
+    source = tmp_path / "feed.xml"
+    source.write_text(document(), encoding="utf-8")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    preview = tmp_path / "discovery.json"
+
+    def reject(*args, **kwargs):
+        raise DgtDatexError("Cobertura provincial DATEX insuficiente")
+
+    monkeypatch.setitem(main.__globals__, "parse_datex_dgt", lambda _: feed)
+    monkeypatch.setitem(main.__globals__, "load_index", lambda *args: known)
+    monkeypatch.setitem(main.__globals__, "load_baseline", lambda *args, **kwargs: known)
+    monkeypatch.setitem(main.__globals__, "compare_dgt_site", lambda *args: None)
+    monkeypatch.setitem(main.__globals__, "build_dgt_discovery", reject)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "audit-dgt-datex.py",
+            str(source),
+            str(tmp_path / "index.json"),
+            "--baseline-dir",
+            str(tmp_path),
+            "--baseline-manifest",
+            str(manifest),
+            "--preview-discovery",
+            "--preview-output",
+            str(preview),
+        ],
+    )
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    result = json.loads(capsys.readouterr().out)
+    assert stopped.value.code == 2
+    assert result["observation_ok"] is True
+    assert result["isolated_discovery_preview"] == {
+        "blocker": "Cobertura provincial DATEX insuficiente"
+    }
+    assert not preview.exists()

@@ -130,6 +130,7 @@ def main() -> None:
         ),
         "did_publish": False,
     }
+    preview_rejected = False
     if args.baseline_dir:
         baseline = load_baseline(manifest, args.baseline_dir, partial=args.sample_baseline)
         if (not args.sample_baseline and baseline.keys() != published) or (
@@ -170,10 +171,14 @@ def main() -> None:
                     "contains_connector_ids": False,
                 }
             except DgtDatexError as error:
+                preview_rejected = True
                 result["isolated_discovery_preview"] = {"blocker": str(error)}
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if not observation_ok:
         raise SystemExit(1)
+    # El workflow usa set -e: no debe consumir un índice que se ha rechazado.
+    if preview_rejected:
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":
