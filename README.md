@@ -58,9 +58,9 @@ se distinguen de los datos oficiales y de los resultados calculados por FuelShif
 energético, Rutas, comparador y estadísticas. Conserva carburantes descargados el
 09/12 y recarga del 07/12; la interfaz advierte de su antigüedad. La incidencia
 [#81](https://github.com/jorgearcenic7/fuelshift/issues/81) sigue abierta. La versión
-declarada es **1.1.0**; el cierre de **1.2.0** está en revisión. Los escenarios de recarga
-del comparador, las correcciones pendientes y los ensayos de respaldo Geoportal/DGT
-no se presentan aquí como publicados. **REVE permanece desactivado**; no hay tarifas
+declarada es **1.2.0**; hasta su despliegue, los escenarios de recarga del comparador,
+las correcciones del cierre y los ensayos de respaldo Geoportal/DGT no se presentan
+aquí como publicados. **REVE permanece desactivado**; no hay tarifas
 oficiales ni disponibilidad de recarga en tiempo real.
 
 ## Capturas

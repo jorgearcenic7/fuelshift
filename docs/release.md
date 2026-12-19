@@ -74,7 +74,8 @@ las protecciones del publicador existente para hacer bootstrap.
 
 Registrar resultados ejecutados y límites, sin confundir comprobaciones locales con
 producción. Las evidencias de 1.0.0 están en sus [notas](release-notes-v1.0.0.md);
-las de [1.1.0](release-notes-v1.1.0.md) conservan su propio alcance.
+las de [1.1.0](release-notes-v1.1.0.md) y [1.2.0](release-notes-v1.2.0.md) conservan su
+propio alcance.
 
 ## Vuelta atrás
 
