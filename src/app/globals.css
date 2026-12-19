@@ -822,9 +822,16 @@ body:has(.route-workspace) {
 }
 
 @media (max-width: 47.999rem) {
+  body:has(.consent-panel) .route-workspace {
+    --route-consent-clearance: calc(
+      var(--analytics-notice-height, 0px) + 1.5rem
+    );
+  }
+
   .route-workspace {
     --route-mobile-height: calc(
-      100dvh - var(--header-h) - var(--tabbar-h) - env(safe-area-inset-bottom)
+      100dvh - var(--header-h) - var(--tabbar-h) - env(safe-area-inset-bottom) -
+        var(--route-consent-clearance, 0px)
     );
     height: var(--route-mobile-height);
   }
@@ -1658,6 +1665,21 @@ body:has(.route-workspace) {
   );
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* En Rutas horizontal, conserva espacio de mapa y buscador; el aviso puede
+   desplazarse por dentro y nunca implica aceptar ni rechazar automáticamente. */
+@media (max-width: 47.999rem) {
+  body:has(.route-workspace) .consent-panel {
+    max-width: none;
+    max-height: min(
+      40dvh,
+      calc(
+        100dvh - var(--header-h) - var(--tabbar-h) - 1.5rem -
+          env(safe-area-inset-bottom)
+      )
+    );
+  }
 }
 
 @media (max-width: 22.5rem) {

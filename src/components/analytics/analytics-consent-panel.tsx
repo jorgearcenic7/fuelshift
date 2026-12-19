@@ -39,6 +39,26 @@ export function AnalyticsConsentPanel() {
   const { state, panelOpen } = useAnalyticsConsent();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const visible = state === "unknown" || (panelOpen && state !== "off");
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!visible || !panel) return;
+    // Rutas reserva el alto real del aviso en móvil, también al girar o ampliar texto.
+    const measure = () =>
+      document.body.style.setProperty(
+        "--analytics-notice-height",
+        `${Math.ceil(panel.getBoundingClientRect().height)}px`,
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => {
+      observer.disconnect();
+      document.body.style.removeProperty("--analytics-notice-height");
+    };
+  }, [visible]);
 
   useEffect(() => {
     if (panelOpen) headingRef.current?.focus();
@@ -47,11 +67,11 @@ export function AnalyticsConsentPanel() {
   // Rechazar con Web Analytics ya cargado recarga la página (analytics-client).
   const choose = (choice: AnalyticsChoice) => analyticsConsent.choose(choice);
 
-  const visible = state === "unknown" || (panelOpen && state !== "off");
   if (!visible) return null;
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby={headingId}
       className="consent-panel"
       role="region"

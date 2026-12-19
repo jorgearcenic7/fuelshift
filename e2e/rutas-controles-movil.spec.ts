@@ -70,6 +70,11 @@ test("permite tocar los controles y la atribución sin activar la navegación in
     await expect(
       map.getByRole("group", { name: "Encuadrar el mapa" }),
     ).toBeVisible();
+    // En horizontal la lista se desplaza por dentro: una opción fuera de su
+    // área visible todavía no puede recibir un toque.
+    await map
+      .getByRole("button", { name: "Canarias", exact: true })
+      .scrollIntoViewIfNeeded();
     await expect
       .poll(() =>
         map
