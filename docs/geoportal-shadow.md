@@ -1,5 +1,24 @@
 # Carburantes del Geoportal en sombra
 
+## Reproducir las pruebas locales
+
+El lector XLS y la base de zonas IANA del ensayo están fijados con hashes en
+`requirements-geoportal-shadow.lock`. Windows necesita esa base para interpretar
+`Europe/Madrid`; no debe sustituirse por UTC ni por un desplazamiento fijo.
+Sobre el entorno virtual del proyecto, instalar primero `requirements-dev.lock`
+y después el lock específico, igual que hace la CI:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.lock
+.\.venv\Scripts\python.exe -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements-geoportal-shadow.lock
+.\.venv\Scripts\python.exe -m pytest pipeline/tests/test_geoportal_shadow.py pipeline/tests/test_source_selection.py pipeline/tests/test_geoportal_staging.py pipeline/tests/test_geoportal_continuity.py
+```
+
+Estas pruebas usan fixtures y archivos temporales. No invocar la CLI con fuentes
+reales para comprobar una modificación del código.
+
+## Evidencias de la fuente
+
 El [catálogo oficial](https://datos.gob.es/es/catalogo/e05068001-instalaciones-de-suministro-de-combustibles-a-vehiculos-con-venta-publica)
 y la página pública de descargas describen varias distribuciones. Resultado del
 15 de diciembre de 2026:
