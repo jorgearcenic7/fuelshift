@@ -23,7 +23,8 @@ versión de aplicación. Cambiar un esquema exige revisar productores y consumid
 ## Preparar una versión
 
 Después de integrar el alcance, preparar una PR `chore(release): …` con versiones
-coherentes en `package.json` y `pyproject.toml` y la sección fechada del CHANGELOG.
+coherentes en `package.json`, `package-lock.json` y `pyproject.toml` y la sección
+fechada del CHANGELOG.
 Preparar notas de la versión elegida; no reutilizar comandos ni notas de 1.0.0 para
 otra versión. Revisar diff y CI obligatoria antes de fusionar mediante squash.
 
@@ -34,9 +35,11 @@ Estado documental de los requisitos que se registraron para 1.2.0:
 - Sigue requiriendo confirmación humana la base jurídica propuesta en privacidad.
 - Conservar fuera del repositorio el correo original de Geoapify del 27/11/2026,
   según la [ADR 0007](decisions/0007-intermediario-de-rutas.md).
-- Verificar en los paneles privados Pages Free, ausencia de Web Analytics y Workers
-  Logs, y configuración del Worker con `confirmada-por-escrito`. No se ha comprobado
-  aquí su estado ni se presupone pendiente un despliegue ya realizado.
+- Verificar Pages Free, Workers Logs desactivados y la garantía de Geoapify
+  `confirmada-por-escrito`. Para Web Analytics, comprobar instalación manual sin
+  inyección automática de Pages, carga solo tras aceptar y retirada efectiva,
+  conforme a [la ADR 0014](decisions/0014-analitica-privada.md). No se ha comprobado
+  aquí el estado de esos paneles ni se presupone pendiente un despliegue ya realizado.
 
 No convertir una comprobación pendiente en realizada por existir código o documentación.
 

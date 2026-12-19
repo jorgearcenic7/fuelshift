@@ -48,36 +48,42 @@ se distinguen de los datos oficiales y de los resultados calculados por FuelShif
 - **Recarga:** catálogo oficial RIPREE con operadores, conectores, potencia y detalle
   provincial bajo demanda; el mapa energético está implementado. No se inventan tarifas
   ni disponibilidad en tiempo real.
-- **Servicios preparados, desactivados:** sugerencias privadas con consulta y auditoría
-  de retención/capacidad; Web Analytics y eventos de uso sin texto libre ni identificadores.
-  Su activación y la decisión propuesta de analítica requieren revisión del propietario:
+- **Sugerencias y privacidad:** formulario privado con aceptación separada antes de cargar
+  Turnstile; analítica opcional, con Aceptar y Rechazar al mismo nivel y retirada desde
+  Privacidad. Los accesos y el aviso están publicados; la captura no acredita la recepción
+  de mensajes ni la configuración privada de Cloudflare:
   [operación de sugerencias](docs/sugerencias-operacion.md), [analítica](docs/analitica.md).
 
-**Implementación y publicación son estados distintos.** Las capturas acreditan la web
-publicada el 16/11/2026; la publicación posterior del catálogo RIPREE consta en la
-[ADR 0011](docs/decisions/0011-planificador-electrico-unificado.md). El repositorio incluye
-el mapa energético y los motores e interfaz del planificador unificado, descritos en
-el [CHANGELOG](CHANGELOG.md); esta documentación no acredita su despliegue actual.
-La versión declarada del código es 1.1.0, independiente de la fecha de los datos.
-**REVE permanece desactivado**. Comparador y estadísticas con tarifas reales de recarga
-siguen fuera del alcance implementado descrito aquí.
+**Estado comprobado el 19/12/2026:** la demo sirve el commit `9b4bbe7`, con mapa
+energético, Rutas, comparador y estadísticas. Conserva carburantes descargados el
+09/12 y recarga del 07/12; la interfaz advierte de su antigüedad. La incidencia
+[#81](https://github.com/jorgearcenic7/fuelshift/issues/81) sigue abierta. La versión
+declarada es **1.1.0**; el cierre de **1.2.0** está en revisión. Los escenarios de recarga
+del comparador, las correcciones pendientes y los ensayos de respaldo Geoportal/DGT
+no se presentan aquí como publicados. **REVE permanece desactivado**; no hay tarifas
+oficiales ni disponibilidad de recarga en tiempo real.
 
 ## Capturas
 
-![Mapa en escritorio con búsqueda, filtros, ranking y estaciones agrupadas](docs/img/mapa-escritorio.webp)
+Producción, **18/12/2026**. Capturas reales de Chromium con datos publicados y
+cartografía cargada; los precios conservan sus fechas originales.
+
+![Mapa energético de España con gasolineras, cargadores y aviso de datos antiguos](docs/img/produccion-mapa-energetico-escritorio-2026-12-18.webp)
 
 <p align="center">
-  <a href="docs/img/mapa-movil.webp">
-    <img src="docs/img/mapa-movil.webp" alt="Mapa en móvil con búsqueda y navegación inferior" width="320">
+  <a href="docs/img/produccion-mapa-energetico-movil-2026-12-18.webp">
+    <img src="docs/img/produccion-mapa-energetico-movil-2026-12-18.webp" alt="Mapa energético en móvil, con marcadores diferenciados, hoja inferior y navegación" width="320">
   </a>
 </p>
 
-![Comparador con valores editables y diferencias de gasto energético](docs/img/comparador-escritorio.webp)
+![Comparador de gasolina, diésel y electricidad con valores de ejemplo y diferencias de gasto energético](docs/img/produccion-comparador-escritorio-2026-12-18.webp)
 
-![Estadísticas nacionales, provinciales e históricos separados](docs/img/estadisticas-escritorio.webp)
+![Estadísticas de carburantes con mapa provincial y fecha de los precios](docs/img/produccion-estadisticas-escritorio-2026-12-18.webp)
 
-Capturas reales de producción del **16/11/2026**, anteriores a Rutas y al mapa energético.
-Los precios corresponden a esa fecha; no son una muestra del catálogo actual.
+[Más vistas y procedencia de las capturas](docs/capturas.md): búsqueda, ficha,
+históricos y planificador. Las imágenes históricas del 16/11/2026 se conservan.
+La galería separa también las vistas del **candidato 1.2.0**, con recarga mixta
+y rutas de prueba identificadas expresamente como simuladas.
 
 ## Arquitectura
 
@@ -105,7 +111,7 @@ relacionan productor, esquemas, ejemplos sintéticos y consumidores.
 
 El Worker guarda la clave de Geoapify fuera del navegador y aplica un presupuesto
 persistente de 2400 créditos por 24 horas y límites por visitante. Su indisponibilidad
-no impide consultar precios o estadísticas. Las [12 ADR](docs/decisions/README.md)
+no impide consultar precios o estadísticas. Las [ADR](docs/decisions/README.md)
 explican alternativas, estados de aprobación y límites arquitectónicos.
 
 ## Retos técnicos
@@ -162,8 +168,9 @@ OpenFreeMap presta las teselas sin garantía de disponibilidad. Condiciones y pr
 en [carburantes](docs/data-contract.md), [recarga](docs/movilidad-electrica.md) y
 [rutas](docs/rutas-research.md). Activar REVE requiere autorización y confirmar republicación.
 
-La web no incorpora cuentas, cookies ni analítica propia. La ubicación se solicita
-voluntariamente; la [política de privacidad](https://fuelshift.pages.dev/privacidad/)
+La web no incorpora cuentas. La analítica requiere consentimiento previo y respeta
+DNT/GPC; las preferencias y los favoritos se guardan en el navegador. La ubicación
+se solicita voluntariamente; la [política de privacidad](https://fuelshift.pages.dev/privacidad/)
 describe proveedores, datos enviados y retención. Los secretos quedan en GitHub y Cloudflare,
 y las [cabeceras de seguridad](docs/security-headers.md) acompañan a la exportación estática.
 
