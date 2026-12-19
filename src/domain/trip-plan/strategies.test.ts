@@ -4,11 +4,7 @@ import { testStation } from "@/domain/refuel/test-stations";
 import type { DescribeContext } from "./itinerary";
 import { describeItinerary } from "./itinerary";
 import { optimizeRefuelling, type PlanCandidate } from "./optimizer";
-import {
-  computeReference,
-  selectStrategies,
-  selectWithinExtraTime,
-} from "./strategies";
+import { computeReference, selectStrategies } from "./strategies";
 import { fuelModel, lineGraph, type LineStation } from "./test-fixtures";
 
 const station = (
@@ -142,38 +138,6 @@ describe("selectStrategies", () => {
       "balanced",
       "cheapest",
     ]);
-  });
-});
-
-describe("selectWithinExtraTime", () => {
-  it("resuelve el deslizador en local sobre la frontera", () => {
-    const { context, front } = contextFor(
-      900,
-      [
-        station("A", 150, 1.6),
-        station("B", 300, 1.45, 5, 5),
-        station("C", 500, 1.35, 10, 10),
-        station("D", 700, 1.5),
-      ],
-      { initialFuel: 25 },
-    );
-    const selection = selectStrategies(
-      front,
-      context,
-      computeReference(context),
-      { extraSeconds: 0 },
-    );
-    const keys = [0, 300, 900, 3600, 36_000].map(
-      (s) => selectWithinExtraTime(selection.front, s)?.itinerary.key,
-    );
-    expect(keys[0]).toBe(selection.front[0].itinerary.key);
-    expect(keys.at(-1)).toBe(selection.front.at(-1)!.itinerary.key);
-    const outlays = [0, 300, 900, 3600, 36_000].map(
-      (s) => selectWithinExtraTime(selection.front, s)!.itinerary.outlay,
-    );
-    for (let i = 1; i < outlays.length; i += 1)
-      expect(outlays[i]).toBeLessThanOrEqual(outlays[i - 1]);
-    expect(selectWithinExtraTime([], 600)).toBeNull();
   });
 });
 

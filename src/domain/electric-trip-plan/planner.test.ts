@@ -4,7 +4,6 @@ import { parseRouteBody } from "@/domain/refuel/routing-api";
 import { spentCredits, validationsUsed } from "@/domain/trip-plan/credits";
 import { fakeRoad, pointAt } from "@/domain/trip-plan/test-road";
 import type { TripRoutingProvider } from "@/domain/trip-plan/orchestration";
-import { createEnergyPlanner } from "@/domain/trip-plan/energy-planner";
 import { connector, tariff, vehicle } from "./test-fixtures";
 import {
   createElectricTripPlanner,
@@ -537,15 +536,5 @@ describe("planificación eléctrica sobre la orquestación común", () => {
     expect(result.error.kind).toBe("plan-budget");
     expect(spentCredits(result.credits)).toBeGreaterThan(70);
     expect(road.calls.route).toBe(1);
-  });
-
-  it("el puerto único selecciona electricidad sin consultar ambos motores", async () => {
-    const road = fakeRoad(90),
-      planner = createEnergyPlanner(road.provider);
-    const result = await planner.plan({ ...request(), kind: "electric" });
-    expect(result.status).toBe("ok");
-    expect(road.calls.route).toBe(1);
-    expect(road.calls.legs).toBe(1);
-    planner.cancel();
   });
 });

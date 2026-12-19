@@ -14,13 +14,6 @@ import {
 // Los colores coinciden con las etiquetas del panel (globals.css).
 
 export const REFUEL_SOURCE = "refuel";
-export const REFUEL_LAYER_IDS = [
-  "refuel-route-casing",
-  "refuel-route",
-  "refuel-endpoints",
-  "refuel-points",
-  "refuel-rank",
-] as const;
 export const EMPTY_REFUEL: RefuelFeatureCollection = {
   type: "FeatureCollection",
   features: [],

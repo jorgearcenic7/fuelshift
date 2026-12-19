@@ -31,8 +31,8 @@ presupuesto de créditos, confirmación de itinerarios y su estado geométrico) 
 (`planner.ts`) conserva su API: modelo del vehículo, grafo de planificación, programación
 dinámica con frontera de Pareto (coste y tiempo), modelo de corredor para estimar tramos
 entre estaciones, estrategias (más rápida, equilibrada, más económica) y su contraste con
-legs reales. `energy-planner.ts` elige uno de los motores por petición; el eléctrico
-usa `electric-trip-plan/` y la misma orquestación, sin otro presupuesto.
+legs reales. El motor eléctrico usa `electric-trip-plan/` y la misma orquestación,
+sin otro presupuesto.
 
 `routes/` contiene modelos de presentación del viaje, conversión del vehículo,
 lugares y geometría de disposición de paneles; no sustituye al optimizador de

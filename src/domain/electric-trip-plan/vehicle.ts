@@ -6,7 +6,7 @@ import { nonNegative, positive, stateOfCharge, text } from "./validation";
 
 export const DEFAULT_TAPER_AT_FULL = 0.25;
 
-/** Magnitudes de PR 2, sin persistencia ni conversión de vehículos de combustión. */
+/** Magnitudes eléctricas, sin persistencia ni conversión de vehículos de combustión. */
 export interface ElectricVehicle extends ElectricVehicleInput {
   /** Lado declarado para las potencias aportadas; desconocido implica limitación. */
   powerReferenceSide: "vehicle-input" | "unknown";

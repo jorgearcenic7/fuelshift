@@ -48,9 +48,8 @@ existencia del workflow o del código no acredita una ejecución. REVE sigue des
 
 - [Cabeceras de seguridad](security-headers.md), [marcas](brand-logos.md) y
   [fuente de interfaz](../src/app/fonts/README.md): políticas y atribuciones vigentes.
-- [Auditoría de seguridad](security-audit.md), [auditoría de rediseño](redesign-audit.md)
-  y [refinamiento visual](visual-refinement.md): informes históricos conservados con
-  sus evidencias y límites; no certifican el estado actual.
+- [Auditoría de seguridad](security-audit.md): informe histórico conservado con sus
+  evidencias y límites; no certifica el estado actual.
 - [Notas 1.0.0](release-notes-v1.0.0.md), [notas 1.1.0](release-notes-v1.1.0.md),
   [CHANGELOG](../CHANGELOG.md) y [plan eléctrico histórico](planificador-electrico-plan.md).
 - [evidence/](evidence/) contiene comprobaciones fechadas de fuentes; [img/](img/)
