@@ -42,6 +42,7 @@ function fakeSite(overrides = {}) {
     '<link rel="stylesheet" href="/_next/static/css/app.css">';
   const routes = {
     "/": html,
+    "/rutas/": "<title>FuelShift</title>",
     "/comparador/": "<title>FuelShift</title>",
     "/estadisticas/": "<title>FuelShift</title>",
     "/_next/static/chunks/app.js": "js",
@@ -76,6 +77,17 @@ describe("runChecks", () => {
       fetchImpl: fakeSite(),
     });
     expect(failures(results)).toEqual([]);
+  });
+
+  it("detecta la ausencia de Rutas aunque el resto del sitio responda", async () => {
+    const results = await runChecks({
+      siteUrl: SITE,
+      now: NOW,
+      fetchImpl: fakeSite({
+        "/rutas/": new Response("no", { status: 404 }),
+      }),
+    });
+    expect(failures(results)).toEqual(["Página /rutas/"]);
   });
 
   it("detecta una página caída y un recurso JS perdido", async () => {
@@ -403,6 +415,28 @@ describe("checkIngestionRuns", () => {
   it("no alerta sin datos de ejecuciones", () => {
     expect(checkIngestionRuns(null, 2).ok).toBe(true);
     expect(checkIngestionRuns([], 2).ok).toBe(true);
+  });
+
+  it("no confunde ejecuciones omitidas o canceladas con una recuperación", () => {
+    const result = checkIngestionRuns(
+      [run("skipped"), run("failure"), run("cancelled"), run("timed_out")],
+      2,
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toContain("última: failure");
+    expect(result.detail).toContain("fallos seguidos: 2");
+    expect(
+      checkIngestionRuns(
+        [run("skipped"), run("success"), run("failure"), run("failure")],
+        2,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("distingue la ausencia de intentos reales de una ingesta correcta", () => {
+    expect(
+      checkIngestionRuns([run("skipped"), run("cancelled")], 2).detail,
+    ).toContain("sin intentos de ingesta");
   });
 });
 

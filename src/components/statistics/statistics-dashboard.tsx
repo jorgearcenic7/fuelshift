@@ -126,6 +126,35 @@ function Extreme({
   );
 }
 
+function DailyFuelControl({
+  fuel,
+  setFuel,
+}: {
+  fuel: StatisticsFuel;
+  setFuel: (fuel: StatisticsFuel) => void;
+}) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="sr-only">Combustible</legend>
+      <div className="flex flex-wrap gap-x-6 gap-y-1">
+        {PRIMARY_FUELS.map((code) => (
+          <label key={code} className="tab-option">
+            <input
+              type="radio"
+              name="statistics-fuel"
+              value={code}
+              checked={fuel === code}
+              onChange={() => setFuel(code)}
+              className="sr-only"
+            />
+            <span className="optical">{FUEL_LABELS[code]}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 // Tres estados posibles: sin datos, datos inválidos o listo para mostrar.
 export function StatisticsDashboard({ data }: { data: StatisticsPageData }) {
   const [fuel, setFuel] = useState<StatisticsFuel>("gasoline_95_e5");
@@ -149,15 +178,15 @@ export function StatisticsDashboard({ data }: { data: StatisticsPageData }) {
 
       {data.status === "empty" ? (
         <p className="text-ink-2 mt-6 text-[0.9375rem] leading-6" role="status">
-          No hay datos oficiales preparados para calcular estadísticas.
+          No hay datos oficiales preparados para la vista de precios actuales.
         </p>
       ) : data.status === "error" ? (
         <p
           className="mt-6 rounded-xl bg-rose-50 px-4 pt-3.5 pb-3 text-[0.9375rem] leading-6 text-rose-900"
           role="alert"
         >
-          Los datos publicados no superan la validación y no se muestran
-          estadísticas: {data.message}
+          Los datos de la vista actual no superan la validación y no se
+          muestran: {data.message}
         </p>
       ) : (
         <ReadyDashboard
@@ -169,7 +198,11 @@ export function StatisticsDashboard({ data }: { data: StatisticsPageData }) {
       )}
       {data.status !== "ready" ? (
         <div className={sectionGap}>
-          <MonthlyHistoryPanel />
+          <div className="stats-histories">
+            <DailyFuelControl fuel={fuel} setFuel={setFuel} />
+            <PriceHistoryPanel fuel={fuel} provinces={[]} />
+            <MonthlyHistoryPanel />
+          </div>
         </div>
       ) : null}
     </main>
@@ -215,24 +248,7 @@ function ReadyDashboard({
     <>
       <div className="stats-overview">
         <div className="stats-story min-w-0">
-          <fieldset className="min-w-0">
-            <legend className="sr-only">Combustible</legend>
-            <div className="flex flex-wrap gap-x-6 gap-y-1">
-              {PRIMARY_FUELS.map((code) => (
-                <label key={code} className="tab-option">
-                  <input
-                    type="radio"
-                    name="statistics-fuel"
-                    value={code}
-                    checked={fuel === code}
-                    onChange={() => setFuel(code)}
-                    className="sr-only"
-                  />
-                  <span className="optical">{FUEL_LABELS[code]}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <DailyFuelControl fuel={fuel} setFuel={setFuel} />
 
           {headline ? (
             <>

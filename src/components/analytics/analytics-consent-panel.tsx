@@ -27,9 +27,9 @@ export function analyticsPurposeText(
   events = analyticsServiceConfig() !== null,
 ): string {
   const parts = [
-    webAnalytics ? "qué páginas se visitan y cuánto tardan en cargar" : null,
+    webAnalytics ? "visitas y rendimiento" : null,
     events
-      ? "qué funciones se usan (por ejemplo, filtros o cálculos), sin textos, ubicación ni identificadores"
+      ? "uso de funciones, sin textos, ubicación ni identificadores"
       : null,
   ].filter(Boolean);
   return parts.join(" y ");
@@ -39,6 +39,26 @@ export function AnalyticsConsentPanel() {
   const { state, panelOpen } = useAnalyticsConsent();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const visible = state === "unknown" || (panelOpen && state !== "off");
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!visible || !panel) return;
+    // Rutas reserva el alto real del aviso en móvil, también al girar o ampliar texto.
+    const measure = () =>
+      document.body.style.setProperty(
+        "--analytics-notice-height",
+        `${Math.ceil(panel.getBoundingClientRect().height)}px`,
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => {
+      observer.disconnect();
+      document.body.style.removeProperty("--analytics-notice-height");
+    };
+  }, [visible]);
 
   useEffect(() => {
     if (panelOpen) headingRef.current?.focus();
@@ -47,11 +67,11 @@ export function AnalyticsConsentPanel() {
   // Rechazar con Web Analytics ya cargado recarga la página (analytics-client).
   const choose = (choice: AnalyticsChoice) => analyticsConsent.choose(choice);
 
-  const visible = state === "unknown" || (panelOpen && state !== "off");
   if (!visible) return null;
 
   return (
     <section
+      ref={panelRef}
       aria-labelledby={headingId}
       className="consent-panel"
       role="region"
@@ -68,16 +88,15 @@ export function AnalyticsConsentPanel() {
         Analítica opcional
       </h2>
       {state === "signal" ? (
-        <p className="text-ink-2 mt-1 text-[0.8125rem] leading-5">
+        <p className="text-ink-2 mt-0.5 text-[0.8125rem] leading-[1.375]">
           Tu navegador indica que no quieres seguimiento (Do Not Track o Global
           Privacy Control). FuelShift respeta esa preferencia: no mide nada y no
           necesitas elegir.
         </p>
       ) : (
-        <p className="text-ink-2 mt-1 text-[0.8125rem] leading-5">
-          Si aceptas, contaremos de forma agregada {analyticsPurposeText()}, con
-          servicios de Cloudflare. No usa cookies; tu elección se guarda en este
-          navegador hasta 24 meses y puedes cambiarla cuando quieras.{" "}
+        <p className="text-ink-2 mt-0.5 text-[0.8125rem] leading-[1.375]">
+          Si aceptas, medimos {analyticsPurposeText()} con Cloudflare. Puedes
+          cambiar tu elección en Privacidad.{" "}
           <a
             className="text-accent hover:text-accent-strong font-semibold underline underline-offset-2"
             href="/privacidad/#analitica"
@@ -95,19 +114,19 @@ export function AnalyticsConsentPanel() {
           ) : null}
         </p>
       )}
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-2 flex flex-wrap gap-2">
         {state === "signal" ? null : (
           <>
             <button
               type="button"
-              className="btn btn-soft"
+              className="btn btn-soft min-h-11 flex-1 justify-center"
               onClick={() => choose("denied")}
             >
               Rechazar
             </button>
             <button
               type="button"
-              className="btn btn-soft"
+              className="btn btn-soft min-h-11 flex-1 justify-center"
               onClick={() => choose("granted")}
             >
               Aceptar

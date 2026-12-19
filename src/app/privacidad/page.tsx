@@ -231,12 +231,12 @@ export default function PrivacidadPage() {
             ) : null}
             <p>
               Nada de esto se carga ni se envía hasta que lo aceptas en el aviso
-              de analítica, que ofrece «Aceptar» y «Rechazar» por igual. Si no
-              eliges o rechazas, no se mide nada y la web funciona igual. Si tu
-              navegador envía Do Not Track o Global Privacy Control, no te
-              preguntamos y no medimos. Tu elección se guarda en el
-              almacenamiento local de este navegador, sin identificador, durante
-              24 meses como máximo.
+              compacto de analítica, que ofrece «Aceptar» y «Rechazar» por igual
+              y no impide usar el mapa. Si no eliges o rechazas, no se mide nada
+              y la web funciona igual. Si tu navegador envía Do Not Track o
+              Global Privacy Control, no te preguntamos y no medimos. Tu
+              elección se guarda en el almacenamiento local de este navegador,
+              sin identificador, durante 24 meses como máximo.
             </p>
             <p>
               La finalidad es conocer el uso y el funcionamiento de la

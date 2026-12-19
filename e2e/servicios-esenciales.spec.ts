@@ -77,6 +77,73 @@ async function sent(
   return events.some(match);
 }
 
+test("ON: Rutas reserva el alto del aviso hasta una decisión expresa", async ({
+  page,
+}) => {
+  test.skip(!enabled, "Solo build de simuladores ON");
+  const log = await setup(page);
+  await page.goto("/rutas/");
+  const workspace = page.locator(".route-workspace");
+  for (const [width, height] of [
+    [390, 664],
+    [320, 568],
+    [600, 390],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect(consentPanel(page)).toBeVisible();
+    await expect
+      .poll(async () => {
+        const map = await workspace.boundingBox();
+        const notice = await consentPanel(page).boundingBox();
+        return (
+          map !== null && notice !== null && map.y + map.height <= notice.y
+        );
+      })
+      .toBe(true);
+  }
+  const before = (await workspace.boundingBox())!.height;
+  expect(log.events).toEqual([]);
+  expect(log.externalScripts).toEqual([]);
+  await chooseAnalytics(page, "Rechazar");
+  await expect
+    .poll(async () => (await workspace.boundingBox())!.height)
+    .toBeGreaterThan(before);
+});
+
+test("ON: aviso compacto con decisiones iguales y sin bloquear el mapa", async ({
+  page,
+}) => {
+  test.skip(!enabled, "Solo build de simuladores ON");
+  const log = await setup(page);
+  await page.goto("/");
+  await waitForMapApp(page);
+  const panel = consentPanel(page);
+  await expect(panel).toBeVisible();
+  expect(await panel.boundingBox()).not.toBeNull();
+  const accept = panel.getByRole("button", { name: "Aceptar" });
+  const reject = panel.getByRole("button", { name: "Rechazar" });
+  const [yes, no] = await Promise.all([
+    accept.boundingBox(),
+    reject.boundingBox(),
+  ]);
+  expect(yes?.height).toBeGreaterThanOrEqual(44);
+  expect(no?.height).toBe(yes?.height);
+  expect(no?.width).toBeCloseTo(yes?.width ?? 0, 0);
+  // El buscador sigue siendo accionable mientras el aviso está abierto.
+  const search = page.getByRole("searchbox").first();
+  await search.click();
+  await expect(search).toBeFocused();
+  await flush(page);
+  expect(log.events).toHaveLength(0);
+  expect(log.externalScripts).toHaveLength(0);
+  expect(log.feedback.turnstileRequests).toHaveLength(0);
+  await chooseAnalytics(page, "Rechazar");
+  await page.reload();
+  await waitForMapApp(page);
+  await expect(consentPanel(page)).toHaveCount(0);
+});
+
 test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async ({
   page,
 }) => {
@@ -323,4 +390,71 @@ test("OFF: sin accesos, peticiones, tratamientos futuros ni CSP ampliada", async
   expect(log.events).toHaveLength(0);
   expect(log.externalScripts).toHaveLength(0);
   expect(log.feedback.bodies).toHaveLength(0);
+});
+
+test("ON: la cabecera conserva un foco visible en tableta", async ({
+  page,
+  browserName,
+}, testInfo) => {
+  test.skip(!enabled, "Solo build de simuladores ON");
+  const nativeLinkTraversal =
+    browserName !== "webkit" || process.platform !== "win32";
+  const tabKey = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  if (!nativeLinkTraversal) {
+    // El puerto Windows omite enlaces también en un HTML mínimo, con Tab y
+    // Alt+Tab. Se verifica aquí el foco visible, no ese recorrido nativo.
+    testInfo.annotations.push({
+      type: "limitación",
+      description:
+        "WebKit Windows: foco y geometría; recorrido de enlaces cubierto en Chromium y pendiente en Safari real.",
+    });
+  }
+
+  for (const width of [390, 768, 820, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/comparador/");
+    await expect(
+      page.getByRole("banner").getByRole("button", { name: "Sugerencias" }),
+    ).toBeVisible();
+
+    const skipLink = page.getByRole("link", { name: "Saltar al contenido" });
+    const brandLink = page
+      .getByRole("banner")
+      .getByRole("link", { name: "FuelShift" });
+    await page.keyboard.press(nativeLinkTraversal ? tabKey : "Tab");
+    if (!nativeLinkTraversal) await skipLink.focus();
+    await expect(skipLink).toBeFocused();
+    await expect(skipLink).toBeVisible();
+    if (nativeLinkTraversal) await page.keyboard.press(tabKey);
+    else await brandLink.focus();
+    await expect(brandLink).toBeFocused();
+    await expect
+      .poll(() =>
+        brandLink.evaluate((element) => element.matches(":focus-visible")),
+      )
+      .toBe(true);
+    const logoBox = await brandLink.boundingBox();
+    expect(
+      logoBox?.width ?? 0,
+      `logo visible a ${width} px`,
+    ).toBeGreaterThanOrEqual(44);
+
+    const nav = page.getByRole("navigation", { name: "Navegación principal" });
+    await expect(
+      nav.getByRole("link", { name: "Mapa", exact: true }),
+    ).toBeVisible();
+    if (width >= 768) {
+      const navBox = await nav.boundingBox();
+      expect(navBox?.x ?? 0).toBeGreaterThanOrEqual(
+        (logoBox?.x ?? 0) + (logoBox?.width ?? 0),
+      );
+      const feedbackBox = await page
+        .getByRole("banner")
+        .getByRole("button", { name: "Sugerencias" })
+        .boundingBox();
+      expect(feedbackBox?.x ?? 0).toBeGreaterThanOrEqual(
+        (navBox?.x ?? 0) + (navBox?.width ?? 0),
+      );
+    }
+  }
 });

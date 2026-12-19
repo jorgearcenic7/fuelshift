@@ -206,6 +206,28 @@ Mecanismo propio, sin dependencias ni plataforma de consentimiento:
   respetar la propia elección; se informa en `/privacidad`. Es una interpretación
   habitual, no verificada en una fuente oficial en esta revisión.
 
+### Verificación de la exención y presentación del aviso
+
+La [guía de medición de audiencia de la AEPD](https://www.aepd.es/guias/guia-cookies-analiticas-externas.pdf)
+exige demostrar finalidad exclusiva, alcance limitado de las métricas,
+estadísticas anónimas, ausencia de reutilización y cruce por el proveedor,
+plazos y garantías contractuales y de transferencias. No se ha acreditado
+el cumplimiento íntegro para Cloudflare Web Analytics ni Analytics Engine.
+Que no instalen cookies no acredita la exención. Se conserva el consentimiento
+previo conforme al [art. 22.2 LSSI](https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758#a22)
+y al [RGPD](https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX%3A32016R0679).
+
+El aviso inicial es compacto, no modal y mantiene «Aceptar» y «Rechazar»
+de igual tamaño y a un clic, sin volver a preguntar si ya existe una elección
+válida. El enlace a Privacidad amplía la información y permite retirar
+el consentimiento. DNT/GPC siguen prevaleciendo. La
+[retención de Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/limits/)
+es de tres meses, separada del plazo de la elección local. Antes de publicar,
+verificar que [Pages no inyecta el beacon automáticamente](https://developers.cloudflare.com/pages/how-to/web-analytics/)
+desde el panel de Cloudflare; Web Analytics debe permanecer en instalación
+manual. Turnstile mantiene su aceptación separada dentro del formulario
+(ADR 0013).
+
 Código: `src/domain/analytics-consent.ts` (reglas puras),
 `src/data/analytics-consent.ts` (estado), `src/data/analytics-client.ts` (puerta
 única) y `src/components/analytics/` (aviso y botón). Pruebas unitarias y E2E en el

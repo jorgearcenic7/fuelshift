@@ -33,7 +33,7 @@ export const DEFAULTS = {
   timeoutMs: 20_000,
 };
 
-const PAGES = ["/", "/comparador/", "/estadisticas/"];
+const PAGES = ["/", "/rutas/", "/comparador/", "/estadisticas/"];
 const MADRID_DATE = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Madrid",
   year: "numeric",
@@ -82,8 +82,14 @@ export function checkIngestionRuns(runs, threshold) {
   const name = "Ejecuciones de la ingesta";
   if (!Array.isArray(runs)) return ok(name, "sin datos de ejecuciones.");
 
-  const completed = runs.filter((run) => run.status === "completed");
-  if (completed.length === 0) return ok(name, "sin ejecuciones terminadas.");
+  // Un workflow omitido o cancelado no acredita una ingesta ni su recuperación.
+  const completed = runs.filter(
+    (run) =>
+      run.status === "completed" &&
+      (run.conclusion === "success" || FAILED_CONCLUSIONS.has(run.conclusion)),
+  );
+  if (completed.length === 0)
+    return ok(name, "sin intentos de ingesta terminados en la muestra.");
 
   let streak = 0;
   for (const run of completed) {

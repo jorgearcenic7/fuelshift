@@ -33,6 +33,18 @@ for (const line of readFileSync(join(ROOT, "_headers"), "utf8").split(
     commonHeaders[line.slice(0, colon).trim()] = line.slice(colon + 1).trim();
   }
 }
+
+// Este servidor solo escucha en loopback y no ofrece TLS. WebKit aplica la
+// actualización también a 127.0.0.1; conservarla aquí impide cargar JS y CSS.
+// El artefacto out/_headers y las cabeceras de producción no se modifican.
+if (commonHeaders["Content-Security-Policy"]) {
+  commonHeaders["Content-Security-Policy"] = commonHeaders[
+    "Content-Security-Policy"
+  ]
+    .split(";")
+    .filter((directive) => directive.trim() !== "upgrade-insecure-requests")
+    .join(";");
+}
 // Diagnóstico local optativo: permite distinguir una respuesta enviada por el
 // servidor de una petición retenida en navegador o interceptación de pruebas.
 const HTTP_LOG = process.env.FUELSHIFT_E2E_HTTP_LOG;
