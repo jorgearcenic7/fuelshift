@@ -7,6 +7,11 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+## [1.2.0] — 2026-12-19
+
+Reúne lo fusionado en `main` desde la 1.1.0 hasta el cierre de la versión (#104).
+Las notas resumidas están en [`docs/release-notes-v1.2.0.md`](docs/release-notes-v1.2.0.md).
+
 ### Añadido (V2: comparador energético)
 
 - Escenarios de recarga doméstica, pública y mixta con precios introducidos por
@@ -733,6 +738,7 @@ Primera versión pública estable. Reúne todo lo fusionado en `main` desde el 1
 - Contraste insuficiente de los textos verdes y rojos, y el foco del teclado acompaña a la ficha
   al elegir una estación de la lista en pantallas estrechas (#25).
 
-[Sin publicar]: https://github.com/jorgearcenic7/fuelshift/compare/v1.1.0...main
+[Sin publicar]: https://github.com/jorgearcenic7/fuelshift/compare/v1.2.0...main
+[1.2.0]: https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.2.0
 [1.1.0]: https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.1.0
 [1.0.0]: https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.0.0
