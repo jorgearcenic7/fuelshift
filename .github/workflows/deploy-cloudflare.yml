@@ -75,6 +75,11 @@ jobs:
       - name: Instalar dependencias Python
         run: python -m pip install -r requirements-dev.lock
 
+      - name: Instalar lector XLS para las pruebas de Geoportal
+        if: hashFiles('requirements-geoportal-shadow.lock') != ''
+        run: >-
+          python -m pip install --require-hashes --no-deps --only-binary=:all: -r requirements-geoportal-shadow.lock
+
       - name: Instalar dependencias Node.js
         run: npm ci
 
