@@ -40,6 +40,10 @@ jobs:
         run: python -m pytest
 
       - name: Verificar la ingesta real
+        env:
+          # Salida UE para MITECO (docs/salida-ue.md). Sin la variable, la petición va directa.
+          FUELSHIFT_EGRESS_URL: ${{ vars.FUELSHIFT_EGRESS_URL }}
+          FUELSHIFT_EGRESS_TOKEN: ${{ secrets.FUELSHIFT_EGRESS_TOKEN }}
         run: python -m fuelshift_data --output data/processed/miteco
 
       - name: Conservar artefacto temporal

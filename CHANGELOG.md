@@ -7,6 +7,16 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Corregido (ingesta MITECO y RIPREE, incidencia #81)
+
+- Desde el 9-12-2026 `energia.serviciosmin.gob.es` solo acepta conexiones desde la
+  UE y los runners de GitHub salen desde EE. UU. Nuevo Worker `fuelshift-salida-ue`
+  (Workers Free) que delega la descarga en un Durable Object con jurisdicción UE.
+  Solo reenvía las rutas de carburantes y RIPREE, con token, y ofrece `/sonda`.
+- El pipeline usa esa salida si existe `FUELSHIFT_EGRESS_URL`; la procedencia
+  publicada sigue siendo la URL oficial. Activación en
+  [`docs/salida-ue.md`](docs/salida-ue.md).
+
 ## [1.2.0] — 2026-12-19
 
 Reúne lo fusionado en `main` desde la 1.1.0 hasta el cierre de la versión (#104).

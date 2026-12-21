@@ -8,6 +8,7 @@ from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from fuelshift_data.egress import official_request
 from fuelshift_data.exceptions import DownloadError
 
 MITECO_STATIONS_URL = (
@@ -87,7 +88,7 @@ class MitecoHttpClient:
     def download(self) -> DownloadedDataset:
         """Realizar como máximo una petición correcta, reintentando solo fallos transitorios."""
 
-        request = Request(
+        request = official_request(
             MITECO_STATIONS_URL,
             headers={"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT},
             method="GET",

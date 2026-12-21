@@ -1,0 +1,28 @@
+# Salida por la UE para las descargas de MITECO y RIPREE (docs/salida-ue.md).
+# Desde el 9-12-2026 energia.serviciosmin.gob.es solo acepta conexiones desde la
+# UE y los runners de GitHub salen desde EE. UU. Este Worker reenvía únicamente
+# las rutas oficiales de carburantes y RIPREE desde un Durable Object restringido
+# a la jurisdicción UE. No se despliega desde la CI: lo despliega el propietario.
+# Plan Workers Free: superar un límite produce errores, no cargos.
+name = "fuelshift-salida-ue"
+main = "src/index.ts"
+# Misma fecha que el resto de Workers, soportada por el Wrangler del repositorio.
+compatibility_date = "2026-10-13"
+workers_dev = true
+preview_urls = false
+
+# Secreto (wrangler secret put EGRESS_TOKEN): el mismo valor que el secreto
+# FUELSHIFT_EGRESS_TOKEN del repositorio. Sin él solo responde /sonda.
+
+# Sin Workers Logs: no hace falta registrar las descargas.
+[observability]
+enabled = false
+
+[[durable_objects.bindings]]
+name = "SALIDA"
+class_name = "SalidaUE"
+
+# Durable Object con SQLite: el único backend disponible en Workers Free. No guarda datos.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SalidaUE"]

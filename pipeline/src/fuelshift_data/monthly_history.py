@@ -18,9 +18,10 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 from fuelshift_data.download import DEFAULT_USER_AGENT
+from fuelshift_data.egress import official_request
 
 BASE = "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/"
 SOURCE = BASE + "help"
@@ -187,7 +188,7 @@ def validate_sample(sample: dict, day: date, *, minimum_stations: int = 5000) ->
 
 
 def download(day: date, *, opener=urlopen, sleeper=time.sleep) -> bytes:
-    request = Request(
+    request = official_request(
         BASE + "EstacionesTerrestresHist/" + day.strftime("%d-%m-%Y"),
         headers={"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT},
     )

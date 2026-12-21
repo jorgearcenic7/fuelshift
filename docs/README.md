@@ -34,6 +34,7 @@ El [CHANGELOG](../CHANGELOG.md) describe cambios del código, no acredita despli
 | [Despliegue en Pages](deployment-cloudflare.md)                | Publicador estático, desencadenantes y protección de datos              |
 | [Automatización RIPREE](ripree-automation.md)                  | Entrega al publicador único, presupuestos, respaldos y rollback         |
 | [Monitorización](monitoring.md)                                | Vigilancia, diagnóstico y recuperación                                  |
+| [Salida UE para MITECO](salida-ue.md)                          | Worker que descarga MITECO y RIPREE desde la UE                         |
 | [Sugerencias privadas](sugerencias-operacion.md)               | Configuración pendiente, consulta, estados y auditoría privada          |
 | [Analítica privada](analitica.md)                              | Web Analytics y eventos, preparados y desactivados                      |
 | [Cuotas de servicios](cuotas-servicios.md)                     | Límites compartidos y riesgos de agotamiento                            |

@@ -49,6 +49,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/energy-delivery.mjs recover recarga
       - name: Descargar RIPREE y validar una generación completa
+        env:
+          # Salida UE para MITECO (docs/salida-ue.md). Sin la variable, la petición va directa.
+          FUELSHIFT_EGRESS_URL: ${{ vars.FUELSHIFT_EGRESS_URL }}
+          FUELSHIFT_EGRESS_TOKEN: ${{ secrets.FUELSHIFT_EGRESS_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
