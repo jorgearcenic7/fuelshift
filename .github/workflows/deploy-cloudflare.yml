@@ -135,6 +135,10 @@ jobs:
       - name: Descargar y validar los datos oficiales de MITECO
         id: miteco_ingestion
         continue-on-error: true
+        env:
+          # Salida UE para MITECO (docs/salida-ue.md). Sin la variable, la petición va directa.
+          FUELSHIFT_EGRESS_URL: ${{ vars.FUELSHIFT_EGRESS_URL }}
+          FUELSHIFT_EGRESS_TOKEN: ${{ secrets.FUELSHIFT_EGRESS_TOKEN }}
         run: |
           cp -a data/processed/miteco data/processed/miteco-candidate
           python -m fuelshift_data --output data/processed/miteco-candidate

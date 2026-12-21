@@ -6,6 +6,13 @@ from pathlib import Path
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _sin_salida_ue(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Las pruebas nunca heredan la salida UE del entorno (docs/salida-ue.md)."""
+    monkeypatch.delenv("FUELSHIFT_EGRESS_URL", raising=False)
+    monkeypatch.delenv("FUELSHIFT_EGRESS_TOKEN", raising=False)
+
+
 @pytest.fixture
 def valid_payload_path() -> Path:
     return Path(__file__).parent / "fixtures" / "miteco_valid.json"

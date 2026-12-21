@@ -47,6 +47,10 @@ jobs:
           done
           python -m fuelshift_data.monthly_delivery recover --site-url "$CLOUDFLARE_PAGES_URL" "${artifact_args[@]}"
       - name: Descargar solo los meses pendientes y validar la nueva generación
+        env:
+          # Salida UE para MITECO (docs/salida-ue.md). Sin la variable, la petición va directa.
+          FUELSHIFT_EGRESS_URL: ${{ vars.FUELSHIFT_EGRESS_URL }}
+          FUELSHIFT_EGRESS_TOKEN: ${{ secrets.FUELSHIFT_EGRESS_TOKEN }}
         run: |
           python -m fuelshift_data.monthly_history --max-downloads 3
           python -m fuelshift_data.monthly_delivery check

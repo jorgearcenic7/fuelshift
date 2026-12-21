@@ -32,6 +32,7 @@ from fuelshift_data.charging.models import (
 )
 from fuelshift_data.charging.provinces import INE_PROVINCES, province_code
 from fuelshift_data.download import DEFAULT_USER_AGENT, ResponseLike, _media_type
+from fuelshift_data.egress import official_request
 from fuelshift_data.exceptions import DownloadError, QualityGateError, SourceContractError
 from fuelshift_data.models import Coordinates
 
@@ -149,7 +150,7 @@ class RipreeHttpClient:
         self._now = now or (lambda: datetime.now(UTC))
 
     def download(self) -> RipreeExport:
-        request = Request(
+        request = official_request(
             RIPREE_EXPORT_URL,
             data=RIPREE_EXPORT_BODY,
             headers={
