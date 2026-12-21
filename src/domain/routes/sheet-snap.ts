@@ -8,7 +8,7 @@
  */
 export type SheetSnap = "peek" | "half" | "full";
 
-export const SHEET_SNAPS: readonly SheetSnap[] = ["peek", "half", "full"];
+const SHEET_SNAPS: readonly SheetSnap[] = ["peek", "half", "full"];
 
 /** Alturas visibles de cada posición, en píxeles y en orden creciente. */
 export type SnapHeights = Record<SheetSnap, number>;

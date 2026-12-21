@@ -98,7 +98,7 @@ export interface Itinerary<T extends Station = Station> {
   validation: ValidationStatus;
 }
 
-export function sequenceKey(stationIds: readonly string[]): string {
+function sequenceKey(stationIds: readonly string[]): string {
   return stationIds.join(">");
 }
 

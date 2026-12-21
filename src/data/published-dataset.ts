@@ -15,7 +15,7 @@ import {
  * `npm run data:prepare` deja en `public/data/miteco/`. El navegador nunca
  * descarga el conjunto completo para las estadísticas.
  */
-export const PUBLISHED_DATA_ROOT = path.join(
+const PUBLISHED_DATA_ROOT = path.join(
   process.cwd(),
   "public",
   "data",

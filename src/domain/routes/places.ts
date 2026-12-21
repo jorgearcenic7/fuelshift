@@ -16,7 +16,7 @@ export type TripPlace =
   | { kind: "current-location"; location: Coordinates };
 
 /** Longitud máxima de la etiqueta de una dirección: la misma que recorta el cliente del Worker. */
-export const PLACE_LABEL_MAX_LENGTH = 200;
+const PLACE_LABEL_MAX_LENGTH = 200;
 
 export function placeLabel(place: TripPlace): string {
   return place.kind === "current-location" ? "Mi ubicación" : place.label;

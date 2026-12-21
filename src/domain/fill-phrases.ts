@@ -23,7 +23,7 @@ export function formatEuros(value: number): string {
 }
 
 /** «1,299 €/L» con espacio duro. */
-export function formatUnitPrice(value: number, unit: PriceUnit): string {
+function formatUnitPrice(value: number, unit: PriceUnit): string {
   return `${formatPrice(value)}${NBSP}${unit}`;
 }
 

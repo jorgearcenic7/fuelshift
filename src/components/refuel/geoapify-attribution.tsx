@@ -1,12 +1,3 @@
-/**
- * Texto exacto que Geoapify pide para el uso público en producción del plan
- * Free, confirmado por escrito el 27 de noviembre de 2026 (ADR 0007). Se
- * muestra junto a cualquier dato devuelto por Geoapify: sugerencias,
- * dirección elegida y resultados de rutas.
- */
-export const GEOAPIFY_ATTRIBUTION_TEXT =
-  "Powered by Geoapify | © OpenStreetMap contributors";
-
 const LINK = "text-ink-2 font-semibold underline underline-offset-[3px]";
 
 export function GeoapifyAttribution({
@@ -14,8 +5,9 @@ export function GeoapifyAttribution({
 }: {
   className?: string;
 }) {
-  // El texto visible debe coincidir exactamente con GEOAPIFY_ATTRIBUTION_TEXT;
-  // lo comprueba la prueba del componente.
+  // Texto exacto que Geoapify pide para el uso público del plan Free, confirmado
+  // por escrito el 27-11-2026 (ADR 0007): «Powered by Geoapify | © OpenStreetMap
+  // contributors». Acompaña a sugerencias, dirección elegida y rutas.
   return (
     <p className={className} lang="en">
       Powered by{" "}

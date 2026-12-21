@@ -6,7 +6,7 @@ import { PRIMARY_FUELS } from "@/domain/stations";
 
 import type { PublishedDataset } from "./published-dataset";
 
-export const STATISTICS_SCHEMA_VERSION = "1.0.0";
+const STATISTICS_SCHEMA_VERSION = "1.0.0";
 
 export type StatisticsFuel = (typeof PRIMARY_FUELS)[number];
 

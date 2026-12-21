@@ -1,5 +1,5 @@
 // Catálogo cerrado compartido con el colector. Nunca admite texto del usuario.
-export const ANALYTICS_PAGES = [
+const ANALYTICS_PAGES = [
   "mapa",
   "rutas",
   "comparador",

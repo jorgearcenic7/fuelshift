@@ -143,7 +143,7 @@ export interface ReferenceComparison {
   netSaving: number;
 }
 
-export function compareWithReference(
+function compareWithReference(
   candidate: CandidateCost,
   reference: CandidateCost,
   quantity: number,

@@ -7,8 +7,8 @@ import type { Page, Route } from "@playwright/test";
 // conectores mixtos y otro en otra provincia con una potencia DC incoherente
 // (declara más que su tensión × intensidad).
 
-export const GENERATION = "e2e0000000000000000a";
-export const NEWER_GENERATION = "e2e0000000000000000b";
+const GENERATION = "e2e0000000000000000a";
+const NEWER_GENERATION = "e2e0000000000000000b";
 
 /** Puerta del Sol: dos emplazamientos distintos en las mismas coordenadas. */
 export const SHARED_POINT = { latitude: 40.41693, longitude: -3.70358 };
@@ -93,7 +93,7 @@ const municipalities = [
   ...new Set(CHARGERS.map((site) => site.municipality)),
 ].sort();
 
-export function indexBody(generation = GENERATION) {
+function indexBody(generation = GENERATION) {
   return {
     schema_version: "1.1.0",
     generation,
@@ -122,7 +122,7 @@ export function indexBody(generation = GENERATION) {
   };
 }
 
-export function provinceBody(province: string, generation = GENERATION) {
+function provinceBody(province: string, generation = GENERATION) {
   return {
     schema_version: "1.1.0",
     generation,

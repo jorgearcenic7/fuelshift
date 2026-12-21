@@ -631,7 +631,7 @@ export function TripNoticeBox({
   );
 }
 
-export function StatusChip({ status }: { status: DisplayStatus }) {
+function StatusChip({ status }: { status: DisplayStatus }) {
   return (
     <span className="trip-status num" data-status={status}>
       {status === "confirmed" ? (

@@ -13,11 +13,11 @@ import type { TripFeatureCollection } from "@/domain/routes/trip-view";
 // orden cronológico; las de las otras estrategias, como puntos discretos que
 // se pueden pulsar para elegir esa alternativa.
 
-export const TRIP_SOURCE = "trip";
+const TRIP_SOURCE = "trip";
 export const TRIP_STOP_LAYER = "trip-stops";
 export const TRIP_ALT_LAYER = "trip-alt-stops";
 
-export const ROUTE_COLORS = {
+const ROUTE_COLORS = {
   halo: "#ffffff",
   casing: "#0d3463",
   line: "#1f62b0",

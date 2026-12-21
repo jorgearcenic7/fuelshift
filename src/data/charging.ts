@@ -26,9 +26,9 @@ import { normalizeQuery } from "@/domain/search";
 import { DataContractError } from "./miteco";
 
 /** Versiones del contrato que acepta la web (las mismas que el publicador). */
-export const CHARGING_SCHEMA_VERSIONS = ["1.1.0", "1.2.0"] as const;
+const CHARGING_SCHEMA_VERSIONS = ["1.1.0", "1.2.0"] as const;
 export type ChargingSchemaVersion = (typeof CHARGING_SCHEMA_VERSIONS)[number];
-export const CHARGING_DATA_ROOT = "/data/recarga/";
+const CHARGING_DATA_ROOT = "/data/recarga/";
 const POWER_TYPES = new Set<PowerType>([
   "AC_1_PHASE",
   "AC_2_PHASE",

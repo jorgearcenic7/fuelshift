@@ -47,7 +47,7 @@ const INITIAL_BOOT: BootStatus = {
  *   después. Tras una retirada por tiempo o por el usuario, llega cuando
  *   termina la base; si la base falla, no llega.
  */
-export const BOOT_MARKS = {
+const BOOT_MARKS = {
   baseReady: "fuelshift:base-lista",
   dismissed: "fuelshift:pantalla-retirada",
   usable: "fuelshift:mapa-utilizable",

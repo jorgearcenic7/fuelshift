@@ -4,7 +4,7 @@ import { INPUT_LIMITS } from "./energy-comparison";
 import type { FuelCode } from "./stations";
 
 /** Con `trailingSlash: true`, la exportación estática sirve la ruta con barra final. */
-export const COMPARATOR_PATH = "/comparador/";
+const COMPARATOR_PATH = "/comparador/";
 
 const PRICE_FIELD_BY_FUEL = {
   gasoline_95_e5: "gasolinePrice",

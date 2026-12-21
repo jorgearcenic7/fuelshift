@@ -13,7 +13,7 @@ const HISTORY_SCHEMA_VERSION = "1.0.0";
  * la rama de datos `data/historico`. Se descargan en el navegador al abrir
  * «Estadísticas»: el histórico no forma parte del HTML.
  */
-export const HISTORY_BASE_PATH = "/data/historico";
+const HISTORY_BASE_PATH = "/data/historico";
 
 export interface NationalHistoryEntry {
   date: string;

@@ -277,7 +277,7 @@ const ACTIVE_TEXT: Record<BootStepKey, string> = {
 export const PARTIAL_TEXT = "Carga incompleta: se mostrará lo disponible";
 
 /** Carburantes cargados, pero sin todas las provincias del manifiesto. */
-export function fuelIncomplete(status: BootStatus): boolean {
+function fuelIncomplete(status: BootStatus): boolean {
   const { loaded, failed, total } = status.fuelProvinces;
   return (
     status.fuel === "ready" &&

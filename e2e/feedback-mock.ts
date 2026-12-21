@@ -2,7 +2,7 @@ import type { Page, Route } from "@playwright/test";
 
 // Worker de sugerencias y widget Turnstile simulados. Debe coincidir con
 // E2E_FEEDBACK_URL de e2e/build.mjs (no se importa: ese módulo lanza el build).
-export const FEEDBACK_URL = "https://sugerencias.e2e.test";
+const FEEDBACK_URL = "https://sugerencias.e2e.test";
 
 /**
  * Widget mínimo: entrega un token de prueba en cuanto se monta. Con

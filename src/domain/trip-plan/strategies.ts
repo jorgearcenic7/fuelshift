@@ -24,8 +24,8 @@ import {
 export type StrategyId = "fastest" | "balanced" | "cheapest";
 
 /** Diferencias menores se consideran empate práctico al elegir estrategia. */
-export const PRACTICAL_COST_TIE = 0.005;
-export const PRACTICAL_TIME_TIE = 1;
+const PRACTICAL_COST_TIE = 0.005;
+const PRACTICAL_TIME_TIE = 1;
 
 export type Saving =
   | {
@@ -72,7 +72,7 @@ export interface PlanAlternative<T extends Station = Station> {
  * siguiente, o a destino con la reserva de llegada. Se paga a los precios
  * reales de esas estaciones.
  */
-export const REFERENCE_RULE = "fastest-price-agnostic-just-enough" as const;
+const REFERENCE_RULE = "fastest-price-agnostic-just-enough" as const;
 
 export interface ReferencePlan<T extends Station = Station> {
   rule: typeof REFERENCE_RULE;

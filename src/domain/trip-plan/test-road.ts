@@ -13,7 +13,7 @@ import type { ItineraryRoute, TripRoutingProvider } from "./orchestration";
  * `offset` km al este se alcanza saliendo de la carretera y volviendo por el
  * mismo acceso. Carretera a 100 km/h y accesos a 60 km/h.
  */
-export const KM_PER_DEGREE = 111.195;
+const KM_PER_DEGREE = 111.195;
 const START = { latitude: 38, longitude: -3.7 };
 
 export const pointAt = (alongKm: number, offsetKm = 0): Coordinates => {

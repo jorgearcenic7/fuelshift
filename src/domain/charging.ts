@@ -159,12 +159,6 @@ export function powerClass(kw: number): 0 | 1 | 2 {
   return 0;
 }
 
-export const POWER_CLASS_LABELS = [
-  "Hasta 49 kW",
-  "Rápida, 50 a 149 kW",
-  "Ultrarrápida, 150 kW o más",
-] as const;
-
 export interface ChargingFilters {
   search: string;
   operator: string;
