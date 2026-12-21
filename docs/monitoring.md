@@ -47,9 +47,10 @@ esa muestra, el informe lo indica. El control de antigüedad sigue siendo
 independiente y no se desactiva por ese resultado.
 
 El cron pasa a `13 */4 * * *` para evitar el minuto cero. Esto no garantiza
-puntualidad ni corrige la conexión TCP a MITECO/RIPREE. La incidencia **#81 debe
-permanecer abierta hasta que los datos publicados vuelvan a estar actualizados**;
-no se relajan los umbrales, los timeouts ni las fechas para cerrar la alerta.
+puntualidad. La incidencia #81 (9 al 21 de diciembre de 2026) se debió a que MITECO
+dejó de aceptar conexiones desde fuera de la UE; se corrigió con la
+[salida UE](salida-ue.md), sin relajar umbrales, timeouts ni fechas. Si vuelve a
+fallar la conexión, abrir primero `/sonda` del Worker de salida.
 
 ## Servicios opcionales
 

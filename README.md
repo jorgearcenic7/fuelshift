@@ -54,14 +54,15 @@ se distinguen de los datos oficiales y de los resultados calculados por FuelShif
   de mensajes ni la configuración privada de Cloudflare:
   [operación de sugerencias](docs/sugerencias-operacion.md), [analítica](docs/analitica.md).
 
-**Estado comprobado el 19/12/2026:** la demo sirve el commit `9b4bbe7`, con mapa
-energético, Rutas, comparador y estadísticas. Conserva carburantes descargados el
-09/12 y recarga del 07/12; la interfaz advierte de su antigüedad. La incidencia
-[#81](https://github.com/jorgearcenic7/fuelshift/issues/81) sigue abierta. La versión
-declarada es **1.2.0**; hasta su despliegue, los escenarios de recarga del comparador,
-las correcciones del cierre y los ensayos de respaldo Geoportal/DGT no se presentan
-aquí como publicados. **REVE permanece desactivado**; no hay tarifas
-oficiales ni disponibilidad de recarga en tiempo real.
+**Estado comprobado el 21/12/2026:** la demo publica la versión **1.2.0** con mapa
+energético, Rutas, comparador y estadísticas. Carburantes y recarga vuelven a
+actualizarse tras corregir la incidencia
+[#81](https://github.com/jorgearcenic7/fuelshift/issues/81): desde el 9/12 MITECO solo
+acepta conexiones desde la UE y las descargas pasan por la
+[salida UE](docs/salida-ue.md). Del 10 al 20 de diciembre no hubo observaciones
+diarias. Los respaldos Geoportal/DGT siguen en sombra, sin publicar.
+**REVE permanece desactivado**; no hay tarifas oficiales ni disponibilidad de
+recarga en tiempo real.
 
 ## Capturas
 
