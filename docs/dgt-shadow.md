@@ -39,18 +39,17 @@ heredados como si provinieran de DGT.
   superaron el cruce individual de conectores. No extrapolar esta muestra a todo el país.
 - No se escribió ni desplegó ninguna generación. No se ha demostrado aptitud para usar DGT como respaldo.
 
-## Repetir en Actions
+## Repetir la observación
 
-Abrir la PR «feat(ingesta): incorporar la fuente oficial de recarga de la DGT» desde
-`feat/ingesta-datex-dgt`. Para la prueba aislada, abrir la PR en borrador y, desde la cuenta propietaria,
-editar su descripción y añadir una línea independiente `FuelShift-Shadow-SHA: <SHA completo>`.
-El workflow comprueba el SHA exacto y exige una aprobación nueva desde esa cuenta,
-en una rama del propio repositorio y sin permisos de escritura. No hay cron adicional.
-El runner descarga el XML completo, contrasta el índice RIPREE con la generación y
+Los workflows de Actions `test-dgt-shadow.yml` y `test-dgt-browser.yml` se retiraron
+el 21-12-2026: dependían de la rama `feat/ingesta-datex-dgt` y de la PR #94, ya
+cerradas. El código se conserva. Para repetir la observación, ejecutar
+`scripts/audit-dgt-datex.py` y `scripts/verify-dgt-shadow.mjs` en local o recuperar
+los workflows del historial de Git. La observación descarga el XML completo, contrasta el índice RIPREE con la generación y
 SHA-256 del manifiesto e informa la fecha oficial, coberturas y hashes. Distingue
 `observation_ok` de `fallback_eligible: false`; la primera exige al menos 8.000
 sitios, una ventana de 48 horas y al menos el 95 % de los IDs RIPREE presentes, no
-equivalencia. Actions contrasta también los puntos y los conectores con las provincias
+equivalencia. También contrasta los puntos y los conectores con las provincias
 publicadas por FuelShift. Los archivos provinciales se comprueban por generación,
 recuento y SHA-256; un fichero ausente o de otra generación invalida la observación.
 

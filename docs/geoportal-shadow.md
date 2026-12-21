@@ -59,14 +59,14 @@ esa fila. De los 71 IDs previos sin cruce, `12225` y `9114` todavía están como
 públicos en el CSV; `6902` y `9560` figuran como restringidos. No se interpreta
 ningún caso como una baja confirmada.
 
-El workflow en sombra compara las dos descargas con la publicación completa de
+La auditoría compara las dos descargas con la publicación completa de
 FuelShift, no con una segunda solicitud al Ministerio. También puede repetirse
 con `--previous` apuntando a una carpeta local con `manifest.json` y `provinces/`.
 Se exige el SHA-256, tamaño, provincia y recuento del manifiesto. El informe
 cuenta todas las razones y limita las muestras; las pistas por coordenadas y
 margen en filas sin cruce nunca asignan un identificador. No hay generación ni
 escritura de histórico. Si la referencia está incompleta o cambia durante la
-observación, el workflow falla.
+observación, la auditoría falla.
 
 La cifra se refiere a correspondencias CSV/XLS, no a equivalencia con todos los IDs
 históricos de MITECO. El informe separa `observation_ok` de `fallback_eligible: false`.
@@ -80,15 +80,14 @@ Los 23 combustibles tienen columna reconocida y no se detectaron valores no
 positivos o malformados entre las celdas que declaran precio. Se excluyeron los cuatro
 casos dudosos: no hay publicación parcial ni se reasignan IDs, incluidos los que
 figuren como restringidos en cualquiera de los dos ficheros.
-Rama `feat/ingesta-geoportal`; commit y PR «feat(ingesta): incorporar el respaldo
-oficial de carburantes». Para una ejecución en sombra, abrir la PR en borrador y, desde la cuenta propietaria,
-editar su descripción y añadir una línea independiente `FuelShift-Shadow-SHA: <SHA completo>`.
-El workflow verifica que sea una aprobación nueva, que el SHA sea el de esa PR y que
-la rama proceda del propio repositorio. Repetir como máximo una observación al día,
-en tres días y con fechas oficiales nuevas; no repetir un fallo en bucle. Conservar
-hashes y resultados. No hay cron, artefactos, despliegues ni secretos nuevos. El
-histórico mensual y la cadencia existente quedan aparte. No activar respaldo hasta
-verificar estabilidad, continuidad de IDs respecto a producción y tratamiento de discrepancias.
+El workflow de Actions que repetía esta observación (`test-geo-shadow.yml`) se retiró
+el 21-12-2026: su rama `feat/ingesta-geoportal` ya no existe y la ingesta MITECO
+volvió a funcionar con la [salida UE](salida-ue.md). El código del respaldo se
+conserva. Para repetir la auditoría, ejecutar `scripts/audit-geoportal.py` en local
+o recuperar el workflow del historial de Git. Repetir como máximo una observación
+al día, en tres días y con fechas oficiales nuevas; no repetir un fallo en bucle.
+No activar el respaldo hasta verificar estabilidad, continuidad de IDs respecto a
+producción y tratamiento de discrepancias.
 
 ## Primera observación en Actions y política de continuidad
 
