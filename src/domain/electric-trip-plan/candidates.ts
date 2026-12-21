@@ -2,6 +2,7 @@ import {
   cumulativeLengthsKm,
   inconsistencyToleranceMeters,
   locateOnPolyline,
+  routeTimeProfile,
 } from "@/domain/trip-plan/corridor";
 import type { PlanningEdge } from "@/domain/trip-plan/graph";
 import type { CorridorLegs } from "@/domain/trip-plan/orchestration";
@@ -239,6 +240,7 @@ export function buildElectricGraph(
   const L = route.leg.distanceMeters;
   const T = route.leg.durationSeconds;
   const tolerance = inconsistencyToleranceMeters(L);
+  const secondsAt = routeTimeProfile(route);
   const unreachable: string[] = [];
   const seen = new Set<string>();
   const located = candidates
@@ -262,7 +264,7 @@ export function buildElectricGraph(
         return [];
       }
       const x = candidate.alongKm * 1000;
-      const seconds = L > 0 ? (x / L) * T : 0;
+      const seconds = L > 0 ? secondsAt(x / L) : 0;
       const out = to.distanceMeters - x;
       const back = from.distanceMeters - (L - x);
       return [

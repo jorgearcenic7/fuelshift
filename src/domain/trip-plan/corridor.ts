@@ -4,6 +4,7 @@ import {
 } from "@/domain/refuel/candidates";
 import {
   isValidCoordinates,
+  isValidTimeline,
   type RoadLeg,
   type RoadRoute,
 } from "@/domain/refuel/road-routing";
@@ -27,8 +28,9 @@ import { fuelForDistance, type FuelModel } from "./optimizer";
  *   ida   = d(origen → s) − x_s          vuelta = d(s → destino) − (L − x_s)
  * y el tramo estimado entre dos estaciones i < j es
  *   d(i → j) ≈ vuelta_i + (x_j − x_i) + ida_j,
- * acotado por abajo con la distancia en línea recta. El tiempo se reparte igual,
- * suponiendo velocidad uniforme a lo largo del trazado (aproximación declarada).
+ * acotado por abajo con la distancia en línea recta. El tiempo se reparte igual
+ * con el perfil de tiempo del proveedor (ADR 0016), que refleja el tipo de vía;
+ * si no lo hay, se supone velocidad uniforme a lo largo del trazado.
  *
  * Límites:
  * - Origen → estación y estación → destino son datos del proveedor; solo los
@@ -58,6 +60,51 @@ export function cumulativeLengthsKm(
     lengths.push(lengths[i - 1] + distanceInKm(polyline[i - 1], polyline[i]));
   }
   return lengths;
+}
+
+const clampFraction = (value: number) =>
+  Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0;
+
+/**
+ * Tiempo del proveedor desde el origen hasta una fracción del recorrido
+ * (0 = origen, 1 = destino), entre 0 y la duración de la ruta. Con perfil de
+ * tiempo (ADR 0016) interpola entre los pasos del proveedor; sin él, o si no
+ * encaja con el trazado, supone velocidad uniforme.
+ */
+export function routeTimeProfile(
+  route: RoadRoute,
+  cumulative: readonly number[] = cumulativeLengthsKm(route.geometry),
+): (fraction: number) => number {
+  const total = route.leg.durationSeconds;
+  const uniform = (fraction: number) => clampFraction(fraction) * total;
+  const lengthKm = cumulative[cumulative.length - 1] ?? 0;
+  const timeline = route.timeline;
+  if (
+    !(lengthKm > 0) ||
+    cumulative.length !== route.geometry.length ||
+    !isValidTimeline(timeline, route.geometry.length)
+  ) {
+    return uniform;
+  }
+  const last = timeline[timeline.length - 1].seconds;
+  if (!(last > 0)) return uniform;
+  // Se escala a la duración de la ruta para no mezclar redondeos del proveedor.
+  const xs = timeline.map(({ index }) => cumulative[index] / lengthKm);
+  const ys = timeline.map(({ seconds }) => (seconds / last) * total);
+  return (fraction) => {
+    const f = clampFraction(fraction);
+    let low = 0;
+    let high = xs.length - 1;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (xs[middle] < f) low = middle + 1;
+      else high = middle;
+    }
+    if (low === 0) return ys[0];
+    const span = xs[low] - xs[low - 1];
+    const t = span > 0 ? (f - xs[low - 1]) / span : 1;
+    return ys[low - 1] + t * (ys[low] - ys[low - 1]);
+  };
 }
 
 /** Proyección en un plano local centrado en el punto; válida a pocos kilómetros. */
@@ -141,6 +188,7 @@ export function buildCorridorModel<T extends Station>(
   // La polilínea y la distancia del proveedor difieren un poco; se escala a esta última.
   const scale = polylineKm > 0 ? L / (polylineKm * 1000) : 0;
   const tolerance = inconsistencyToleranceMeters(L);
+  const secondsAt = routeTimeProfile(route, cumulative);
 
   const unreachable: T[] = [];
   const located = candidates.flatMap((candidate) => {
@@ -155,7 +203,7 @@ export function buildCorridorModel<T extends Station>(
       return [];
     }
     const x = Math.min(L, Math.max(0, location.alongKm * 1000 * scale));
-    const tau = L > 0 ? (x / L) * T0 : 0;
+    const tau = L > 0 ? secondsAt(x / L) : 0;
     const out = toStation.distanceMeters - x;
     const back = fromStation.distanceMeters - (L - x);
     return [

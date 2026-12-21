@@ -398,4 +398,17 @@ describe("cliente del Worker", () => {
       ),
     ).toBe("aborted");
   });
+
+  it("entrega el perfil de tiempo de la ruta directa (ADR 0016)", async () => {
+    const harness = createHarness();
+    const provider = clientFor(harness);
+    const route = await provider.route([
+      madrid,
+      { latitude: 40.9, longitude: -3.7038 },
+    ]);
+    expect(route.timeline).toEqual([
+      { index: 0, seconds: 0 },
+      { index: 1, seconds: route.leg.durationSeconds },
+    ]);
+  });
 });

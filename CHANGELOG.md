@@ -7,6 +7,19 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (tiempos de ruta, ADR 0016)
+
+- Rutas y matrices usan el tráfico típico de Geoapify (`traffic=approximated`), sin
+  recargo: tiempos menos optimistas. No es tráfico en directo.
+- Los tramos estimados entre paradas reparten el tiempo con el perfil de la propia ruta
+  (pasos del proveedor, sin coste) en lugar de suponer velocidad uniforme. `/v1/route`
+  añade el campo opcional `timeline`; sin él se mantiene el cálculo anterior.
+- Cada repostaje dura 4 minutos más el llenado a 35 L/min (productos en litros); en
+  kilos sigue siendo de 5 minutos. El optimizador sigue siendo exacto.
+- Descansos recomendados por la DGT (cada 2 h o 200 km, 20 minutos), que aprovechan
+  las paradas cuando conviene. Se muestran aparte, con la llegada estimada con
+  descansos, y no cambian la elección de paradas.
+
 ### Añadido (recuperación del histórico diario)
 
 - Workflow manual `recuperar-historico.yml` para rellenar días sin observación con el

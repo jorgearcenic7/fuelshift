@@ -5,9 +5,13 @@ import {
   withConfirmedLegs,
   type PlanningGraph,
 } from "./graph";
+import { testStation } from "@/domain/refuel/test-stations";
+
+import { describeItinerary } from "./itinerary";
 import {
   fuelForDistance,
   optimizeRefuelling,
+  stopSeconds,
   type FuelModel,
 } from "./optimizer";
 import { allocateOnPath } from "./path";
@@ -464,5 +468,63 @@ describe("rendimiento", () => {
     expect(result.status).toBe("ok");
     // Margen amplio para CI; en local tarda unos milisegundos.
     expect(elapsed).toBeLessThan(500);
+  });
+});
+
+describe("tiempo de repostaje según lo comprado (ADR 0016)", () => {
+  const graph = lineGraph(600, [
+    station("A", 200, 1.5),
+    station("B", 400, 1.4),
+  ]);
+  const variable = fuelModel({
+    initialFuel: 30,
+    refuelSeconds: 240,
+    refuelUnitsPerMinute: 30,
+  });
+
+  it("suma la parte fija y el llenado de cada parada", () => {
+    expect(stopSeconds(variable, 30)).toBe(240 + 60);
+    expect(stopSeconds(fuelModel({ refuelSeconds: 300 }), 30)).toBe(300);
+    expect(
+      stopSeconds(
+        fuelModel({ refuelSeconds: 300, refuelUnitsPerMinute: null }),
+        30,
+      ),
+    ).toBe(300);
+  });
+
+  it("el tiempo de una secuencia no depende del reparto de los litros", () => {
+    const result = ok(graph, variable);
+    const context = {
+      graph,
+      stations: graph.nodes.map((n) => testStation(n.id, 40, -3)),
+      detours: graph.nodes.map(() => null),
+      model: variable,
+    };
+    for (const plan of result.front) {
+      const itinerary = describeItinerary(plan, context);
+      const pumping = (itinerary.purchased / 30) * 60;
+      expect(itinerary.refuelSeconds).toBeCloseTo(
+        itinerary.stops.length * 240 + pumping,
+        6,
+      );
+      expect(itinerary.totalSeconds).toBeCloseTo(plan.durationSeconds, 6);
+      for (const stop of itinerary.stops) {
+        expect(stop.refuelSeconds).toBeCloseTo(
+          240 + (stop.purchase / 30) * 60,
+          6,
+        );
+      }
+    }
+  });
+
+  it("una parada que compra poco tarda menos que una que llena", () => {
+    const result = ok(graph, variable);
+    const stops = result.front.flatMap((plan) => plan.stops);
+    const small = Math.min(...stops.map((s) => s.purchase));
+    const large = Math.max(...stops.map((s) => s.purchase));
+    expect(stopSeconds(variable, small)).toBeLessThanOrEqual(
+      stopSeconds(variable, large),
+    );
   });
 });

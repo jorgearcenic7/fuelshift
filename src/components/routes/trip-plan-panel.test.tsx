@@ -153,6 +153,22 @@ describe("panel del viaje de combustión", () => {
     expect(headline).toContain("Llegas con");
   });
 
+  it("propone descansos aparte y explica los supuestos de tiempo (ADR 0016)", async () => {
+    // 300 km a 100 km/h sin paradas: 3 h al volante, un descanso en ruta.
+    const { plan, selected } = await fixture(300, 35);
+    expect(selected.itinerary.rests).toHaveLength(1);
+    const html = render(plan, selected);
+    expect(html).toContain("data-trip-rests");
+    expect(html).toContain("Con descansos");
+    expect(html).toContain("en ruta");
+    expect(html).toContain("La DGT recomienda parar cada 2 horas o 200 km");
+    expect(html).toContain("tráfico típico");
+    expect(html).toContain("más el llenado a 35 L/min");
+
+    const short = await fixture(120, 35);
+    expect(render(short.plan, short.selected)).not.toContain("data-trip-rests");
+  });
+
   it("un itinerario inviable no ofrece enlaces de navegación", async () => {
     const { plan, selected } = await fixture(900, 12);
     const infeasible = {

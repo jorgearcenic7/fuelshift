@@ -4,6 +4,7 @@ import {
   assertMatrixRequest,
   coarsenCoordinates,
   isValidCoordinates,
+  isValidTimeline,
   RoutingError,
   toRoadLeg,
 } from "./road-routing";
@@ -55,5 +56,36 @@ describe("validación de matrices", () => {
     expect(toRoadLeg(1200, undefined)).toBeNull();
     expect(toRoadLeg(-1, 90)).toBeNull();
     expect(toRoadLeg(Infinity, 90)).toBeNull();
+  });
+});
+
+describe("perfil de tiempo del trazado (ADR 0016)", () => {
+  const point = (index: number, seconds: number) => ({ index, seconds });
+
+  it("acepta un perfil completo, ordenado y dentro del trazado", () => {
+    expect(isValidTimeline([point(0, 0), point(2, 60), point(4, 90)], 5)).toBe(
+      true,
+    );
+    // Un paso sin longitud repite índice.
+    expect(isValidTimeline([point(0, 0), point(0, 5), point(1, 9)], 2)).toBe(
+      true,
+    );
+  });
+
+  it.each([
+    ["no es una lista", null, 3],
+    ["un solo punto", [point(0, 0)], 3],
+    ["no empieza en 0", [point(1, 0), point(2, 5)], 3],
+    ["no empieza con 0 s", [point(0, 1), point(2, 5)], 3],
+    ["no llega al final", [point(0, 0), point(1, 5)], 3],
+    ["retrocede en el trazado", [point(0, 0), point(2, 5), point(1, 6)], 3],
+    ["retrocede en el tiempo", [point(0, 0), point(1, 5), point(2, 4)], 3],
+    ["índice fuera", [point(0, 0), point(3, 5)], 3],
+    ["índice no entero", [point(0, 0), point(1.5, 5), point(2, 6)], 3],
+    ["tiempo negativo", [point(0, 0), point(2, -1)], 3],
+    ["tiempo no finito", [point(0, 0), point(2, Infinity)], 3],
+    ["elemento no válido", [point(0, 0), "x", point(1, 1)], 2],
+  ])("rechaza un perfil %s", (_, timeline, length) => {
+    expect(isValidTimeline(timeline, length)).toBe(false);
   });
 });

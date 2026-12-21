@@ -303,6 +303,9 @@ describe("tiempos y coste completo del viaje eléctrico", () => {
       ),
       6,
     );
+    // 90 km: ningún descanso recomendado (ADR 0016).
+    expect(times.rests).toEqual([]);
+    expect(times.restSeconds).toBe(0);
   });
 
   it("sitúa cada parada en su estación y a su distancia", async () => {

@@ -6,6 +6,7 @@ import {
   cumulativeLengthsKm,
   locateOnPolyline,
   preselectAlongCorridor,
+  routeTimeProfile,
 } from "./corridor";
 import { estimateLegsCredits, matrixCredits, routeCredits } from "./credits";
 import { pointAt, roadStation } from "./test-road";
@@ -222,5 +223,89 @@ describe("créditos estimados", () => {
     // 2 × 2 de base; 100 km: 0 + 2 (1000 km al destino); 600 km: 1 + 1.
     expect(estimateLegsCredits(1_100_000, [100_000, 600_000])).toBe(8);
     expect(estimateLegsCredits(1_100_000, [])).toBe(0);
+  });
+});
+
+describe("perfil de tiempo del trazado (ADR 0016)", () => {
+  // 200 km: los primeros 100 por ciudad (2 h) y los siguientes por autovía (1 h).
+  const route = (): RoadRoute => {
+    const base = straightRoute(200);
+    const middle = base.geometry.length >> 1;
+    return {
+      ...base,
+      leg: { ...base.leg, durationSeconds: 3 * 3600 },
+      timeline: [
+        { index: 0, seconds: 0 },
+        { index: middle, seconds: 2 * 3600 },
+        { index: base.geometry.length - 1, seconds: 3 * 3600 },
+      ],
+    };
+  };
+
+  it("interpola con el perfil del proveedor y acota fuera del recorrido", () => {
+    const at = routeTimeProfile(route());
+    expect(at(0)).toBe(0);
+    expect(at(0.25)).toBeCloseTo(3600, 0);
+    expect(at(0.5)).toBeCloseTo(7200, 0);
+    expect(at(0.75)).toBeCloseTo(9000, 0);
+    expect(at(1)).toBeCloseTo(10_800, 0);
+    expect(at(-1)).toBe(0);
+    expect(at(2)).toBeCloseTo(10_800, 0);
+    expect(at(Number.NaN)).toBe(0);
+  });
+
+  it("escala el perfil a la duración de la ruta", () => {
+    const scaled = {
+      ...route(),
+      leg: { distanceMeters: 1, durationSeconds: 5400 },
+    };
+    expect(routeTimeProfile(scaled)(0.5)).toBeCloseTo(3600, 0);
+  });
+
+  it("supone velocidad uniforme sin perfil o con uno incoherente", () => {
+    const { timeline, ...uniform } = route();
+    expect(routeTimeProfile(uniform)(0.25)).toBeCloseTo(2700, 0);
+    const broken = { ...route(), timeline: [...timeline!].reverse() };
+    expect(routeTimeProfile(broken)(0.25)).toBeCloseTo(2700, 0);
+    const still = {
+      ...route(),
+      timeline: timeline!.map((point) => ({ ...point, seconds: 0 })),
+    };
+    expect(routeTimeProfile(still)(0.25)).toBeCloseTo(2700, 0);
+    expect(
+      routeTimeProfile({ ...uniform, geometry: [pointAt(0)] })(0.5),
+    ).toBeCloseTo(5400, 0);
+  });
+
+  it("reparte los tramos estimados según el tipo de vía", () => {
+    const withProfile = route();
+    const uniform: RoadRoute = { ...withProfile, timeline: undefined };
+    // A en ciudad (km 50) y B en autovía (km 150), ambas en el trazado.
+    const a = roadStation("A", 50, 1.5, 0.2);
+    const b = roadStation("B", 150, 1.4, 0.2);
+    const access = (along: number, seconds: number) => ({
+      distanceMeters: along * 1000 + 200,
+      durationSeconds: seconds,
+    });
+    const candidates = [
+      {
+        station: a,
+        price: 1.5,
+        toStation: access(50, 3600 + 30),
+        fromStation: access(150, 7200 + 30),
+      },
+      {
+        station: b,
+        price: 1.4,
+        toStation: access(150, 9000 + 30),
+        fromStation: access(50, 1800 + 30),
+      },
+    ];
+    const between = (r: RoadRoute) =>
+      buildCorridorModel(r, candidates).graph.between[0][1]!.durationSeconds;
+    // Con el perfil: 30 s de vuelta + 1,5 h de corredor + 30 s de ida. Con
+    // velocidad uniforme el reparto falla y sobrestima la ida a B en 15 min.
+    expect(between(withProfile)).toBeCloseTo(5460, 0);
+    expect(between(uniform)).toBeCloseTo(6330, 0);
   });
 });

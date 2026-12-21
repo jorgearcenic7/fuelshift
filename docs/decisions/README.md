@@ -4,23 +4,24 @@ Cada ADR recoge una decisión que condiciona el diseño: el contexto, lo que se 
 alternativas descartadas y sus consecuencias. Explican **por qué** el sistema es como es; el
 **cómo** sigue en el resto de `docs/` y en el código.
 
-| ADR                                              | Decisión                                                               | Estado                |
-| ------------------------------------------------ | ---------------------------------------------------------------------- | --------------------- |
-| [0001](0001-exportacion-estatica.md)             | Exportación estática de Next.js en Cloudflare Pages Free               | Aceptada              |
-| [0002](0002-sin-base-de-datos.md)                | Sin base de datos ni backend: JSON estáticos validados                 | Aceptada              |
-| [0003](0003-contrato-json-publicado.md)          | Contrato JSON versionado entre el pipeline y la web                    | Aceptada              |
-| [0004](0004-proveedor-de-mapa.md)                | MapLibre GL JS con la instancia pública de OpenFreeMap                 | Aceptada              |
-| [0005](0005-almacen-del-historico.md)            | Histórico diario en la rama huérfana `data/historico`                  | Aceptada              |
-| [0006](0006-estadisticas-en-un-solo-lugar.md)    | Estadísticas calculadas solo en TypeScript; histórico en `scripts/`    | Aceptada              |
-| [0007](0007-intermediario-de-rutas.md)           | Intermediario de rutas en Workers Free con presupuesto persistente     | Aceptada              |
-| [0008](0008-motor-de-varias-paradas.md)          | Varias paradas: validación con legs reales y reparto del presupuesto   | Aceptada parcialmente |
-| [0009](0009-datos-de-recarga-electrica.md)       | Recarga eléctrica: catálogo RIPREE y enriquecimiento REVE              | Propuesta             |
-| [0010](0010-mapa-energetico-unificado.md)        | Mapa energético: índice nacional de recarga y detalle bajo demanda     | Propuesta             |
-| [0011](0011-planificador-electrico-unificado.md) | Planificador eléctrico unificado y migración compatible de recarga     | Aceptada              |
-| [0012](0012-tolerancia-economica-electrica.md)   | Tolerancia económica de 0,50 € en la estrategia eléctrica              | Aceptada              |
-| [0013](0013-sugerencias.md)                      | Sugerencias: Worker independiente, D1 y Turnstile                      | Aceptada parcialmente |
-| [0014](0014-analitica-privada.md)                | Analítica privada: Web Analytics y colector con Analytics Engine       | Aceptada parcialmente |
-| [0015](0015-capacidad-sugerencias.md)            | Techo atómico de 5000 sugerencias conservadas, sin activar el servicio | Aceptada              |
+| ADR                                              | Decisión                                                                | Estado                |
+| ------------------------------------------------ | ----------------------------------------------------------------------- | --------------------- |
+| [0001](0001-exportacion-estatica.md)             | Exportación estática de Next.js en Cloudflare Pages Free                | Aceptada              |
+| [0002](0002-sin-base-de-datos.md)                | Sin base de datos ni backend: JSON estáticos validados                  | Aceptada              |
+| [0003](0003-contrato-json-publicado.md)          | Contrato JSON versionado entre el pipeline y la web                     | Aceptada              |
+| [0004](0004-proveedor-de-mapa.md)                | MapLibre GL JS con la instancia pública de OpenFreeMap                  | Aceptada              |
+| [0005](0005-almacen-del-historico.md)            | Histórico diario en la rama huérfana `data/historico`                   | Aceptada              |
+| [0006](0006-estadisticas-en-un-solo-lugar.md)    | Estadísticas calculadas solo en TypeScript; histórico en `scripts/`     | Aceptada              |
+| [0007](0007-intermediario-de-rutas.md)           | Intermediario de rutas en Workers Free con presupuesto persistente      | Aceptada              |
+| [0008](0008-motor-de-varias-paradas.md)          | Varias paradas: validación con legs reales y reparto del presupuesto    | Aceptada parcialmente |
+| [0009](0009-datos-de-recarga-electrica.md)       | Recarga eléctrica: catálogo RIPREE y enriquecimiento REVE               | Propuesta             |
+| [0010](0010-mapa-energetico-unificado.md)        | Mapa energético: índice nacional de recarga y detalle bajo demanda      | Propuesta             |
+| [0011](0011-planificador-electrico-unificado.md) | Planificador eléctrico unificado y migración compatible de recarga      | Aceptada              |
+| [0012](0012-tolerancia-economica-electrica.md)   | Tolerancia económica de 0,50 € en la estrategia eléctrica               | Aceptada              |
+| [0013](0013-sugerencias.md)                      | Sugerencias: Worker independiente, D1 y Turnstile                       | Aceptada parcialmente |
+| [0014](0014-analitica-privada.md)                | Analítica privada: Web Analytics y colector con Analytics Engine        | Aceptada parcialmente |
+| [0015](0015-capacidad-sugerencias.md)            | Techo atómico de 5000 sugerencias conservadas, sin activar el servicio  | Aceptada              |
+| [0016](0016-tiempos-de-ruta.md)                  | Tiempos de ruta: tráfico típico, perfil, repostaje variable y descansos | Propuesta             |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
 registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)

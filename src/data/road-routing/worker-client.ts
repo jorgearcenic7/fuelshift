@@ -1,5 +1,6 @@
 import {
   isValidCoordinates,
+  isValidTimeline,
   ROUTING_DISABLED_MESSAGE,
   ROUTING_LIMIT_MESSAGE,
   ROUTING_RATE_LIMIT_MESSAGE,
@@ -289,12 +290,17 @@ function parseRoute(
     legs && legs.length > 0 && legs.every((item) => item !== null)
       ? (legs as RoadLeg[])
       : undefined;
+  // Un perfil incoherente se descarta: el motor vuelve a la velocidad uniforme.
+  const timeline = isValidTimeline(body.timeline, geometry.length)
+    ? body.timeline.map(({ index, seconds }) => ({ index, seconds }))
+    : undefined;
   return {
     provider: PROVIDER,
     computedAt: computedAt(body),
     leg,
     ...(valid ? { legs: valid } : {}),
     geometry,
+    ...(timeline ? { timeline } : {}),
   };
 }
 

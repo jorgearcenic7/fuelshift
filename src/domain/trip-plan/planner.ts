@@ -164,6 +164,7 @@ function modelOf(vehicle: TripVehicle, conditions: TripConditions): FuelModel {
     consumptionPer100Km: vehicle.consumptionPer100Km,
     initialFuel: conditions.initialFuel,
     refuelSeconds: vehicle.refuelSeconds,
+    refuelUnitsPerMinute: vehicle.refuelUnitsPerMinute ?? null,
     maxStops: vehicle.maxStops,
   };
 }

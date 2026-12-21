@@ -452,6 +452,8 @@ async function handleRoute(
     leg: route.leg,
     legs: complete ?? [],
     geometry: route.geometry,
+    // Sin coste añadido: lo devuelve el proveedor con la ruta (ADR 0016).
+    ...(route.timeline ? { timeline: route.timeline } : {}),
   };
 }
 

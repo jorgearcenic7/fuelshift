@@ -61,6 +61,7 @@ describe("Geoapify", () => {
     );
     expect(JSON.parse(String(calls[0].init.body))).toMatchObject({
       mode: "drive",
+      traffic: "approximated",
       sources: [{ location: [-3.7, 40.4] }],
       targets: [{ location: [-3.6, 40.5] }, { location: [-3.5, 40.6] }],
     });
@@ -100,7 +101,67 @@ describe("Geoapify", () => {
     const url = new URL(calls[0].url);
     expect(url.origin + url.pathname).toBe("https://rutas.example/v1/routing");
     expect(url.searchParams.get("waypoints")).toBe("40.4,-3.7|40.5,-3.6");
+    expect(url.searchParams.get("traffic")).toBe("approximated");
     expect(url.searchParams.has("apiKey")).toBe(false);
+  });
+
+  it("lee el perfil de tiempo de los pasos de cada tramo, sin pedir detalles", async () => {
+    const feature = (legs: unknown) => ({
+      features: [
+        {
+          properties: { distance: 30_000, time: 1200, distance_units: "meters", legs },
+          geometry: {
+            type: "MultiLineString",
+            coordinates: [
+              [
+                [-3.7, 40.4],
+                [-3.68, 40.42],
+                [-3.65, 40.45],
+              ],
+              [
+                [-3.65, 40.45],
+                [-3.6, 40.5],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+    const leg = (time: number, steps: unknown) => ({ distance: 15_000, time, steps });
+    const route = async (body: unknown) => {
+      const { fetch, calls } = fakeFetch(json(body));
+      const result = await createGeoapifyProvider({ http: { fetch }, now }).route([a, b, c]);
+      return { result, url: new URL(calls[0].url) };
+    };
+
+    const { result, url } = await route(
+      feature([
+        leg(800, [
+          { from_index: 0, to_index: 1, time: 600 },
+          { from_index: 1, to_index: 2, time: 200 },
+        ]),
+        leg(400, [{ from_index: 0, to_index: 1, time: 400 }]),
+      ]),
+    );
+    expect(url.searchParams.has("details")).toBe(false);
+    // El segundo tramo empieza tras los tres vértices del primero.
+    expect(result.timeline).toEqual([
+      { index: 0, seconds: 0 },
+      { index: 1, seconds: 600 },
+      { index: 2, seconds: 800 },
+      { index: 4, seconds: 1200 },
+    ]);
+
+    // Pasos ausentes o fuera del trazado: sin perfil, nunca a medias.
+    for (const legs of [
+      [leg(800, undefined), leg(400, [])],
+      [leg(800, [{ to_index: 9, time: 800 }]), leg(400, [])],
+      [leg(800, [{ to_index: 1, time: "x" }]), leg(400, [])],
+      [leg(800, [{ to_index: 1, time: 800 }])],
+      "no",
+    ]) {
+      expect((await route(feature(legs))).result.timeline).toBeUndefined();
+    }
   });
 
   it("rechaza respuestas sin ruta, en millas o con matriz incompleta", async () => {
