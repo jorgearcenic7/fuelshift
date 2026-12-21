@@ -4,7 +4,7 @@ import { FeedbackHeaderButton } from "@/components/feedback/feedback-triggers";
 
 // brand/ es la fuente única del logotipo y queda fuera del alias @/ (src/).
 // eslint-disable-next-line no-restricted-imports -- recurso de marca, no una capa
-import logo from "../../../brand/fuelshift-logo.svg";
+import logo from "../../../brand/fuelshift-logo-dark.svg";
 
 // Enlaces HTML: la exportación estática no necesita un servidor de Next para
 // resolver fragmentos RSC. El mapa y sus datos se cargan al visitar la ruta.
@@ -84,14 +84,15 @@ export function SiteHeader({
 }) {
   return (
     <>
-      <header className="site-header border-line relative z-30 h-[var(--header-h)] border-b bg-white">
+      <header className="site-header bg-night relative z-30 h-[var(--header-h)]">
         <div className="mx-auto grid h-full w-full grid-cols-[1fr_auto] items-center gap-2 px-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:px-5 lg:grid-cols-[1fr_auto_1fr]">
           <a
             className="press inline-flex h-11 items-center justify-self-start rounded-lg"
             href={MAP_HREF}
           >
             {/* Logotipo completo con el texto en trazados: no depende de la
-                fuente de la web. Misma altura (2,25 rem) que el icono anterior. */}
+                fuente de la web. Versión para fondo oscuro: «Fuel» en blanco y
+                «Shift» en el verde del punto (ADR 0017). */}
             {/* eslint-disable-next-line @next/next/no-img-element -- exportación estática, SVG sin optimizar */}
             <img
               src={LOGO.src}
@@ -110,7 +111,7 @@ export function SiteHeader({
             {NAV_ITEMS.map(({ id, href, label, icon }) => (
               <a
                 key={id}
-                className={`nav-link group relative flex items-center px-2.5 text-[0.9375rem] font-bold transition-colors duration-150 lg:px-3.5 ${active === id ? "text-ink" : "text-muted hover-fine:text-ink"}`}
+                className={`nav-link group relative flex items-center px-2.5 text-[0.9375rem] font-bold transition-colors duration-150 lg:px-3.5 ${active === id ? "text-white" : "text-night-muted hover-fine:text-white"}`}
                 href={href}
                 aria-current={active === id ? "page" : undefined}
               >
@@ -123,9 +124,6 @@ export function SiteHeader({
           </nav>
           <div className="flex items-center gap-2 justify-self-end">
             <FeedbackHeaderButton />
-            <span className="header-country text-muted hidden text-sm font-semibold lg:block">
-              España
-            </span>
           </div>
         </div>
       </header>
@@ -137,7 +135,7 @@ export function SiteHeader({
         {NAV_ITEMS.map(({ id, href, label, icon }) => (
           <a
             key={id}
-            className={`press flex h-[var(--tabbar-h)] flex-col items-center justify-center gap-1 text-[0.75rem] font-bold ${active === id ? "text-accent" : "text-muted"}`}
+            className={`press relative flex h-[var(--tabbar-h)] flex-col items-center justify-center gap-1 text-[0.75rem] font-bold ${active === id ? "text-night" : "text-muted"}`}
             href={href}
             aria-current={active === id ? "page" : undefined}
           >

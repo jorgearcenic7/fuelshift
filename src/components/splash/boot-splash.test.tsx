@@ -47,8 +47,8 @@ describe("BootSplash (HTML estático)", () => {
     expect(html).toContain("<style>");
     expect(html).toContain(".boot-splash{position:fixed");
     expect(html).toMatch(/boot-splash-in 200ms ease-out 300ms/);
-    // Fondo blanco, el mismo de la aplicación.
-    expect(html).toContain("background:#fff");
+    // Fondo azul noche, el de la barra superior.
+    expect(html).toContain("background:#0b1f3a");
   });
 
   it("si JavaScript no hidrata, el CSS la retira a la espera máxima", () => {

@@ -14,6 +14,8 @@
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
   --color-navy: var(--navy);
+  --color-night: var(--night);
+  --color-night-muted: var(--night-muted);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-line: var(--line);
@@ -38,6 +40,12 @@
   --accent-soft: #e8f0fa;
   /* Azul marino: marca, tótem de precios y estación seleccionada. */
   --navy: #14406f;
+  /* Azul noche del icono: barra superior y pantalla de carga (ADR 0017).
+     Texto secundario sobre él: 7,6:1. */
+  --night: #0b1f3a;
+  --night-muted: #9fb3c8;
+  /* Verde del punto del logotipo: solo marca, nunca significa «barato». */
+  --brand-green: #22c55e;
   /* Texto y estructura. */
   --ink: #0f1d2e;
   --ink-2: #2e4157;
@@ -2121,15 +2129,13 @@ body:has(.route-workspace) {
 
 .desktop-nav {
   padding: 4px;
-  border-radius: 0.875rem;
-  background: var(--mist);
 }
 .nav-link {
   height: 2.75rem;
   min-height: 2.75rem;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: 0.625rem;
+  border-radius: 0.75rem;
 }
 .nav-link > svg {
   display: block;
@@ -2153,16 +2159,32 @@ body:has(.route-workspace) {
   display: block;
   padding-top: 2px;
 }
-.nav-link[aria-current="page"] {
-  background: var(--navy);
-  color: white;
+/* Sección activa: el punto verde del logotipo bajo la etiqueta. */
+.nav-link[aria-current="page"]::after,
+.tabbar a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--brand-green);
 }
-.header-country {
-  padding-left: 1rem;
-  border-left: 1px solid var(--line);
+.nav-link[aria-current="page"]::after {
+  bottom: 2px;
+  left: calc(50% - 3px);
+}
+.tabbar a > svg {
+  box-sizing: content-box;
+  padding: 4px 16px;
+  border-radius: 9999px;
+  transition: background-color 160ms var(--ease-out);
 }
 .tabbar a[aria-current="page"] > svg {
-  color: var(--accent);
+  background: var(--accent-soft);
+}
+.tabbar a[aria-current="page"]::after {
+  top: 6px;
+  left: calc(50% + 17px);
 }
 
 .page-shell {
@@ -2898,8 +2920,7 @@ body:has(.route-workspace) {
 
 @media (hover: hover) and (pointer: fine) {
   .nav-link:not([aria-current]):hover {
-    background: white;
-    color: var(--accent-strong);
+    background: rgb(255 255 255 / 8%);
   }
   .dataset-details summary:hover {
     color: var(--accent);

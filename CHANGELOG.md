@@ -7,6 +7,17 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (rediseño, marca y navegación, ADR 0017)
+
+- Logotipo: «Shift» pasa al verde del punto del icono (`#15A04A` sobre claro, `#34D399`
+  sobre oscuro); se regeneran sus PNG y la imagen para compartir. El icono no cambia.
+- Barra superior azul noche con el logotipo oscuro; la sección activa se marca con el
+  punto verde del logotipo. En móvil, la pestaña activa lleva una píldora tras el icono.
+- Pantalla de carga sobre el mismo azul noche y `theme-color` a juego.
+- Se retira la etiqueta «España» de la cabecera.
+- `@axe-core/playwright` 4.14.1 en `devDependencies` para auditar la accesibilidad de las
+  capturas en desarrollo; no llega a producción.
+
 ### Cambiado (tiempos de ruta, ADR 0016)
 
 - Rutas y matrices usan el tráfico típico de Geoapify (`traffic=approximated`), sin
