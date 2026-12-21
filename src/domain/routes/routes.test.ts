@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { quantityUnit } from "@/domain/refuel/economics";
 
 import { computeMapPadding, samePadding } from "./map-padding";
 import {
@@ -184,10 +185,22 @@ describe("vehículo guardado", () => {
       tankCapacity: 50,
       reserve: 5,
       arrivalReserve: 5,
-      refuelSeconds: 300,
+      refuelSeconds: 240,
+      refuelUnitsPerMinute: 35,
       maxStops: null,
     });
     expect(toTripConditions(vehicle)).toEqual({ initialFuel: 12.5 });
+  });
+
+  it("solo aplica el caudal en litros; en kilos la parada es fija (ADR 0016)", () => {
+    const gas = ROUTE_FUELS.find((fuel) => quantityUnit(fuel) === "kg")!;
+    expect(gas).toBeDefined();
+    expect(
+      toTripVehicle({ ...DEFAULT_ROUTE_VEHICLE, fuel: gas }),
+    ).toMatchObject({
+      refuelSeconds: 300,
+      refuelUnitsPerMinute: null,
+    });
   });
 
   it("ofrece solo combustibles de automoción", () => {

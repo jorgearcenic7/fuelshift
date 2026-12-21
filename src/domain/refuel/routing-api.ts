@@ -1,5 +1,9 @@
 import { distanceInKm, type Coordinates } from "@/domain/stations";
-import type { RoadLeg, RoutingProviderId } from "./road-routing";
+import type {
+  RoadLeg,
+  RouteTimingPoint,
+  RoutingProviderId,
+} from "./road-routing";
 
 /**
  * Contrato HTTP entre la web y el intermediario de rutas (Worker). Lo validan
@@ -258,6 +262,11 @@ export interface RouteResponse {
    */
   legs: RoadLeg[];
   geometry: Coordinates[];
+  /**
+   * Perfil de tiempo sobre `geometry` (ADR 0016). Opcional: los clientes
+   * anteriores lo ignoran y sin él se supone velocidad uniforme.
+   */
+  timeline?: RouteTimingPoint[];
 }
 
 export interface AutocompleteResponse {

@@ -29,6 +29,16 @@ export interface RoadMatrix {
   cells: (RoadLeg | null)[][];
 }
 
+/**
+ * Tiempo acumulado del proveedor al llegar al vértice `index` del trazado
+ * (ADR 0016). Permite repartir el tiempo según el tipo de vía en lugar de
+ * suponer velocidad uniforme.
+ */
+export interface RouteTimingPoint {
+  index: number;
+  seconds: number;
+}
+
 export interface RoadRoute {
   provider: RoutingProviderId;
   computedAt: string;
@@ -37,6 +47,48 @@ export interface RoadRoute {
   legs?: RoadLeg[];
   /** Trazado de la ruta para dibujarlo y para preseleccionar estaciones cercanas. */
   geometry: Coordinates[];
+  /**
+   * Perfil de tiempo sobre `geometry`, si el proveedor lo permite. Sin él se
+   * supone velocidad uniforme a lo largo del trazado.
+   */
+  timeline?: RouteTimingPoint[];
+}
+
+/**
+ * Un perfil solo se usa entero y coherente: empieza en el vértice 0 con 0 s,
+ * termina en el último vértice y no retrocede ni en posición ni en tiempo.
+ */
+export function isValidTimeline(
+  timeline: unknown,
+  geometryLength: number,
+): timeline is RouteTimingPoint[] {
+  if (!Array.isArray(timeline) || timeline.length < 2) return false;
+  let previous: RouteTimingPoint | null = null;
+  for (const point of timeline as unknown[]) {
+    if (typeof point !== "object" || point === null) return false;
+    const { index, seconds } = point as Record<string, unknown>;
+    if (
+      typeof index !== "number" ||
+      typeof seconds !== "number" ||
+      !Number.isInteger(index) ||
+      !Number.isFinite(seconds) ||
+      index < 0 ||
+      index >= geometryLength ||
+      seconds < 0
+    ) {
+      return false;
+    }
+    if (previous && (index < previous.index || seconds < previous.seconds)) {
+      return false;
+    }
+    previous = { index, seconds };
+  }
+  const first = timeline[0] as RouteTimingPoint;
+  return (
+    first.index === 0 &&
+    first.seconds === 0 &&
+    previous!.index === geometryLength - 1
+  );
 }
 
 /** Proveedor con matriz: lo implementan los adaptadores directos de cada API. */

@@ -23,8 +23,14 @@ export interface TripVehicle {
   reserve: number;
   /** Mínimo al llegar; nunca inferior a `reserve`. */
   arrivalReserve: number;
-  /** Tiempo estimado de cada parada (entrar, repostar, pagar), sin el desvío. */
+  /** Parte fija de cada parada (entrar, pagar y salir), sin el desvío. */
   refuelSeconds: number;
+  /**
+   * Caudal del surtidor en la unidad del producto por minuto (ADR 0016). La
+   * parada dura `refuelSeconds` más lo que tarda en cargar lo comprado.
+   * null o ausente: la parada dura solo `refuelSeconds`.
+   */
+  refuelUnitsPerMinute?: number | null;
   /** Paradas máximas; null, sin límite propio (el motor aplica el suyo). */
   maxStops: number | null;
 }
@@ -46,6 +52,7 @@ export const TRIP_VEHICLE_LIMITS = {
   reserve: { min: 0, max: 100 },
   arrivalReserve: { min: 0, max: 250 },
   refuelSeconds: { min: 0, max: 3600 },
+  refuelUnitsPerMinute: { min: 1, max: 200 },
   // Igual que las paradas que admite la validación del Worker (ADR 0008).
   maxStops: { min: 0, max: 4, integer: true },
 } as const satisfies Record<string, InputLimit>;
@@ -106,6 +113,17 @@ export function validateTripVehicle(
     "refuelSeconds",
   ] as const) {
     const issue = checkLimit(field, vehicle[field], TRIP_VEHICLE_LIMITS[field]);
+    if (issue) issues.push(issue);
+  }
+  if (
+    vehicle.refuelUnitsPerMinute !== undefined &&
+    vehicle.refuelUnitsPerMinute !== null
+  ) {
+    const issue = checkLimit(
+      "refuelUnitsPerMinute",
+      vehicle.refuelUnitsPerMinute,
+      TRIP_VEHICLE_LIMITS.refuelUnitsPerMinute,
+    );
     if (issue) issues.push(issue);
   }
   if (vehicle.maxStops !== null) {

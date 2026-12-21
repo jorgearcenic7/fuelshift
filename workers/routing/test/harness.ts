@@ -115,9 +115,14 @@ function fakeGeoapify(initialMode: ProviderMode = "ok", roadFactor = 1.3) {
           const [latitude, longitude] = pair.split(",").map(Number);
           return { latitude, longitude };
         });
-      const parts = points
-        .slice(1)
-        .map((point, index) => leg(points[index], point));
+      // Un paso por tramo, como devuelve Geoapify sin `details` (ADR 0016).
+      const parts = points.slice(1).map((point, index) => ({
+        ...leg(points[index], point),
+        steps: [{ from_index: 0, to_index: 1 }],
+      }));
+      for (const part of parts) {
+        (part.steps[0] as Record<string, number>).time = part.time;
+      }
       const distance = parts.reduce((sum, part) => sum + part.distance, 0);
       const time = parts.reduce((sum, part) => sum + part.time, 0);
       charged += points.length - 1 + Math.floor(distance / 500_000);

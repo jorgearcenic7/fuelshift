@@ -1,4 +1,8 @@
-import { isRefuelFuel, type RefuelFuel } from "@/domain/refuel/economics";
+import {
+  isRefuelFuel,
+  quantityUnit,
+  type RefuelFuel,
+} from "@/domain/refuel/economics";
 import { FUEL_LABELS, type FuelCode } from "@/domain/stations";
 import { DEFAULT_MIN_USEFUL_PURCHASE } from "@/domain/trip-plan/usefulness";
 import {
@@ -28,8 +32,16 @@ export interface RouteVehicle {
   avoidSmallStops: boolean;
 }
 
-/** Tiempo estimado de cada parada (entrar, repostar y pagar), sin el desvío. */
-const ROUTE_REFUEL_SECONDS = 5 * 60;
+/**
+ * Tiempo de cada parada, sin el desvío (ADR 0016). Supuestos de FuelShift, no
+ * datos oficiales:
+ * - productos en litros: 4 min fijos (entrar, pagar y salir) más el llenado a
+ *   35 L/min, el valor bajo de los surtidores habituales de turismos;
+ * - productos en kilos (GNC, GNL): sin un caudal fiable, 5 min fijos.
+ */
+export const ROUTE_REFUEL_BASE_SECONDS = 4 * 60;
+export const ROUTE_PUMP_LITRES_PER_MINUTE = 35;
+export const ROUTE_REFUEL_FIXED_SECONDS = 5 * 60;
 
 /** Umbral de la preferencia «evitar repostajes pequeños». */
 export const SMALL_STOP_THRESHOLD = DEFAULT_MIN_USEFUL_PURCHASE;
@@ -67,7 +79,15 @@ export function toTripVehicle(vehicle: RouteVehicle): TripVehicle {
     consumptionPer100Km: vehicle.consumptionPer100Km,
     reserve: vehicle.reserve,
     arrivalReserve: vehicle.reserve,
-    refuelSeconds: ROUTE_REFUEL_SECONDS,
+    ...(quantityUnit(vehicle.fuel) === "L"
+      ? {
+          refuelSeconds: ROUTE_REFUEL_BASE_SECONDS,
+          refuelUnitsPerMinute: ROUTE_PUMP_LITRES_PER_MINUTE,
+        }
+      : {
+          refuelSeconds: ROUTE_REFUEL_FIXED_SECONDS,
+          refuelUnitsPerMinute: null,
+        }),
     maxStops: null,
   };
 }

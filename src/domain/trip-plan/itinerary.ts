@@ -1,8 +1,10 @@
 import type { RoadLeg } from "@/domain/refuel/road-routing";
 import type { Coordinates, Station } from "@/domain/stations";
 import type { EdgeSource, PlanningEdge, PlanningGraph } from "./graph";
+import { planRests, type RestEvent } from "./rests";
 import {
   fuelForDistance,
+  stopSeconds,
   type FuelModel,
   type PlanCandidate,
 } from "./optimizer";
@@ -49,6 +51,7 @@ export interface ItineraryStop<T extends Station = Station> {
    * parada: con varias paradas no tiene por qué sumar el desvío total.
    */
   detour: RoadLeg | null;
+  /** Parte fija más lo que tarda el surtidor en cargar `purchase` (ADR 0016). */
   refuelSeconds: number;
 }
 
@@ -72,9 +75,16 @@ export interface Itinerary<T extends Station = Station> {
   key: string;
   stops: ItineraryStop<T>[];
   legs: ItineraryLeg[];
+  /** Conducción más paradas: lo que compara el optimizador. */
   totalSeconds: number;
   drivingSeconds: number;
   refuelSeconds: number;
+  /**
+   * Tiempo que añaden los descansos recomendados (ADR 0016). No entra en
+   * `totalSeconds` ni cambia la elección de paradas.
+   */
+  restSeconds: number;
+  rests: RestEvent[];
   /** Conducción adicional respecto al trayecto directo; puede ser 0. */
   extraDrivingSeconds: number;
   distanceMeters: number;
@@ -206,7 +216,7 @@ export function describeItinerary<T extends Station>(
       departureFuel: fuel,
       arrivalRangeMeters: range(arrivalFuel),
       detour: detours[stop.node] ?? null,
-      refuelSeconds: model.refuelSeconds,
+      refuelSeconds: stopSeconds(model, stop.purchase),
     };
   });
   const lastLeg = legs[legs.length - 1];
@@ -231,7 +241,14 @@ export function describeItinerary<T extends Station>(
     (sum, leg) => sum + leg.durationSeconds,
     0,
   );
-  const refuelSeconds = stops.length * model.refuelSeconds;
+  const refuelSeconds = stops.reduce(
+    (sum, stop) => sum + stop.refuelSeconds,
+    0,
+  );
+  const rests = planRests(
+    legs,
+    stops.map((stop) => stop.refuelSeconds),
+  );
   const consumed = legs.reduce((sum, leg) => sum + leg.fuel, 0);
   const direct = graph.direct;
   const directFuel = direct
@@ -245,6 +262,8 @@ export function describeItinerary<T extends Station>(
     totalSeconds: drivingSeconds + refuelSeconds,
     drivingSeconds,
     refuelSeconds,
+    restSeconds: rests.extraSeconds,
+    rests: rests.events,
     // Con tramos de distinta procedencia la resta puede salir negativa por
     // redondeos; se acota a cero en lugar de presentarla como un atajo.
     extraDrivingSeconds: Math.max(

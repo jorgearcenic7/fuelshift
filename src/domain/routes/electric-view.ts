@@ -10,6 +10,7 @@ import {
   type RoutingErrorKind,
 } from "@/domain/refuel/road-routing";
 import type { FuelProfilePoint } from "@/domain/trip-plan/itinerary";
+import { planRests, type RestEvent } from "@/domain/trip-plan/rests";
 import { formatDuration, formatEuros } from "@/lib/format";
 import type { Coordinates } from "@/domain/stations";
 import {
@@ -186,6 +187,12 @@ export interface ElectricTimeBreakdown {
   directSeconds: number;
   extraDrivingSeconds: number;
   extraDistanceMeters: number;
+  /**
+   * Descansos recomendados (ADR 0016). Una recarga de 20 minutos o más ya
+   * cuenta como descanso; no cambian la elección de paradas.
+   */
+  restSeconds: number;
+  rests: RestEvent[];
 }
 
 export function electricTimeBreakdown(
@@ -196,6 +203,10 @@ export function electricTimeBreakdown(
     values.reduce((total, value) => total + value, 0);
   const drivingSeconds = sum(alternative.legs.map((l) => l.durationSeconds));
   const direct = plan.session.route.leg;
+  const rests = planRests(
+    alternative.legs,
+    alternative.stops.map((s) => s.session.totalSeconds),
+  );
   return {
     drivingSeconds,
     chargingSeconds: sum(alternative.stops.map((s) => s.session.totalSeconds)),
@@ -211,6 +222,8 @@ export function electricTimeBreakdown(
       0,
       alternative.distanceMeters - direct.distanceMeters,
     ),
+    restSeconds: rests.extraSeconds,
+    rests: rests.events,
   };
 }
 

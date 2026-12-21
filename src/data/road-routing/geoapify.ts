@@ -1,6 +1,7 @@
 import {
   assertMatrixRequest,
   isValidCoordinates,
+  isValidTimeline,
   RoutingError,
   toRoadLeg,
   type RoadLeg,
@@ -8,6 +9,7 @@ import {
   type RoadMatrixRequest,
   type RoadRoute,
   type RoadMatrixProvider,
+  type RouteTimingPoint,
 } from "@/domain/refuel/road-routing";
 import type { Coordinates } from "@/domain/stations";
 
@@ -27,6 +29,11 @@ import { parseLineGeometry } from "./geometry";
  * Solo lo usa el intermediario de rutas (`workers/routing/`), que guarda la
  * clave como secreto y contabiliza cada llamada. El navegador nunca llama a
  * Geoapify directamente.
+ *
+ * Tiempos con tráfico típico (ADR 0016): `traffic=approximated` reduce la
+ * velocidad en las vías que suelen congestionarse. No es tráfico en directo ni
+ * depende de la hora de salida, y no figura entre los parámetros con recargo
+ * de la tabla de precios (consultada el 2026-12-21).
  */
 export interface GeoapifyConfig {
   baseUrl?: string;
@@ -37,6 +44,9 @@ export interface GeoapifyConfig {
 
 const PROVIDER = "geoapify" as const;
 const GEOAPIFY_MAX_MATRIX_CELLS = 1000;
+
+/** Modelo de velocidad de ruta y matriz: el mismo en ambas para no mezclar tiempos. */
+export const GEOAPIFY_TRAFFIC = "approximated";
 
 const lonLat = ({ latitude, longitude }: Coordinates) => [longitude, latitude];
 
@@ -60,9 +70,61 @@ function parseGeoapifyMatrix(
   });
 }
 
+/**
+ * Perfil de tiempo a partir de los pasos de cada tramo (`legs[].steps[]`, con
+ * `time` y `to_index` sobre el trazado de su tramo). Se devuelven sin
+ * `details`, así que no tienen recargo (ADR 0016). Ante cualquier dato
+ * incompleto se omite el perfil y el motor vuelve a la velocidad uniforme.
+ */
+function parseGeoapifyTimeline(
+  feature: Record<string, unknown>,
+  geometryLength: number,
+): RouteTimingPoint[] | undefined {
+  const properties = feature.properties as Record<string, unknown>;
+  const geometry = feature.geometry;
+  const rawLegs = properties.legs;
+  if (!Array.isArray(rawLegs) || !isRecord(geometry)) return undefined;
+  const lines =
+    geometry.type === "MultiLineString" && Array.isArray(geometry.coordinates)
+      ? geometry.coordinates
+      : geometry.type === "LineString" && rawLegs.length === 1
+        ? [geometry.coordinates]
+        : null;
+  if (!lines || lines.length !== rawLegs.length) return undefined;
+
+  const timeline: RouteTimingPoint[] = [{ index: 0, seconds: 0 }];
+  let offset = 0;
+  let elapsed = 0;
+  for (const [i, leg] of rawLegs.entries()) {
+    const line = lines[i];
+    if (!isRecord(leg) || !Array.isArray(leg.steps) || !Array.isArray(line)) {
+      return undefined;
+    }
+    for (const step of leg.steps) {
+      if (
+        !isRecord(step) ||
+        typeof step.time !== "number" ||
+        typeof step.to_index !== "number" ||
+        step.to_index < 0 ||
+        step.to_index >= line.length
+      ) {
+        return undefined;
+      }
+      elapsed += step.time;
+      timeline.push({ index: offset + step.to_index, seconds: elapsed });
+    }
+    offset += line.length;
+  }
+  const last = timeline[timeline.length - 1];
+  if (last.index !== geometryLength - 1) {
+    timeline.push({ index: geometryLength - 1, seconds: last.seconds });
+  }
+  return isValidTimeline(timeline, geometryLength) ? timeline : undefined;
+}
+
 function parseGeoapifyRoute(
   body: unknown,
-): Pick<RoadRoute, "leg" | "geometry" | "legs"> {
+): Pick<RoadRoute, "leg" | "geometry" | "legs" | "timeline"> {
   const feature =
     isRecord(body) && Array.isArray(body.features) ? body.features[0] : null;
   if (!isRecord(feature) || !isRecord(feature.properties)) {
@@ -90,10 +152,13 @@ function parseGeoapifyRoute(
     parsed.length > 0 && parsed.every((item) => item !== null)
       ? (parsed as RoadLeg[])
       : undefined;
+  const geometry = parseLineGeometry(feature.geometry, PROVIDER);
+  const timeline = parseGeoapifyTimeline(feature, geometry.length);
   return {
     leg,
     ...(legs ? { legs } : {}),
-    geometry: parseLineGeometry(feature.geometry, PROVIDER),
+    geometry,
+    ...(timeline ? { timeline } : {}),
   };
 }
 
@@ -125,6 +190,7 @@ export function createGeoapifyProvider(
           body: JSON.stringify({
             mode: "drive",
             type: "balanced",
+            traffic: GEOAPIFY_TRAFFIC,
             units: "metric",
             sources: request.sources.map((point) => ({ location: lonLat(point) })),
             targets: request.targets.map((point) => ({ location: lonLat(point) })),
@@ -160,6 +226,7 @@ export function createGeoapifyProvider(
       );
       url.searchParams.set("mode", "drive");
       url.searchParams.set("type", "balanced");
+      url.searchParams.set("traffic", GEOAPIFY_TRAFFIC);
       url.searchParams.set("intermediate_waypoint_mode", "stopover");
       url.searchParams.set("units", "metric");
       const body = await requestJson(

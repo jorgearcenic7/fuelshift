@@ -61,6 +61,12 @@ import {
 import { standardLabel } from "@/domain/charging";
 import { NO_DC_TIME_NOTICE } from "@/domain/electric-trip-plan/charging";
 import { spentCredits, validationsUsed } from "@/domain/trip-plan/credits";
+import { REST_POLICY, type RestEvent } from "@/domain/trip-plan/rests";
+import {
+  ROUTE_PUMP_LITRES_PER_MINUTE,
+  ROUTE_REFUEL_BASE_SECONDS,
+  ROUTE_REFUEL_FIXED_SECONDS,
+} from "@/domain/routes/vehicle";
 import type { ElectricLabels } from "./use-electric-plan";
 
 // Contenido del panel del viaje con el planificador de varias paradas,
@@ -526,6 +532,11 @@ export function ElectricTripDetails({
           />
         </dl>
       ) : null}
+      <RestAdvice
+        rests={times.rests}
+        restSeconds={times.restSeconds}
+        totalSeconds={times.drivingSeconds + times.chargingSeconds}
+      />
       <EnergyCostSummary
         stops={selected.stops.length}
         purchasedEuros={selected.purchasedCostEuros}
@@ -997,6 +1008,69 @@ function ItineraryTimeline({
   );
 }
 
+/** Supuesto de duración de cada repostaje (ADR 0016), según la unidad del producto. */
+function refuelAssumption(unit: string): string {
+  return unit === "L"
+    ? `Repostaje: ${formatDuration(ROUTE_REFUEL_BASE_SECONDS)} por parada más el llenado a ${formatCount(ROUTE_PUMP_LITRES_PER_MINUTE)} L/min.`
+    : `Repostaje estimado en ${formatDuration(ROUTE_REFUEL_FIXED_SECONDS)} por parada.`;
+}
+
+/**
+ * Descansos recomendados por la DGT (ADR 0016). Se muestran aparte: no
+ * cambian las paradas elegidas ni el tiempo que comparan las estrategias.
+ */
+function RestAdvice({
+  rests,
+  restSeconds,
+  totalSeconds,
+}: {
+  rests: readonly RestEvent[];
+  restSeconds: number;
+  totalSeconds: number;
+}) {
+  if (rests.length === 0) return null;
+  const restMinutes = formatDuration(REST_POLICY.restSeconds);
+  return (
+    <section
+      className="bg-mist/70 text-ink-2 rounded-2xl px-4 py-3 text-[0.8125rem] leading-5"
+      aria-label="Descansos recomendados"
+      data-trip-rests
+    >
+      <p>
+        <strong className="text-ink font-extrabold">
+          Con descansos: {formatDuration(totalSeconds + restSeconds)}
+        </strong>{" "}
+        <span className="num">(+{formatDuration(restSeconds)})</span>
+      </p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        {rests.map((rest) =>
+          rest.kind === "stop" ? (
+            <li key={`stop-${rest.stop}`}>
+              Aprovecha la parada {rest.stop} para descansar: alárgala{" "}
+              <span className="num">{formatDuration(rest.extraSeconds)}</span>.
+            </li>
+          ) : (
+            <li key={`road-${rest.drivenSeconds}`}>
+              Descanso de <span className="num">{restMinutes}</span> en ruta,
+              hacia el km{" "}
+              <span className="num">
+                {formatCount(Math.round(rest.drivenMeters / 1000))}
+              </span>{" "}
+              (tras{" "}
+              <span className="num">{formatDuration(rest.drivenSeconds)}</span>{" "}
+              al volante).
+            </li>
+          ),
+        )}
+      </ul>
+      <p className="text-muted mt-1 text-xs">
+        La DGT recomienda parar cada 2 horas o 200 km al menos {restMinutes}.
+        Una parada de {restMinutes} o más ya cuenta como descanso.
+      </p>
+    </section>
+  );
+}
+
 function Metric({
   label,
   value,
@@ -1045,7 +1119,7 @@ function TripTotals({
       <Metric
         label="Paradas"
         value={formatDuration(itinerary.refuelSeconds)}
-        hint={`${formatCount(itinerary.stops.length)} × ${formatDuration(itinerary.stops[0]?.refuelSeconds ?? 0)}`}
+        hint={`${formatCount(itinerary.stops.length)} ${itinerary.stops.length === 1 ? "parada" : "paradas"}, con el llenado`}
       />
       <Metric
         label="Frente a la referencia"
@@ -1478,6 +1552,12 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
         <TripTotals plan={plan} alternative={selected} />
       ) : null}
 
+      <RestAdvice
+        rests={itinerary.rests}
+        restSeconds={itinerary.restSeconds}
+        totalSeconds={itinerary.totalSeconds}
+      />
+
       <EnergyCostSummary
         stops={itinerary.stops.length}
         purchasedEuros={itinerary.outlay}
@@ -1530,13 +1610,13 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
         </p>
         <p>
           <strong className="text-ink-2">Rutas</strong>: consulta{" "}
-          {formatRetrievedAt(plan.route.computedAt)}.{" "}
+          {formatRetrievedAt(plan.route.computedAt)}, con tráfico típico (no en
+          directo).{" "}
           <ClockIcon
             className="inline size-3 align-[-1px]"
             aria-hidden="true"
           />{" "}
-          {vocabulary.stopName} estimado en{" "}
-          {formatDuration(itinerary.stops[0]?.refuelSeconds ?? 300)} por parada.
+          {refuelAssumption(vocabulary.unit)}
         </p>
         <GeoapifyAttribution className="" />
       </div>

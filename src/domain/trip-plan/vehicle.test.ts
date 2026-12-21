@@ -18,6 +18,21 @@ const vehicle: TripVehicle = {
 };
 
 describe("validateTripVehicle", () => {
+  it("valida el caudal del surtidor si se indica (ADR 0016)", () => {
+    for (const rate of [null, undefined, 1, 35, 200]) {
+      expect(
+        validateTripVehicle({ ...vehicle, refuelUnitsPerMinute: rate }),
+      ).toEqual([]);
+    }
+    for (const rate of [0, 201, Number.NaN]) {
+      expect(
+        validateTripVehicle({ ...vehicle, refuelUnitsPerMinute: rate }).map(
+          (issue) => issue.field,
+        ),
+      ).toEqual(["refuelUnitsPerMinute"]);
+    }
+  });
+
   it("acepta un vehículo coherente", () => {
     expect(validateTripVehicle(vehicle)).toEqual([]);
     expect(validateTripVehicle({ ...vehicle, maxStops: 3 })).toEqual([]);

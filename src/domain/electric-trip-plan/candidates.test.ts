@@ -328,3 +328,48 @@ describe("grafo eléctrico del corredor", () => {
     ).toThrow();
   });
 });
+
+describe("perfil de tiempo del trazado en el grafo eléctrico (ADR 0016)", () => {
+  it("usa el perfil del proveedor para repartir el tiempo entre recargas", () => {
+    // 300 km: los primeros 150 km en 2 h (lento) y los otros 150 en 1 h.
+    const geometry = Array.from({ length: 3 }, (_, i) => ({
+      latitude: 40,
+      longitude: -4 + i * 1.5,
+    }));
+    const base: RoadRoute = {
+      ...route,
+      leg: { distanceMeters: 300_000, durationSeconds: 3 * 3600 },
+      geometry,
+    };
+    const profiled: RoadRoute = {
+      ...base,
+      timeline: [
+        { index: 0, seconds: 0 },
+        { index: 1, seconds: 2 * 3600 },
+        { index: 2, seconds: 3 * 3600 },
+      ],
+    };
+    const a = candidate("A", 100);
+    const b = candidate("B", 200);
+    const legs = {
+      toSite: [
+        { distanceMeters: 100_000, durationSeconds: 4800 },
+        { distanceMeters: 200_000, durationSeconds: 8400 },
+      ],
+      fromSite: [
+        { distanceMeters: 200_000, durationSeconds: 6000 },
+        { distanceMeters: 100_000, durationSeconds: 2400 },
+      ],
+    };
+    const between = (r: RoadRoute) =>
+      buildElectricGraph(r, [a, b], legs).graph.between[0][1]!.durationSeconds;
+    // Con perfil, A → B es 1 h, igual que dicen las matrices. Con velocidad
+    // uniforme el reparto sobrestima la ida a B en 20 min.
+    expect(between(profiled)).toBeCloseTo(3600, 0);
+    expect(between(base)).toBeCloseTo(4800, 0);
+    expect(
+      buildElectricGraph(profiled, [a, b], legs).graph.fromOrigin[0]!
+        .durationSeconds,
+    ).toBe(4800);
+  });
+});

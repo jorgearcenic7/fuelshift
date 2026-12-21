@@ -22,9 +22,12 @@ import type { PlanningEdge, PlanningGraph } from "./graph";
  * - la reserva es constante y se resta de la capacidad;
  * - el combustible inicial actúa como una compra gratuita en el origen;
  * - la reserva de llegada se suma a la necesidad del último tramo;
- * - el tiempo y los desvíos dependen solo de la secuencia de paradas, no de los
- *   litros: el lema reparte las compras de una secuencia fija sin alterar su
- *   tiempo, y la frontera de Pareto se forma sobre secuencias;
+ * - el tiempo y los desvíos dependen solo de la secuencia de paradas, no del
+ *   reparto de los litros: cada parada suma una parte fija y lo que tarda el
+ *   surtidor en cargar lo comprado (ADR 0016), y lo comprado en total en una
+ *   secuencia es fijo (consumo + reserva de llegada − combustible inicial). El
+ *   lema reparte las compras sin alterar ese total, y la frontera de Pareto se
+ *   forma sobre secuencias;
  * - quitar una parada que no compra nada no empeora coste ni tiempo si los
  *   tramos cumplen la desigualdad triangular (el modelo de corredor la cumple;
  *   los datos reales del proveedor, casi siempre). Por eso cada parada debe
@@ -41,9 +44,20 @@ export interface FuelModel {
   arrivalReserve: number;
   consumptionPer100Km: number;
   initialFuel: number;
+  /** Parte fija de cada parada. */
   refuelSeconds: number;
+  /** Caudal del surtidor por minuto; null o ausente, sin parte variable. */
+  refuelUnitsPerMinute?: number | null;
   /** null: sin límite propio. */
   maxStops: number | null;
+}
+
+/** Duración de una parada que compra `purchase` (litros o kilos). */
+export function stopSeconds(model: FuelModel, purchase: number): number {
+  const rate = model.refuelUnitsPerMinute;
+  return rate
+    ? model.refuelSeconds + (purchase / rate) * 60
+    : model.refuelSeconds;
 }
 
 export interface PlannedStop {
@@ -334,7 +348,8 @@ export function optimizeRefuelling(
         stats.labels += 1;
         const departure = (edge: PlanningEdge, purchase: number) => ({
           cost: label.cost + purchase * price,
-          time: label.time + model.refuelSeconds + edge.durationSeconds,
+          time:
+            label.time + stopSeconds(model, purchase) + edge.durationSeconds,
           distance: label.distance + edge.distanceMeters,
           prev: label,
           purchaseAtPrev: purchase,
