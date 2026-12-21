@@ -21,7 +21,7 @@ import {
   validateSource,
 } from "./static-dataset.mjs";
 
-export const SNAPSHOT_LIMIT = 64 * 1024 * 1024;
+const SNAPSHOT_LIMIT = 64 * 1024 * 1024;
 const allowed = (file) =>
   (/^(?:miteco|recarga|historico|historico-miteco)\/[a-zA-Z0-9_./-]+\.json$/.test(
     file,

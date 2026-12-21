@@ -55,10 +55,7 @@ export type ProviderMode =
   | "503-then-ok"
   | "hang";
 
-export function fakeGeoapify(
-  initialMode: ProviderMode = "ok",
-  roadFactor = 1.3,
-) {
+function fakeGeoapify(initialMode: ProviderMode = "ok", roadFactor = 1.3) {
   let mode = initialMode;
   /** Cómo devuelve los tramos la ruta simulada: completos, ausentes o incompletos. */
   let legsMode: "ok" | "missing" | "short" = "ok";

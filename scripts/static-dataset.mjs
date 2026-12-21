@@ -18,7 +18,7 @@ import {
 } from "./charging-dataset.mjs";
 import { validatePublishedManifest } from "./fetch-published-manifest.mjs";
 
-export const SOURCE_LIMIT = 32 * 1024 * 1024;
+const SOURCE_LIMIT = 32 * 1024 * 1024;
 export const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const json = (bytes) => JSON.parse(bytes.toString("utf8"));
 const fail = (message) => {

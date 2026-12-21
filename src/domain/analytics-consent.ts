@@ -12,7 +12,7 @@ export type AnalyticsChoice = "granted" | "denied";
 /** Clave del almacenamiento local, propia de FuelShift. */
 export const ANALYTICS_CONSENT_KEY = "fuelshift.analitica";
 /** Cambiar la versión invalida las elecciones anteriores (p. ej., si cambia la finalidad). */
-export const ANALYTICS_CONSENT_VERSION = 1;
+const ANALYTICS_CONSENT_VERSION = 1;
 const DAY_MS = 86_400_000;
 /** 24 meses, contados por exceso como 730 días. */
 export const ANALYTICS_CONSENT_MAX_AGE_MS = 730 * DAY_MS;

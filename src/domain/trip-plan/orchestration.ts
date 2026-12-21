@@ -86,7 +86,7 @@ export interface PlanEnvelope<T> {
   credits: CreditLedger;
 }
 
-export function assertSameProvider(
+function assertSameProvider(
   expected: RoutingProviderId,
   actual: RoutingProviderId,
 ): void {

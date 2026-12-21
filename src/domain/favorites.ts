@@ -5,7 +5,7 @@
 import { CHARGING_KEY_PREFIX } from "./charging";
 
 export const FAVORITES_KEY = "fuelshift.favoritos";
-export const FAVORITES_VERSION = 1;
+const FAVORITES_VERSION = 1;
 export const MAX_FAVORITES = 100;
 
 /** Identificador de gasolinera de MITECO: solo dígitos. */

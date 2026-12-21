@@ -9,7 +9,7 @@ export const MAX_BATCH_BYTES = 4096;
  * No evita que una avalancha consuma peticiones de la cuota diaria compartida
  * (cada invocación cuenta igual); acota escrituras en Analytics Engine y CPU.
  */
-export const MAX_BATCHES_PER_MINUTE = 120;
+const MAX_BATCHES_PER_MINUTE = 120;
 
 export interface IsolateBudget {
   take(): boolean;

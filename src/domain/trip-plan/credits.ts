@@ -13,7 +13,7 @@
  */
 const SURCHARGE_METERS = 500_000;
 
-export const surcharge = (meters: number) =>
+const surcharge = (meters: number) =>
   Math.floor(Math.max(0, meters) / SURCHARGE_METERS);
 
 export function routeCredits(

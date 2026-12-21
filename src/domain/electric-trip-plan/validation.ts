@@ -1,5 +1,5 @@
 /** Validación de magnitudes del dominio; nunca convierte unidades implícitamente. */
-export function finite(value: number, field: string): number {
+function finite(value: number, field: string): number {
   if (!Number.isFinite(value))
     throw new RangeError(`${field}: valor no finito`);
   return value;

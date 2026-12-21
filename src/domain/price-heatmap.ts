@@ -8,9 +8,9 @@ import { getStationPrice, type FuelCode, type Station } from "./stations";
 export const HEATMAP_SIGMA_KM = 8;
 const CUTOFF_KM = 3 * HEATMAP_SIGMA_KM;
 /** Unos 5 km por píxel; MapLibre interpola entre píxeles al dibujar. */
-export const HEATMAP_STEP_DEGREES = 0.05;
+const HEATMAP_STEP_DEGREES = 0.05;
 /** Peso acumulado mínimo para considerar que un píxel tiene datos. */
-export const MIN_COVERAGE = 0.1;
+const MIN_COVERAGE = 0.1;
 /** Solo los píxeles con cobertura suficiente fijan la escala de color. */
 const SCALE_COVERAGE = 0.5;
 /**
@@ -18,7 +18,7 @@ const SCALE_COVERAGE = 0.5;
  * 5 %, territorios pequeños y mucho más baratos (Canarias, Ceuta y Melilla)
  * saturan en verde sin desplazar la escala del resto de España.
  */
-export const SCALE_PERCENTILES = { low: 0.05, high: 0.95 } as const;
+const SCALE_PERCENTILES = { low: 0.05, high: 0.95 } as const;
 
 const KM_PER_DEGREE_LATITUDE = 110.57;
 const KM_PER_DEGREE_LONGITUDE_AT_EQUATOR = 111.32;

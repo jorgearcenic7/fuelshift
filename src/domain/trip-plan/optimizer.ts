@@ -109,7 +109,7 @@ export interface OptimizerOptions {
   engineMaxStops?: number;
 }
 
-export const DEFAULT_MAX_LABELS_PER_STATE = 48;
+const DEFAULT_MAX_LABELS_PER_STATE = 48;
 
 /** Holguras numéricas; los desempates prácticos se aplican en `strategies.ts`. */
 const FUEL_EPSILON = 1e-9;

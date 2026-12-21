@@ -31,7 +31,7 @@ export const HEAT_GRADIENT_CSS = `linear-gradient(to right, ${HEAT_COLOR_STOPS.j
 
 // Gasolineras, cargadores, grupos y selección comparten fuente (energy-layers.ts).
 export const STATION_LAYER_IDS = ENERGY_LAYER_IDS;
-export const HEAT_LAYER_IDS = HEATMAP_REGIONS.map(
+const HEAT_LAYER_IDS = HEATMAP_REGIONS.map(
   (region) => `price-heat-${region.id}`,
 );
 

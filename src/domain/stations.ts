@@ -97,7 +97,7 @@ export function getStationPrice(
 const searchTextCache = new WeakMap<Station, string>();
 
 /** Rótulo, dirección, localidad, municipio, provincia y código postal. */
-export function stationSearchText(station: Station): string {
+function stationSearchText(station: Station): string {
   let text = searchTextCache.get(station);
   if (text === undefined) {
     text = normalizeQuery(
@@ -200,10 +200,7 @@ export interface MapBounds {
   north: number;
 }
 
-export function isWithinBounds(
-  location: Coordinates,
-  bounds: MapBounds,
-): boolean {
+function isWithinBounds(location: Coordinates, bounds: MapBounds): boolean {
   return (
     location.latitude >= bounds.south &&
     location.latitude <= bounds.north &&

@@ -250,7 +250,7 @@ export function ChargingFilterFields({
 }
 
 /** Marca de la lista con el color de la clase de potencia del mapa. */
-export function ChargingMark({ kw }: { kw: number }) {
+function ChargingMark({ kw }: { kw: number }) {
   return (
     <span
       className="charging-mark charging-mark-sm"

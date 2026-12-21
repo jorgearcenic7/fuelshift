@@ -13,7 +13,7 @@ import {
 // gasolineras numeradas por ahorro neto con el color de su rentabilidad.
 // Los colores coinciden con las etiquetas del panel (globals.css).
 
-export const REFUEL_SOURCE = "refuel";
+const REFUEL_SOURCE = "refuel";
 export const EMPTY_REFUEL: RefuelFeatureCollection = {
   type: "FeatureCollection",
   features: [],

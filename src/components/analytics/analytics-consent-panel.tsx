@@ -22,7 +22,7 @@ const STATE_LABEL: Record<AnalyticsChoice, string> = {
 };
 
 /** Qué se mide, según los servicios que configura el build. */
-export function analyticsPurposeText(
+function analyticsPurposeText(
   webAnalytics = webAnalyticsToken() !== null,
   events = analyticsServiceConfig() !== null,
 ): string {

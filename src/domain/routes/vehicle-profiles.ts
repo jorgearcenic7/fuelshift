@@ -57,7 +57,7 @@ export type StoredProfilesStatus =
   | "corrupt"
   | "future";
 
-export const VEHICLE_PROFILES_VERSION = 2;
+const VEHICLE_PROFILES_VERSION = 2;
 export const MAX_VEHICLE_PROFILES = 10;
 export const PROFILE_NAME_MAX_LENGTH = 40;
 export const DEFAULT_COMBUSTION_NAME = "Mi coche";
@@ -70,7 +70,7 @@ export const DEFAULT_ELECTRIC_DEPARTURE = 0.8;
 
 const PROFILE_ID = /^[\w-]{1,40}$/;
 
-export function defaultVehicleProfiles(
+function defaultVehicleProfiles(
   combustion: RouteVehicle = DEFAULT_ROUTE_VEHICLE,
 ): VehicleProfiles {
   return {

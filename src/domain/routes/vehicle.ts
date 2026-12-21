@@ -29,7 +29,7 @@ export interface RouteVehicle {
 }
 
 /** Tiempo estimado de cada parada (entrar, repostar y pagar), sin el desvío. */
-export const ROUTE_REFUEL_SECONDS = 5 * 60;
+const ROUTE_REFUEL_SECONDS = 5 * 60;
 
 /** Umbral de la preferencia «evitar repostajes pequeños». */
 export const SMALL_STOP_THRESHOLD = DEFAULT_MIN_USEFUL_PURCHASE;

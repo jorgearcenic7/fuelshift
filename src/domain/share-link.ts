@@ -8,8 +8,8 @@ import {
   isInstallationKey,
 } from "./favorites";
 
-export const SHARE_FUEL_PARAM = "gasolinera";
-export const SHARE_CHARGING_PARAM = "cargador";
+const SHARE_FUEL_PARAM = "gasolinera";
+const SHARE_CHARGING_PARAM = "cargador";
 
 export type ShareTarget =
   | { kind: "none" }

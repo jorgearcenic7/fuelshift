@@ -13,7 +13,7 @@ import { useEffect, useRef } from "react";
 const SCRIPT_URL =
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 /** Sin respuesta del script en este tiempo, se ofrece reintentar. */
-export const TURNSTILE_LOAD_TIMEOUT_MS = 10_000;
+const TURNSTILE_LOAD_TIMEOUT_MS = 10_000;
 
 interface TurnstileApi {
   render: (

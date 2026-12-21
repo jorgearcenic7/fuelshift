@@ -36,11 +36,11 @@ export interface GeoapifyConfig {
 }
 
 const PROVIDER = "geoapify" as const;
-export const GEOAPIFY_MAX_MATRIX_CELLS = 1000;
+const GEOAPIFY_MAX_MATRIX_CELLS = 1000;
 
 const lonLat = ({ latitude, longitude }: Coordinates) => [longitude, latitude];
 
-export function parseGeoapifyMatrix(
+function parseGeoapifyMatrix(
   body: unknown,
   rows: number,
   columns: number,
@@ -60,7 +60,7 @@ export function parseGeoapifyMatrix(
   });
 }
 
-export function parseGeoapifyRoute(
+function parseGeoapifyRoute(
   body: unknown,
 ): Pick<RoadRoute, "leg" | "geometry" | "legs"> {
   const feature =
@@ -185,7 +185,7 @@ export interface AutocompleteSuggestion {
 }
 
 /** Resultados de `format=json`: `results[].formatted`, `lat` y `lon`. */
-export function parseGeoapifyAutocomplete(
+function parseGeoapifyAutocomplete(
   body: unknown,
   limit: number,
 ): AutocompleteSuggestion[] {

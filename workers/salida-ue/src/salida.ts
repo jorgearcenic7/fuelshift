@@ -9,12 +9,12 @@ import type { Env, Fetcher } from "./types";
  * Solo se reenvían las rutas oficiales que usa el pipeline; no es un proxy abierto.
  */
 export const OFFICIAL_ORIGIN = "https://energia.serviciosmin.gob.es";
-export const PROBE_PATH = "/sonda";
+const PROBE_PATH = "/sonda";
 export const PROBE_TARGET = `${OFFICIAL_ORIGIN}/ServiciosRestCarburantes/PreciosCarburantes/help`;
-export const PROBE_TIMEOUT_MS = 20_000;
+const PROBE_TIMEOUT_MS = 20_000;
 export const PROBE_CACHE_MS = 60_000;
 export const MAX_REQUEST_BODY_BYTES = 64 * 1024;
-export const MIN_TOKEN_LENGTH = 32;
+const MIN_TOKEN_LENGTH = 32;
 const INTERNAL_ORIGIN = "https://salida-ue.internal";
 const OBJECT_NAME = "salida-ue";
 
@@ -24,7 +24,7 @@ interface AllowedRoute {
 }
 
 /** Carburantes (actual e histórico) y la exportación pública de RIPREE. */
-export const ALLOWED_ROUTES: readonly AllowedRoute[] = [
+const ALLOWED_ROUTES: readonly AllowedRoute[] = [
   {
     method: "GET",
     matches: (path) =>

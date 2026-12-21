@@ -18,7 +18,7 @@ import {
 // icono (rayo) y color (violeta por potencia), no solo por color: el verde-
 // amarillo-rojo queda reservado al precio de los carburantes.
 
-export const ENERGY_SOURCE = "stations";
+const ENERGY_SOURCE = "stations";
 
 /**
  * Último zoom agrupado. Con 13, a nivel de barrio ya se ven las instalaciones
@@ -33,9 +33,9 @@ export const CLUSTER_RADIUS = 56;
 /** Zoom a partir del cual cada gasolinera suelta muestra su precio. */
 export const PRICE_LABEL_MIN_ZOOM = 13;
 
-export const CHARGING_COLORS = ["#7b5cc4", "#5a37a6", "#3b1d7d"] as const;
+const CHARGING_COLORS = ["#7b5cc4", "#5a37a6", "#3b1d7d"] as const;
 /** Clúster formado solo por cargadores y marca de recarga de los mixtos. */
-export const CHARGING_CLUSTER_COLOR = "#4a2b94";
+const CHARGING_CLUSTER_COLOR = "#4a2b94";
 const NAVY = "#14406f";
 const BRAND = "#1f62b0";
 const FONT_BOLD = ["Noto Sans Bold"];
@@ -45,12 +45,8 @@ const isCharging: ExpressionSpecification = ["==", ["get", "kind"], "charging"];
 const clustered: ExpressionSpecification = ["has", "point_count"];
 const unclustered: ExpressionSpecification = ["!", clustered];
 
-export const FUEL_POINT_FILTER: ExpressionSpecification = [
-  "all",
-  unclustered,
-  isFuel,
-];
-export const CHARGING_POINT_FILTER: ExpressionSpecification = [
+const FUEL_POINT_FILTER: ExpressionSpecification = ["all", unclustered, isFuel];
+const CHARGING_POINT_FILTER: ExpressionSpecification = [
   "all",
   unclustered,
   isCharging,
@@ -177,21 +173,6 @@ export function chargingFeatures(
   });
 }
 
-/**
- * GeoJSON común. No incluye la selección (va en un filtro de capa): elegir una
- * instalación no reconstruye ni reenvía los 24 000 puntos.
- */
-export function toEnergyGeoJson(
-  stations: readonly StationResult[],
-  fuel: FuelCode,
-  chargers: readonly ChargingSiteSummary[],
-): EnergyFeatureCollection {
-  return combineFeatures(
-    fuelFeatures(stations, fuel),
-    chargingFeatures(chargers),
-  );
-}
-
 export function combineFeatures(
   fuel: readonly EnergyFeature[],
   charging: readonly EnergyFeature[],
@@ -220,7 +201,7 @@ export function selectionFilters(
 }
 
 /** Recuento compacto en español: 1234 y 12.345 (sin la «k» inglesa). */
-export function countText(property: string): ExpressionSpecification {
+function countText(property: string): ExpressionSpecification {
   return ["number-format", ["get", property], { locale: "es-ES" }];
 }
 
@@ -266,7 +247,7 @@ function fuelRadius(extra: number): ExpressionSpecification {
 }
 
 /** Capas de grupos: total, anillo de recarga, cuadrado de solo recarga. */
-export function clusterLayers(): LayerSpecification[] {
+function clusterLayers(): LayerSpecification[] {
   return [
     // Halo translúcido bajo cada clúster con gasolineras para darle profundidad.
     {
@@ -392,7 +373,7 @@ export function clusterLayers(): LayerSpecification[] {
 }
 
 /** Gasolineras sueltas: halo oscuro fino y círculo con el color del precio. */
-export function fuelPointLayers(
+function fuelPointLayers(
   priceColor: string | ExpressionSpecification,
 ): LayerSpecification[] {
   return [
@@ -423,7 +404,7 @@ export function fuelPointLayers(
 }
 
 /** Cargadores sueltos: icono por potencia, halo de paso del ratón. */
-export function chargingPointLayers(): LayerSpecification[] {
+function chargingPointLayers(): LayerSpecification[] {
   return [
     // Paso del ratón (feature-state: sin reconstruir datos).
     {
@@ -468,7 +449,7 @@ export function chargingPointLayers(): LayerSpecification[] {
  * Instalación elegida, por encima del resto: halo azul con contorno marino y
  * el marcador ampliado. Sin transiciones, también con movimiento reducido.
  */
-export function selectionLayers(
+function selectionLayers(
   priceColor: string | ExpressionSpecification,
 ): LayerSpecification[] {
   const filters = selectionFilters(null);
@@ -523,7 +504,7 @@ export function selectionLayers(
 }
 
 /** Capas superiores: aviso de potencia y precio junto a cada gasolinera. */
-export function overlayLayers(): LayerSpecification[] {
+function overlayLayers(): LayerSpecification[] {
   return [
     // Aviso de potencia declarada incoherente: un punto ámbar con borde blanco
     // en la esquina del icono. El color y la potencia del icono siguen siendo
@@ -671,7 +652,7 @@ function drawClusterBolt(pixelRatio: number): ImageData {
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-export function addChargingImages(map: MapLibreMap) {
+function addChargingImages(map: MapLibreMap) {
   const pixelRatio = Math.max(2, Math.ceil(window.devicePixelRatio || 1));
   const add = (name: string, draw: () => ImageData) => {
     if (!map.hasImage(name)) map.addImage(name, draw(), { pixelRatio });

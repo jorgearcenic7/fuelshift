@@ -3,11 +3,11 @@
 import { boundedGet, checkDate } from "./static-dataset.mjs";
 
 export const ARTIFACT_BUDGET = 300_000_000;
-export const ARTIFACT_LIMITS = {
+const ARTIFACT_LIMITS = {
   "ripree-dataset": 32 * 1024 * 1024,
   "energy-snapshot": 64 * 1024 * 1024,
 };
-export const WORKFLOWS = {
+const WORKFLOWS = {
   "ripree-dataset": ".github/workflows/update-ripree.yml",
   "energy-snapshot": ".github/workflows/deploy-cloudflare.yml",
 };
