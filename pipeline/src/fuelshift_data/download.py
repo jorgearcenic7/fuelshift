@@ -75,11 +75,14 @@ class MitecoHttpClient:
     def __init__(
         self,
         *,
+        url: str = MITECO_STATIONS_URL,
         config: HttpClientConfig | None = None,
         opener: Callable[..., ResponseLike] = urlopen,
         sleeper: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] | None = None,
     ) -> None:
+        # Otra URL solo para el histórico oficial del mismo servicio (history_recovery).
+        self._url = url
         self._config = config or HttpClientConfig()
         self._opener = opener
         self._sleeper = sleeper
@@ -89,7 +92,7 @@ class MitecoHttpClient:
         """Realizar como máximo una petición correcta, reintentando solo fallos transitorios."""
 
         request = official_request(
-            MITECO_STATIONS_URL,
+            self._url,
             headers={"Accept": "application/json", "User-Agent": DEFAULT_USER_AGENT},
             method="GET",
         )
@@ -140,7 +143,7 @@ class MitecoHttpClient:
 
         return DownloadedDataset(
             content=content,
-            source_url=MITECO_STATIONS_URL,
+            source_url=self._url,
             retrieved_at=retrieved_at.astimezone(UTC),
             media_type=media_type,
         )

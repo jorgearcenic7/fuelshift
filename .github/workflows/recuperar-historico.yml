@@ -1,0 +1,156 @@
+name: Recuperar días del histórico diario
+
+# Reparación manual de huecos del histórico diario con el histórico oficial de
+# MITECO (docs/price-history.md#recuperar-días-sin-observación). Solo añade días
+# que falten; nunca sustituye una observación. El siguiente despliegue programado
+# publica los días recuperados en la web.
+on:
+  workflow_dispatch:
+    inputs:
+      desde:
+        description: Primer día a recuperar (AAAA-MM-DD)
+        required: true
+        type: string
+      hasta:
+        description: Último día a recuperar (AAAA-MM-DD), como mucho ayer
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Mismo grupo que el publicador: serializa los guardados en data/historico.
+concurrency:
+  group: cloudflare-pages-production
+  cancel-in-progress: false
+
+jobs:
+  recuperar:
+    name: recuperar-dias
+    if: github.ref == 'refs/heads/main' && vars.HISTORY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      delivered: ${{ steps.delivery.outputs.delivered }}
+    env:
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      PYTHONPATH: pipeline/src
+    steps:
+      - name: Obtener el repositorio
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Preparar Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.lock
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install -r requirements-dev.lock
+          npm ci
+
+      - name: Leer el histórico registrado
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/historico/diario"
+          git init --quiet "$RUNNER_TEMP/historico-git"
+          git -C "$RUNNER_TEMP/historico-git" fetch --quiet --depth=1 --no-tags \
+            "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/data/historico
+          git -C "$RUNNER_TEMP/historico-git" archive FETCH_HEAD diario \
+            | tar -x -C "$RUNNER_TEMP/historico"
+          echo "Días registrados: $(ls "$RUNNER_TEMP/historico/diario" | wc -l)"
+
+      # Las fechas llegan por variables de entorno, nunca interpoladas en el script.
+      - name: Recuperar cada día que falte
+        id: recover
+        env:
+          DESDE: ${{ inputs.desde }}
+          HASTA: ${{ inputs.hasta }}
+          # Salida UE para MITECO (docs/salida-ue.md).
+          FUELSHIFT_EGRESS_URL: ${{ vars.FUELSHIFT_EGRESS_URL }}
+          FUELSHIFT_EGRESS_TOKEN: ${{ secrets.FUELSHIFT_EGRESS_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          days="$(python -m fuelshift_data.history_recovery dias --desde "$DESDE" --hasta "$HASTA")"
+          for day in $days; do
+            if [[ -f "$RUNNER_TEMP/historico/diario/$day.json" ]]; then
+              echo "$day: ya tiene observación; no se toca."
+              continue
+            fi
+            python -m fuelshift_data.history_recovery descargar \
+              --fecha "$day" --output "$RUNNER_TEMP/miteco-$day"
+            node scripts/recover-history.mjs "$RUNNER_TEMP/miteco-$day" \
+              "$RUNNER_TEMP/historico/diario" "$RUNNER_TEMP/historico-entrega" "$day"
+            # Una petición cada pocos segundos: es una reparación, no una carga masiva.
+            sleep 5
+          done
+          recovered="$(find "$RUNNER_TEMP/historico-entrega" -name '*.json' 2> /dev/null | wc -l)"
+          echo "Días recuperados: $recovered"
+          echo "recovered=$recovered" >> "$GITHUB_OUTPUT"
+
+      - name: Entregar los días recuperados al guardado
+        id: upload
+        if: steps.recover.outputs.recovered != '0'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: historico-recuperado-${{ github.run_id }}
+          path: ${{ runner.temp }}/historico-entrega
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
+      - name: Confirmar la entrega
+        id: delivery
+        if: steps.upload.outcome == 'success'
+        run: echo "delivered=true" >> "$GITHUB_OUTPUT"
+
+  # Único job con permiso de escritura, igual que registrar-historico en el
+  # publicador: no instala dependencias ni recibe secretos.
+  registrar:
+    name: registrar-historico
+    needs: recuperar
+    if: needs.recuperar.outputs.delivered == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Obtener los scripts revisados de main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      - name: Obtener la rama de datos del histórico
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: data/historico
+          path: historico
+
+      - name: Preparar Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Recibir los días recuperados
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: historico-recuperado-${{ github.run_id }}
+          path: ${{ runner.temp }}/diario
+
+      - name: Guardar los días en data/historico
+        run: node app/scripts/history-git.mjs persist historico "$RUNNER_TEMP/diario"
