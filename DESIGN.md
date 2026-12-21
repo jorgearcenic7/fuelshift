@@ -27,6 +27,8 @@ manda.
 | ------------------------------------------------------- | ------------------------------------------ | -------------------------------------- |
 | `--accent` / `--accent-strong` / `--accent-soft`        | `#1f62b0` / `#174d8c` / `#e8f0fa`          | Acción principal, selección, recorrido |
 | `--navy`                                                | `#14406f`                                  | Marca, grupos de estaciones grandes    |
+| `--night` / `--night-muted`                             | `#0b1f3a` / `#9fb3c8`                      | Barra superior y pantalla de carga     |
+| `--brand-green`                                         | `#22c55e`                                  | Punto del logo y de la sección activa  |
 | `--ink` / `--ink-2` / `--muted`                         | `#0f1d2e` / `#2e4157` / `#55687d`          | Texto principal, secundario y auxiliar |
 | `--canvas` / `--surface` / `--mist` / `--line`          | `#fbfcfd` / `#fff` / `#eef2f6` / `#e4e9ef` | Fondos, superficies, rellenos y bordes |
 | `--positive` / `--positive-strong` / `--positive-soft`  | `#0c7a54` / `#0a6145` / `#e3f3ea`          | Ahorro, «Confirmado»                   |
@@ -40,6 +42,23 @@ manda.
 - **Sombras:** contorno de 1 px a 7 % más una sombra difusa desplazada; nunca brillos de color.
 - **Modos de accesibilidad:** con `prefers-contrast: more` los paneles pasan a blanco con
   contorno de tinta; con `prefers-reduced-transparency`, sin desenfoque.
+
+## Marca y navegación
+
+Rediseño con formato de aplicación: [ADR 0017](docs/decisions/0017-rediseno-formato-app.md).
+
+- **Logotipo** (`brand/`, fuente única): sobre claro, «Fuel» en `#0B1F3A` y «Shift» en
+  `#15A04A`; sobre oscuro, «Fuel» en blanco y «Shift» en `#34D399`, el verde del punto de
+  esa versión. El icono no cambia.
+- **El verde de la marca no significa «barato».** Solo va en el logotipo y en el punto de
+  la sección activa; el precio barato usa `--positive` y siempre lleva la cifra.
+- **Barra superior** azul noche (`--night`) con el logotipo oscuro. Secciones en
+  `--night-muted` (7,6:1) y la activa en blanco con el punto verde debajo. «Sugerencias»
+  es una píldora translúcida a la derecha.
+- **Barra inferior móvil** blanca: la pestaña activa lleva una píldora `--accent-soft`
+  tras el icono y el punto verde.
+- **Pantalla de carga** sobre `--night`, con el icono contorneado como en
+  `fuelshift-logo-dark.svg`; `theme-color` es `#0b1f3a`.
 
 ## Componentes del mapa
 

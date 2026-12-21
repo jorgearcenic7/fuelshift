@@ -29,7 +29,7 @@ export function FeedbackHeaderButton() {
   return (
     <button
       type="button"
-      className="press text-muted hover-fine:text-ink hover-fine:bg-mist inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl px-2.5 text-sm font-bold"
+      className="press hover-fine:bg-white/16 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-full bg-white/10 px-3 text-sm font-bold text-white"
       onClick={(event) => open({}, event.currentTarget)}
       aria-label="Sugerencias"
       aria-haspopup="dialog"
