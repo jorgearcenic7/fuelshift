@@ -17,6 +17,17 @@ Todos los cambios relevantes de FuelShift. El formato sigue
   publicada sigue siendo la URL oficial. Activación en
   [`docs/salida-ue.md`](docs/salida-ue.md).
 
+### Eliminado (limpieza, #108)
+
+- Workflows de sombra de Geoportal y DGT, que dependían de ramas y de la PR #94 ya
+  cerradas. El código del respaldo se conserva.
+- Exportaciones que solo usaba su propio módulo (76) y tres símbolos sin uso.
+
+### Cambiado
+
+- `js-yaml` se declara en `devDependencies`; ya lo usaban las pruebas de scripts.
+- README, monitorización y guía de navegación reflejan la corrección de la #81.
+
 ## [1.2.0] — 2026-12-19
 
 Reúne lo fusionado en `main` desde la 1.1.0 hasta el cierre de la versión (#104).
