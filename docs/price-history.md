@@ -128,8 +128,9 @@ Se rechaza sin escribir nada:
 
 Las escrituras son atómicas (archivo temporal y `rename`) y la publicación se genera en una
 carpeta aparte que sustituye a la anterior solo al terminar. Un archivo corrupto se aparta, se
-informa y no impide leer los demás. No se reconstruyen días pasados: el histórico empieza el día de
-la activación y los días sin observación aparecen como huecos.
+informa y no impide leer los demás. El histórico empieza el día de la activación y los días sin
+observación aparecen como huecos; solo se rellenan a mano con el procedimiento de
+[recuperar días sin observación](#recuperar-días-sin-observación).
 
 ## Funcionamiento en el workflow
 
@@ -198,6 +199,29 @@ en cualquier combinación de mayúsculas, y con cualquier otro valor o sin defin
 Recuperación manual sin pérdidas: la rama es Git, así que cualquier día puede revisarse o
 revertirse con un commit (`git revert`) en `data/historico`. Para reconstruir la rama desde
 producción en local: `node scripts/price-history.mjs restore <URL publicada> <carpeta>`.
+
+### Recuperar días sin observación
+
+Para reparar un hueco concreto, como el del 10 al 20 de diciembre de 2026 (incidencia #81),
+el workflow manual **Recuperar días del histórico diario** (`recuperar-historico.yml`)
+usa el histórico oficial de MITECO, `EstacionesTerrestresHist/DD-MM-AAAA`:
+
+1. `python -m fuelshift_data.history_recovery dias` valida el intervalo: días pasados,
+   desde el 01/01/2007 y como mucho 31 por ejecución.
+2. Para cada día que falte en `data/historico`, `history_recovery descargar` lo descarga
+   por la [salida UE](salida-ue.md) y lo pasa por la misma ingesta, validación y
+   publicación que el conjunto actual. Exige que MITECO devuelva exactamente ese día a
+   las 0:00.
+3. `scripts/recover-history.mjs` calcula las estadísticas con el mismo código de la web
+   (`src/data/statistics-snapshot.ts`, empaquetado con esbuild) y crea el registro con
+   `createRecord` y `mergeRecord`, incluido el control de caída de estaciones.
+4. El job `registrar-historico` guarda los días con `history-git.mjs persist`, igual que
+   el publicador. El siguiente despliegue los publica en la web.
+
+Un día recuperado describe los **precios vigentes a las 0:00** de ese día; una observación
+normal describe la última descarga del día. Se distinguen siempre: `reported_at` conserva
+la `Fecha` oficial (`DD/MM/AAAA 0:00:00`) y `retrieved_at` la fecha real de la descarga,
+posterior al día. Nunca se sustituye una observación existente.
 
 ## Coste y cuotas (0 €/mes)
 

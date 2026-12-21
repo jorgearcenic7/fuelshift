@@ -7,6 +7,14 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (recuperación del histórico diario)
+
+- Workflow manual `recuperar-historico.yml` para rellenar días sin observación con el
+  histórico oficial de MITECO (`EstacionesTerrestresHist`), con la misma ingesta y el
+  mismo cálculo de estadísticas que la web. Solo añade días que falten; los recuperados
+  conservan la `Fecha` oficial de las 0:00 y la fecha real de descarga.
+- `esbuild` se declara en `devDependencies` (ya estaba en el lockfile por Vitest).
+
 ### Corregido (ingesta MITECO y RIPREE, incidencia #81)
 
 - Desde el 9-12-2026 `energia.serviciosmin.gob.es` solo acepta conexiones desde la
