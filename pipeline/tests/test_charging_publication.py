@@ -627,7 +627,7 @@ def test_reve_internal_evse_id_is_resolved_before_publication(
         result.sites, quality, PROVENANCE, tmp_path / "r", reve=changed, schema_version="1.2.0"
     )
 
-    assert contract_errors(tmp_path / "r") == []
+    assert contract_errors(tmp_path / "r", "1.2.0") == []
     source = read(tmp_path / "r", "manifest.json")["sources"]["reve"]
     assert source["coverage"]["evse_con_tarifa"] == 1
     assert source["data_updated_at"]["connectors/tariffs"] == "2026-11-29T11:00:00Z"
