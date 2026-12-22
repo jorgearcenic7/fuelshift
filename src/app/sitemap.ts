@@ -13,5 +13,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/estadisticas/`, changeFrequency: "daily" },
     { url: `${SITE_URL}/comparador/`, changeFrequency: "monthly" },
     { url: `${SITE_URL}/privacidad/`, changeFrequency: "yearly" },
+    { url: `${SITE_URL}/aviso-legal/`, changeFrequency: "yearly" },
+    { url: `${SITE_URL}/cookies/`, changeFrequency: "yearly" },
+    { url: `${SITE_URL}/licencias/`, changeFrequency: "yearly" },
   ];
 }

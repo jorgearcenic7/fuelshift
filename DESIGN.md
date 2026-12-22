@@ -133,6 +133,9 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
   siguiente dentro del botón. Los filtros de un tipo nunca ocultan el otro.
 - **Lista:** con los dos tipos visibles, un control segmentado «Gasolineras / Cargadores». Las
   filas de recarga muestran nombre, municipio, conectores agrupados y potencia máxima.
+- **Cómo llegar:** en las dos fichas, botón principal a Google Maps (con la salida si se
+  ha compartido la ubicación) y, debajo, píldoras para Waze, Apple Maps y OpenStreetMap
+  (`NavigationLinks`, URL en `src/domain/navigation-links.ts`).
 - **Mismo punto:** si varias instalaciones comparten coordenadas, `OverlapChooser` las lista
   para elegir; nunca se fusionan.
 - **Ficha de recarga:** tarjeta clara con acento violeta; potencia máxima, conectores, «Precio:

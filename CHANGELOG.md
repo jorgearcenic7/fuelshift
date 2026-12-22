@@ -7,6 +7,16 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (páginas legales y navegación)
+
+- Aviso legal (titular, condiciones de uso, origen de los datos, responsabilidad, marcas y
+  ley aplicable), Cookies y almacenamiento, y Créditos y licencias (fuentes de datos,
+  cartografía y programas con su aviso de copyright y licencia). Enlazadas en el pie, en
+  el panel del mapa y en el sitemap. NIF y domicilio del titular quedan como campos
+  opcionales en `src/domain/privacy-controller.ts`, ocultos mientras estén vacíos.
+- Fichas de gasolinera y de recarga: «Cómo llegar» abre Google Maps y, debajo, Waze, Apple
+  Maps y OpenStreetMap. Privacidad explica qué coordenadas recibe cada servicio.
+
 ### Cambiado (rediseño, Comparador, Estadísticas y Sugerencias, ADR 0017)
 
 - Estadísticas se abre con tarjetas: media nacional, estaciones, mínimo, máximo y coste de

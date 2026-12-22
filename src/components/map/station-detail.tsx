@@ -16,8 +16,9 @@ import {
 import { formatKilometres, formatPrice } from "@/lib/format";
 
 import { BrandMark } from "./brand-mark";
-import { ClockIcon, CloseIcon, PinIcon, RouteIcon } from "./icons";
+import { ClockIcon, CloseIcon, PinIcon } from "./icons";
 import { InstallationActions } from "./installation-actions";
+import { NavigationLinks } from "./navigation-links";
 import { HEAT_GRADIENT_CSS } from "./price-heatmap-layer";
 
 // Ficha de una estación: tótem con todos sus precios, posición en la escala
@@ -25,17 +26,6 @@ import { HEAT_GRADIENT_CSS } from "./price-heatmap-layer";
 // comparador con el precio de esta estación ya rellenado.
 
 /** Ruta en OpenStreetMap; si hay ubicación de la persona, sale desde ahí. */
-function directionsUrl(
-  station: Station,
-  userLocation: Coordinates | null,
-): string {
-  const destination = `${station.location.latitude},${station.location.longitude}`;
-  const origin = userLocation
-    ? `${userLocation.latitude},${userLocation.longitude}`
-    : "";
-  return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${encodeURIComponent(origin)}%3B${encodeURIComponent(destination)}`;
-}
-
 /** Ubicación utilizable: coordenadas finitas dentro de su rango. */
 function isValidLocation(
   location: Coordinates | null,
@@ -275,16 +265,7 @@ export function StationDetail({
       ) : null}
 
       <div className="flex flex-col gap-2">
-        <a
-          href={directionsUrl(station, userLocation)}
-          target="_blank"
-          rel="noreferrer"
-          className="btn btn-primary"
-        >
-          <RouteIcon className="size-4" />
-          <span className="optical">Cómo llegar</span>
-          <span className="sr-only">(se abre en una pestaña nueva)</span>
-        </a>
+        <NavigationLinks destination={station.location} origin={userLocation} />
         {comparatorHref ? (
           <a href={comparatorHref} className="btn btn-soft">
             <span className="optical">
