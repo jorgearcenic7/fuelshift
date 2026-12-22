@@ -196,6 +196,40 @@ describe("detalle provincial", () => {
     expect(details.schemaVersion).toBe("1.1.0");
   });
 
+  it("conserva tarifas y condiciones REVE de una provincia, sin inferir un precio final", () => {
+    const site = parseChargingProvince(provinceExample).sites.get("2026000001")!;
+    const reve = site.evses[0]!.reve!;
+    expect(reve.tariffStatus).toBe("reported");
+    expect(reve.tariffs).toHaveLength(2);
+    expect(reve.tariffs[0]!.ripreeConnectorId).toBe("1");
+    expect(reve.tariffs[0]!.tariffs[0]!.elements[0]!.priceComponents).toEqual([
+      { type: "ENERGY", priceExcludingVat: "0.45", vatPercent: "21", stepSize: 1 },
+      { type: "FLAT", priceExcludingVat: "0.5", vatPercent: null, stepSize: 1 },
+    ]);
+    expect(reve.tariffs[0]!.tariffs[0]!.elements[1]!.restrictions).toEqual({
+      day_of_week: ["MONDAY", "FRIDAY"],
+      min_duration: 2700,
+    });
+  });
+
+  it("distingue una publicación sin REVE de tarifas no comunicadas", () => {
+    const body = structuredClone(provinceExample) as {
+      sites: { evses: { reve?: unknown }[] }[];
+    };
+    delete body.sites[0]!.evses[0]!.reve;
+    expect(parseChargingProvince(body).sites.get("2026000001")!.evses[0]!.reve).toBeNull();
+    body.sites[0]!.evses[0]!.reve = { operational: null, tariff_status: "none_reported", tariffs: [] };
+    expect(parseChargingProvince(body).sites.get("2026000001")!.evses[0]!.reve?.tariffStatus).toBe("none_reported");
+  });
+
+  it("rechaza datos de precio REVE con dimensiones desconocidas", () => {
+    const body = structuredClone(provinceExample) as {
+      sites: { evses: { reve: { tariffs: { tariffs: { elements: { price_components: { type: string }[] }[] }[] }[] } }[] }[];
+    };
+    body.sites[0]!.evses[0]!.reve.tariffs[0]!.tariffs[0]!.elements[0]!.price_components[0]!.type = "UNKNOWN";
+    expect(() => parseChargingProvince(body)).toThrow(DataContractError);
+  });
+
   it("1.1.0: un conector marcado se adapta a inconsistent", () => {
     const body = structuredClone(provinceExample) as {
       sites: { evses: { connectors: Record<string, unknown>[] }[] }[];
