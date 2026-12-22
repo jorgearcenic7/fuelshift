@@ -1,6 +1,8 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 
+import { BrandMark } from "@/components/map/brand-mark";
 import { AlertIcon, ClockIcon, RouteIcon } from "@/components/map/icons";
+import { APP_ICONS, AppIcon } from "@/components/map/navigation-links";
 import { GeoapifyAttribution } from "@/components/refuel/geoapify-attribution";
 import {
   energyVocabulary,
@@ -28,6 +30,8 @@ import {
   type TripSelection,
   type ValidationAttempt,
 } from "@/domain/routes/trip-view";
+import { getBrandIdentity } from "@/domain/brands";
+import { appleMapsDestinationUrl } from "@/domain/navigation-links";
 import type { Coordinates, Station } from "@/domain/stations";
 import type { AlternativeView, TripPlan } from "@/domain/trip-plan/planner";
 import type { StrategyId } from "@/domain/trip-plan/strategies";
@@ -953,10 +957,15 @@ function ItineraryTimeline({
                 aria-pressed={focused}
                 onClick={() => onFocusStop(stop.stationId)}
               >
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="text-ink min-w-0 text-[0.875rem] font-extrabold break-words">
-                    <span className="sr-only">Parada {stop.position}: </span>
-                    {stop.name ?? "Sin rótulo"}
+                <span className="flex items-center justify-between gap-3">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <BrandMark
+                      identity={getBrandIdentity(stop.station.brand)}
+                    />
+                    <span className="text-ink min-w-0 text-[0.875rem] font-extrabold break-words">
+                      <span className="sr-only">Parada {stop.position}: </span>
+                      {stop.name ?? "Sin rótulo"}
+                    </span>
                   </span>
                   <span className="num text-ink shrink-0 text-[0.9375rem] font-extrabold">
                     {formatEuros(stop.cost)}
@@ -1157,6 +1166,10 @@ function ValidationBlock({
   const possible = canValidate(alternative);
   const shownNotice =
     notice ?? (attempt?.phase === "failed" ? attempt.notice : null);
+  // El límite por minuto se muestra junto al botón, con cuenta atrás, en vez
+  // de un aviso grande que parece un error del cálculo ya hecho.
+  const retryAfter = shownNotice?.retryAfterSeconds ?? null;
+  const rateLimited = retryAfter !== null;
   return (
     <div className="trip-validation" data-status={status}>
       <div className="flex items-start gap-2.5">
@@ -1168,20 +1181,28 @@ function ValidationBlock({
       </div>
       {possible ? (
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={onValidate}
-            disabled={validating || remaining === 0}
-            aria-describedby="trip-validation-hint"
-          >
-            <RouteIcon className="size-4" />
-            <span className="optical">
-              {status === "validating"
-                ? "Confirmando…"
-                : "Confirmar con la ruta real"}
-            </span>
-          </button>
+          {rateLimited ? (
+            <RetryButton
+              seconds={retryAfter}
+              onValidate={onValidate}
+              disabled={validating || remaining === 0}
+            />
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={onValidate}
+              disabled={validating || remaining === 0}
+              aria-describedby="trip-validation-hint"
+            >
+              <RouteIcon className="size-4" />
+              <span className="optical">
+                {status === "validating"
+                  ? "Confirmando…"
+                  : "Confirmar con la ruta real"}
+              </span>
+            </button>
+          )}
           <p
             id="trip-validation-hint"
             className="text-muted text-[0.75rem] leading-4"
@@ -1192,12 +1213,84 @@ function ValidationBlock({
           </p>
         </div>
       ) : null}
-      {shownNotice ? (
+      {shownNotice && !rateLimited ? (
         <div className="mt-2.5">
           <TripNoticeBox notice={shownNotice} role="status" />
         </div>
       ) : null}
+      {rateLimited ? (
+        <p
+          className="text-ink-2 mt-2 text-[0.75rem] leading-4"
+          role="status"
+          data-rate-limited
+        >
+          <strong className="font-extrabold">
+            Límite temporal de búsquedas.
+          </strong>{" "}
+          El cálculo de arriba sigue siendo válido. Si tras el minuto vuelve a
+          salir, has llegado al máximo diario de búsquedas.
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+/** Botón de confirmar bloqueado durante el minuto del límite, con cuenta atrás. */
+function RetryButton({
+  seconds,
+  onValidate,
+  disabled,
+}: {
+  seconds: number;
+  onValidate: () => void;
+  disabled: boolean;
+}) {
+  const [end] = useState(() => Date.now() + seconds * 1000);
+  const [now, setNow] = useState(() => Date.now());
+  const left = Math.max(0, Math.ceil((end - now) / 1000));
+  useEffect(() => {
+    if (left === 0) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), 1000);
+    return () => window.clearTimeout(timer);
+  }, [left, now]);
+  return (
+    <button
+      type="button"
+      className="btn btn-primary"
+      onClick={onValidate}
+      disabled={disabled || left > 0}
+      aria-describedby="trip-validation-hint"
+    >
+      <RouteIcon className="size-4" />
+      <span className="optical num">
+        {left > 0 ? `Confirmar en ${left} s` : "Confirmar con la ruta real"}
+      </span>
+    </button>
+  );
+}
+
+/** Bloque plegable del resultado: lo secundario queda a un toque. */
+function Disclosure({
+  title,
+  hint,
+  open = false,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details className="trip-disclosure" open={open}>
+      <summary>
+        <span className="text-ink font-extrabold">{title}</span>
+        {hint ? (
+          <span className="text-muted num font-semibold">{hint}</span>
+        ) : null}
+      </summary>
+      <div className="flex flex-col gap-4 pt-3">{children}</div>
+    </details>
   );
 }
 
@@ -1357,6 +1450,9 @@ function EnergyCostSummary({
  * Enlaces a servicios externos de navegación; FuelShift no guía con GPS. Se
  * dice antes de pulsar qué coordenadas recibe cada uno y sus límites.
  */
+const NAV_SECONDARY =
+  "press text-ink-2 hover-fine:bg-mist inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full px-3 text-[0.875rem] font-bold shadow-[inset_0_0_0_1px_var(--line)]";
+
 function NavigationLinks({
   origin,
   stops,
@@ -1368,6 +1464,11 @@ function NavigationLinks({
 }) {
   const id = useId();
   const handoff = describeNavigationHandoff(stops.length);
+  const first = stops[0] ?? destination;
+  const others = [
+    ["Waze", wazeUrl(first), APP_ICONS.waze],
+    ["Apple Maps", appleMapsDestinationUrl(first), APP_ICONS.apple],
+  ] as const;
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
       <h3
@@ -1376,51 +1477,58 @@ function NavigationLinks({
       >
         Empezar a navegar
       </h3>
-      <div className="flex flex-wrap gap-2">
-        <a
-          className="btn btn-soft"
-          href={googleMapsDirectionsUrl(origin, stops, destination)}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-describedby={
-            handoff.limit ? `${id}-google ${id}-limit` : `${id}-google`
-          }
-        >
-          <span className="optical">Google Maps</span>
-          <span className="sr-only">
-            {" "}
-            (servicio externo, se abre en otra pestaña)
-          </span>
-        </a>
-        <a
-          className="btn btn-soft"
-          href={wazeUrl(stops[0] ?? destination)}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-describedby={`${id}-waze`}
-        >
-          <span className="optical">
-            {stops.length > 0 ? "Waze: primera parada" : "Waze"}
-          </span>
-          <span className="sr-only">
-            {" "}
-            (servicio externo, se abre en otra pestaña)
-          </span>
-        </a>
+      <a
+        className="btn btn-primary min-h-12 text-[0.9375rem]"
+        href={googleMapsDirectionsUrl(origin, stops, destination)}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-describedby={
+          handoff.limit ? `${id}-google ${id}-limit` : `${id}-google`
+        }
+      >
+        {APP_ICONS.google ? (
+          <AppIcon src={APP_ICONS.google} />
+        ) : (
+          <RouteIcon className="size-4" />
+        )}
+        <span className="optical">Ir con Google Maps</span>
+        <span className="sr-only">
+          {" "}
+          (servicio externo, se abre en otra pestaña)
+        </span>
+      </a>
+      <div className="flex gap-2">
+        {others.map(([label, href, icon]) => (
+          <a
+            key={label}
+            className={NAV_SECONDARY}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-describedby={`${id}-waze`}
+          >
+            <AppIcon src={icon} />
+            <span className="optical">{label}</span>
+            <span className="sr-only">
+              {" "}
+              (servicio externo, se abre en otra pestaña)
+            </span>
+          </a>
+        ))}
       </div>
-      <div className="text-muted space-y-1 text-[0.75rem] leading-4">
-        <p>
-          Abren un servicio externo en otra pestaña, que calcula su propia ruta
-          y puede no coincidir con la estimada.
+      <p className="text-muted text-[0.75rem] leading-4">
+        <span id={`${id}-google`}>{handoff.google}</span>{" "}
+        <span id={`${id}-waze`}>{handoff.waze}</span> Cada aplicación calcula su
+        propia ruta.
+      </p>
+      {handoff.limit ? (
+        <p
+          id={`${id}-limit`}
+          className="text-[0.75rem] leading-4 font-semibold text-amber-900"
+        >
+          {handoff.limit}
         </p>
-        <p id={`${id}-google`}>{handoff.google}</p>
-        <p id={`${id}-waze`}>{handoff.waze}</p>
-        {handoff.limit ? (
-          <p id={`${id}-limit`} className="font-semibold text-amber-900">
-            {handoff.limit}
-          </p>
-        ) : null}
-      </div>
+      ) : null}
     </section>
   );
 }
@@ -1471,28 +1579,15 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
           <TripNoticeBox notice={props.coverageNotice} role="status" />
         </div>
       ) : null}
-      {choices ? (
-        <div className="flex flex-col gap-3">
-          <StrategyPicker
-            plan={plan}
-            selection={props.selection}
-            selected={selected}
-            vocabulary={vocabulary}
-            onSelect={props.onSelectStrategy}
-          />
-          <StrategyCaption stopNamePlural={vocabulary.stopNamePlural} />
-          {pinned ? (
-            <p className="text-muted text-[0.75rem] leading-4" role="status">
-              Muestras una alternativa elegida en el mapa o sugerida. Elige una
-              estrategia para volver a las recomendadas.
-            </p>
-          ) : null}
-          <ExtraTimeSlider
-            minutes={props.extraMinutes}
-            onChange={props.onExtraMinutesChange}
-          />
-        </div>
-      ) : null}
+      <ItineraryTimeline
+        alternative={selected}
+        originName={props.originName}
+        destinationName={props.destinationName}
+        vocabulary={vocabulary}
+        smallPositions={advice?.positions ?? []}
+        focusedStationId={props.focusedStationId}
+        onFocusStop={props.onFocusStop}
+      />
 
       {adviceText ? (
         <div
@@ -1529,44 +1624,6 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
         onValidate={props.onValidate}
       />
 
-      <ItineraryTimeline
-        alternative={selected}
-        originName={props.originName}
-        destinationName={props.destinationName}
-        vocabulary={vocabulary}
-        smallPositions={advice?.positions ?? []}
-        focusedStationId={props.focusedStationId}
-        onFocusStop={props.onFocusStop}
-      />
-
-      <EnergyLevelChart
-        profile={itinerary.fuelProfile}
-        capacity={props.tankCapacity}
-        reserve={itinerary.reserve}
-        unit={vocabulary.unit}
-        storageName={vocabulary.storageName}
-        smallStops={advice?.positions ?? []}
-      />
-
-      {itinerary.stops.length > 0 ? (
-        <TripTotals plan={plan} alternative={selected} />
-      ) : null}
-
-      <RestAdvice
-        rests={itinerary.rests}
-        restSeconds={itinerary.restSeconds}
-        totalSeconds={itinerary.totalSeconds}
-      />
-
-      <EnergyCostSummary
-        stops={itinerary.stops.length}
-        purchasedEuros={itinerary.outlay}
-        purchasedQuantity={itinerary.purchased}
-        purchasedQuantityLabel="comprados"
-        cost={fullEnergyCost(selected)}
-        vocabulary={vocabulary}
-      />
-
       {selected.itinerary.validation !== "infeasible" ? (
         <NavigationLinks
           origin={plan.session.origin}
@@ -1575,51 +1632,116 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
         />
       ) : null}
 
-      <div className="text-muted space-y-1 text-[0.75rem] leading-[1.15rem]">
-        {itinerary.stops.length > 0 ? (
-          <p>
-            <strong className="text-ink-2">Ahorro</strong>: frente a parar en
-            las gasolineras del itinerario más rápido sin comparar precios,
-            comprando lo justo, con el mismo combustible al salir y al llegar.
-            Incluye el combustible de los desvíos; no incluye peajes ni el valor
-            de tu tiempo. Es estimado mientras el itinerario o la referencia
-            usen tramos aproximados, aunque el itinerario esté confirmado.
-          </p>
+      <div className="trip-disclosures">
+        {choices ? (
+          <Disclosure
+            title="Otras opciones"
+            hint="Más rápida, más económica"
+            open={pinned}
+          >
+            <StrategyPicker
+              plan={plan}
+              selection={props.selection}
+              selected={selected}
+              vocabulary={vocabulary}
+              onSelect={props.onSelectStrategy}
+            />
+            <StrategyCaption stopNamePlural={vocabulary.stopNamePlural} />
+            {pinned ? (
+              <p className="text-muted text-[0.75rem] leading-4" role="status">
+                Muestras una alternativa elegida en el mapa o sugerida. Elige
+                una estrategia para volver a las recomendadas.
+              </p>
+            ) : null}
+            <ExtraTimeSlider
+              minutes={props.extraMinutes}
+              onChange={props.onExtraMinutesChange}
+            />
+          </Disclosure>
         ) : null}
-        {plan.needsRefuel ? (
-          <p>
-            <strong className="text-ink-2">Ámbito</strong>:{" "}
-            {formatCount(plan.scope.candidates)} gasolineras del recorrido
-            evaluadas
-            {plan.scope.unreachable.length > 0
-              ? `; ${formatCount(plan.scope.unreachable.length)} sin ruta por carretera, excluidas`
-              : ""}
-            . Las estrategias comparan solo esas gasolineras
-            {plan.exhaustive
-              ? ""
-              : " y la búsqueda se ha recortado por memoria"}
-            : no es un óptimo garantizado.
-          </p>
-        ) : null}
-        <p>
-          <strong className="text-ink-2">Precios oficiales</strong>: MITECO,
-          descarga {formatRetrievedAt(plan.freshness.retrievedAt)}.
-          {plan.freshness.stale ? (
-            <strong className="text-amber-900"> Tienen más de 48 horas.</strong>
+
+        <Disclosure
+          title={`${vocabulary.storageName.charAt(0).toUpperCase()}${vocabulary.storageName.slice(1)} y descansos`}
+        >
+          <EnergyLevelChart
+            profile={itinerary.fuelProfile}
+            capacity={props.tankCapacity}
+            reserve={itinerary.reserve}
+            unit={vocabulary.unit}
+            storageName={vocabulary.storageName}
+            smallStops={advice?.positions ?? []}
+          />
+          {itinerary.stops.length > 0 ? (
+            <TripTotals plan={plan} alternative={selected} />
           ) : null}
-        </p>
-        <p>
-          <strong className="text-ink-2">Rutas</strong>: consulta{" "}
-          {formatRetrievedAt(plan.route.computedAt)}, con tráfico típico (no en
-          directo).{" "}
-          <ClockIcon
-            className="inline size-3 align-[-1px]"
-            aria-hidden="true"
-          />{" "}
-          {refuelAssumption(vocabulary.unit)}
-        </p>
-        <GeoapifyAttribution className="" />
+          <RestAdvice
+            rests={itinerary.rests}
+            restSeconds={itinerary.restSeconds}
+            totalSeconds={itinerary.totalSeconds}
+          />
+        </Disclosure>
+
+        <Disclosure title="Coste y cómo se calcula">
+          <EnergyCostSummary
+            stops={itinerary.stops.length}
+            purchasedEuros={itinerary.outlay}
+            purchasedQuantity={itinerary.purchased}
+            purchasedQuantityLabel="comprados"
+            cost={fullEnergyCost(selected)}
+            vocabulary={vocabulary}
+          />
+          <div className="text-muted space-y-1 text-[0.75rem] leading-[1.15rem]">
+            {itinerary.stops.length > 0 ? (
+              <p>
+                <strong className="text-ink-2">Ahorro</strong>: frente a parar
+                en las gasolineras del itinerario más rápido sin comparar
+                precios, comprando lo justo, con el mismo combustible al salir y
+                al llegar. Incluye el combustible de los desvíos; no incluye
+                peajes ni el valor de tu tiempo. Es estimado mientras el
+                itinerario o la referencia usen tramos aproximados, aunque el
+                itinerario esté confirmado.
+              </p>
+            ) : null}
+            {plan.needsRefuel ? (
+              <p>
+                <strong className="text-ink-2">Ámbito</strong>:{" "}
+                {formatCount(plan.scope.candidates)} gasolineras del recorrido
+                evaluadas
+                {plan.scope.unreachable.length > 0
+                  ? `; ${formatCount(plan.scope.unreachable.length)} sin ruta por carretera, excluidas`
+                  : ""}
+                . Las estrategias comparan solo esas gasolineras
+                {plan.exhaustive
+                  ? ""
+                  : " y la búsqueda se ha recortado por memoria"}
+                : no es un óptimo garantizado.
+              </p>
+            ) : null}
+            <p>
+              <strong className="text-ink-2">Precios oficiales</strong>: MITECO,
+              descarga {formatRetrievedAt(plan.freshness.retrievedAt)}.
+              {plan.freshness.stale ? (
+                <strong className="text-amber-900">
+                  {" "}
+                  Tienen más de 48 horas.
+                </strong>
+              ) : null}
+            </p>
+            <p>
+              <strong className="text-ink-2">Rutas</strong>: consulta{" "}
+              {formatRetrievedAt(plan.route.computedAt)}, con tráfico típico (no
+              en directo).{" "}
+              <ClockIcon
+                className="inline size-3 align-[-1px]"
+                aria-hidden="true"
+              />{" "}
+              {refuelAssumption(vocabulary.unit)}
+            </p>
+          </div>
+        </Disclosure>
       </div>
+
+      <GeoapifyAttribution className="text-muted text-[0.75rem]" />
     </div>
   );
 }

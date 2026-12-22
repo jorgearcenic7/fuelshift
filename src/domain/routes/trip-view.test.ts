@@ -594,7 +594,7 @@ describe("datos que recibe cada servicio de navegación", () => {
   it("lo dice antes de abrirlo y avisa del límite móvil de Google Maps", () => {
     expect(describeNavigationHandoff(0)).toEqual({
       google: "Google Maps recibe las coordenadas de la salida y del destino.",
-      waze: "Waze solo recibe las del destino.",
+      waze: "Waze y Apple Maps solo reciben las del destino.",
       limit: null,
     });
     expect(describeNavigationHandoff(1).google).toContain(", de la parada");

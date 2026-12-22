@@ -18,13 +18,13 @@ import { RouteIcon } from "./icons";
  * respetando sus normas de uso (ver docs/brand-logos.md). Mientras valgan
  * `null`, el botón muestra solo el nombre.
  */
-const APP_ICONS: Record<"google" | "waze" | "apple", string | null> = {
+export const APP_ICONS: Record<"google" | "waze" | "apple", string | null> = {
   google: null,
   waze: null,
   apple: null,
 };
 
-function AppIcon({ src }: { src: string | null }) {
+export function AppIcon({ src }: { src: string | null }) {
   if (!src) return null;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- exportación estática, icono decorativo
