@@ -8,7 +8,7 @@
 # FuelShift
 
 [![CI](https://github.com/jorgearcenic7/fuelshift/actions/workflows/ci.yml/badge.svg)](https://github.com/jorgearcenic7/fuelshift/actions/workflows/ci.yml)
-[![Licencia: MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+[![Licencia: atribución](https://img.shields.io/badge/licencia-atribuci%C3%B3n-blue.svg)](LICENSE)
 
 **[Abrir la demo pública](https://fuelshift.pages.dev)**
 
@@ -186,6 +186,8 @@ Consulta el [índice documental](docs/README.md), el [CHANGELOG](CHANGELOG.md) y
 [guía de versiones y rollback](docs/release.md). Se utiliza asistencia de IA con tareas
 acotadas, revisión y control humano, según la [metodología](docs/desarrollo-ia.md).
 
-Código bajo licencia [MIT](LICENSE). Datos, marcas y fuentes conservan sus condiciones
+La [licencia de atribución de Jorge Arce Nicolás](LICENSE) permite usar, modificar y comercializar su código. Si se usa con fines comerciales o se integra en una aplicación, web, producto o servicio, incluidos los servicios SaaS, debe mostrarse un crédito visible con su nombre y [perfil de GitHub](https://github.com/jorgearcenic7). Consulta la sección 4 para conocer los formatos admitidos.
+
+Datos, marcas y fuentes conservan sus condiciones
 y atribuciones propias; véanse los [logotipos](docs/brand-logos.md) y la
 [fuente de interfaz](src/app/fonts/README.md).

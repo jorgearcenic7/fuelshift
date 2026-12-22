@@ -7,6 +7,12 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (licencia)
+
+- El código propio pasa de MIT a la licencia de atribución de Jorge Arce Nicolás: permite usarlo,
+  modificarlo y venderlo, con crédito visible en aplicaciones y servicios. Las versiones
+  anteriores siguen bajo MIT. `/licencias` lo explica.
+
 ### Cambiado (Rutas más sencilla)
 
 - El resultado muestra primero las paradas, «Confirmar con la ruta real» y «Empezar a navegar».

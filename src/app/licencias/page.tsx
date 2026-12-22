@@ -111,8 +111,15 @@ export default function LicenciasPage() {
       </LegalSection>
       <LegalSection id="fuelshift" title="Código de FuelShift">
         <p>
-          El código de FuelShift es abierto, con licencia MIT, y está publicado
-          en <ExternalLink href={SOURCE_REPOSITORY}>GitHub</ExternalLink>.
+          El código de FuelShift está publicado en{" "}
+          <ExternalLink href={SOURCE_REPOSITORY}>GitHub</ExternalLink> con la{" "}
+          <ExternalLink href={`${SOURCE_REPOSITORY}/blob/main/LICENSE`}>
+            licencia de atribución de Jorge Arce Nicolás
+          </ExternalLink>
+          : se puede usar, modificar y vender, mostrando un crédito visible con
+          su nombre y perfil de GitHub en las aplicaciones y servicios que lo
+          incluyan. Las versiones publicadas antes con licencia MIT conservan
+          esa licencia.
         </p>
       </LegalSection>
     </LegalPage>
