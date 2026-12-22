@@ -1,4 +1,4 @@
-name: Actualización MITECO en Cloudflare Pages
+name: Actualización y despliegue de FuelShift
 
 on:
   schedule:
