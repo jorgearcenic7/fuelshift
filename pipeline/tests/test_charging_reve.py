@@ -14,6 +14,7 @@ from urllib.request import Request
 
 import pytest
 
+from fuelshift_data.charging.cli import main
 from fuelshift_data.charging.reve import (
     REVE_PAGE_LIMIT,
     RefuseRedirects,
@@ -429,6 +430,42 @@ def test_full_sync_pages_until_a_short_page_and_never_stores_the_key(tmp_path) -
     assert synced_at == "2026-11-30T08:00:00Z"
     assert not (tmp_path / LOCK_NAME).exists()
     assert_no_secret(tmp_path)
+
+
+@pytest.mark.parametrize(("count", "expected"), [(999, ExitCode.REVIEW), (1001, ExitCode.OK)])
+def test_cli_first_full_sync_uses_numeric_default(
+    tmp_path, monkeypatch, capsys, count, expected
+) -> None:
+    server = FakeReve({"evses/operational_status": statuses(count)})
+    monkeypatch.setattr(
+        "fuelshift_data.charging.cli.client_from_environment",
+        lambda: ReveHttpClient(SECRET, opener=server),
+    )
+
+    code = main(
+        [
+            "sincronizar-reve",
+            "--state",
+            str(tmp_path),
+            "--max-requests",
+            "300",
+            "--max-seconds",
+            "480",
+            "--resource",
+            STATUS.value,
+        ]
+    )
+
+    assert code == expected
+    report = json.loads(capsys.readouterr().out)
+    records, _ = completed_records(tmp_path, STATUS)
+    if expected == ExitCode.OK:
+        assert report["outcome"] == "completed"
+        assert len(records) == count
+    else:
+        assert report["outcome"] == "review"
+        assert "mínimo 1000" in report["stopped_reason"]
+        assert records == []
 
 
 def test_budget_pause_resumes_from_the_next_page(tmp_path) -> None:

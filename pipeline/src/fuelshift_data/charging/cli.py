@@ -121,7 +121,7 @@ def build_parser() -> argparse.ArgumentParser:
     sync.add_argument(
         "--minimo-primer-completo",
         type=int,
-        default=SyncPolicy.minimum_first_full_records,
+        default=SyncPolicy().minimum_first_full_records,
         help="Registros mínimos del primer recorrido completo de cada recurso.",
     )
     sync.add_argument(
