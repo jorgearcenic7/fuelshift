@@ -158,6 +158,8 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
   estimado» si el itinerario o la referencia usan tramos aproximados). Siempre visible, también
   con el detalle plegado. En móvil, el asa mide 44 px de alto.
 - **Gráfico del depósito:** SVG propio, textos de 11 px como mínimo, marcadores numerados.
+- **Estrategias:** tres tarjetas comparables; la elegida en azul noche (`--night`) con el
+  texto en claro, como un botón activado. Buscador y panel del viaje con radio de 20 px.
 - **Detalle:** estrategias (más rápida, equilibrada, más económica) → tiempo extra aceptado →
   aviso de repostajes pequeños → confirmación con la ruta real → itinerario → nivel del
   depósito → totales → enlaces de navegación → origen de los datos.
