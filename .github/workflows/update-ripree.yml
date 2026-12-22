@@ -19,7 +19,7 @@ jobs:
     # Ausente o false: no instala, descarga ni entrega datos. No activar en esta PR.
     if: github.ref == 'refs/heads/main' && github.event.repository.private == false && vars.RIPREE_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       PYTHONPATH: pipeline/src
       # REVE solo para tarifas, autorizado por el propietario (ADR 0009).
@@ -58,6 +58,10 @@ jobs:
           path: data/state/reve
           key: reve-state-${{ github.run_id }}
           restore-keys: reve-state-
+      - name: Retirar el cerrojo del runner anterior
+        # Cada runner es nuevo y ripree-ingestion impide ejecuciones simultáneas.
+        # Una caché de un job cancelado puede contener el cerrojo, no su proceso.
+        run: rm -f -- data/state/reve/.sync.lock
       - name: Sincronizar tarifas de REVE
         # Cambios cada ejecución y recorrido completo semanal; el registro de cuota
         # respeta 4 peticiones por URL y 900 por hora. Un fallo no frena RIPREE.
@@ -90,7 +94,7 @@ jobs:
             cp -a data/processed/recarga data/processed/recarga-candidate
           fi
           python -m fuelshift_data.charging publicar --output data/processed/recarga-candidate --schema-version 1.2.0 \
-            --reve-state data/state/reve
+            --reve-state data/state/reve --allow-missing-reve
           node scripts/energy-delivery.mjs validate-ripree data/processed/recarga-candidate
       - name: Comprobar el presupuesto compartido de artefactos
         env:

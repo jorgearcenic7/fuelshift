@@ -698,6 +698,57 @@ def test_cli_does_not_publish_reve_without_a_completed_sync(
     assert not (tmp_path / "recarga").exists()
 
 
+def test_cli_can_publish_only_ripree_while_reve_is_pending(
+    ripree_csv, ripree_row, tmp_path, monkeypatch, caplog
+) -> None:
+    monkeypatch.setenv("FUELSHIFT_REVE_ENABLED", "true")
+    source = tmp_path / "export.csv"
+    source.write_bytes(ripree_csv([ripree_row()]))
+    output = tmp_path / "recarga"
+    args = [
+        "publicar",
+        "--source-file",
+        str(source),
+        "--output",
+        str(output),
+        "--minimum-sites",
+        "1",
+        "--reve-state",
+        str(tmp_path / "estado-vacio"),
+        "--allow-missing-reve",
+    ]
+
+    assert main(args) == 0
+    assert main(args) == 0
+    assert read(output, "manifest.json")["sources"]["reve"] is None
+    assert contract_errors(output) == []
+    assert "se publica solo RIPREE" in caplog.text
+
+
+def test_cli_preserves_previous_reve_when_sync_is_not_ready(
+    catalogue, snapshot, tmp_path, monkeypatch
+) -> None:
+    monkeypatch.setenv("FUELSHIFT_REVE_ENABLED", "true")
+    result, quality = catalogue
+    output = tmp_path / "recarga"
+    publish_charging_dataset(result.sites, quality, PROVENANCE, output, reve=snapshot)
+    previous = {path: path.read_bytes() for path in output.rglob("*.json")}
+
+    code = main(
+        [
+            "publicar",
+            "--output",
+            str(output),
+            "--reve-state",
+            str(tmp_path / "estado-vacio"),
+            "--allow-missing-reve",
+        ]
+    )
+
+    assert code == 1
+    assert {path: path.read_bytes() for path in output.rglob("*.json")} == previous
+
+
 def completed_state(synced_at: str) -> ResourceState:
     return ResourceState(last_full_sync_started_at=synced_at, last_sync_started_at=synced_at)
 
