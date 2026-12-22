@@ -23,6 +23,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0015](0015-capacidad-sugerencias.md)            | Techo atómico de 5000 sugerencias conservadas, sin activar el servicio  | Aceptada              |
 | [0016](0016-tiempos-de-ruta.md)                  | Tiempos de ruta: tráfico típico, perfil, repostaje variable y descansos | Propuesta             |
 | [0018](0018-paginas-municipios.md)               | Páginas estáticas por provincia y municipio                             | Propuesta             |
+| [0019](0019-historico-por-estacion.md)           | Histórico de 90 días por gasolinera                                     | Propuesta             |
 | [0017](0017-rediseno-formato-app.md)             | Rediseño con formato de aplicación y logotipo con «Shift» en verde      | Propuesta             |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
