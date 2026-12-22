@@ -456,7 +456,7 @@ def test_reve_enrichment_follows_the_contract_and_only_joins_unambiguously(
         "evse_con_estado_operativo": 1,
         "evse_con_tarifa": 1,
         "evse_ripree": 3,
-        "tarifas_de_evse_fuera_de_ripree": 1,
+        "tarifas_sin_descriptor": 1,
     }
     madrid = read(destination, "provinces/28.json")
     first, second = madrid["sites"][0]["evses"]
@@ -529,8 +529,17 @@ def test_unknown_none_reported_and_expired_are_distinct(catalogue, snapshot) -> 
     none_reported = tariff_of(snapshot, "sgv-con-2").model_copy(
         update={"connector_sgv_id": "sgv-con-avila", "evse_id": "ES*FSX*E0100", "tariffs": ()}
     )
+    [descriptor] = [c for c in snapshot.connectors if c.connector_sgv_id == "sgv-con-2"]
+    avila = descriptor.model_copy(
+        update={
+            "connector_sgv_id": "sgv-con-avila",
+            "evse_sgv_id": "sgv-evse-avila",
+            "evse_id": "ES*FSX*E0100",
+        }
+    )
     changed = replace(
         snapshot,
+        connectors=[*snapshot.connectors, avila],
         tariffs=[record.model_copy(update={"tariffs": (expired,)}), none_reported],
         statuses=[],
     )
@@ -604,6 +613,57 @@ def test_contradictory_evse_references_are_left_out(catalogue, snapshot) -> None
 
     assert enrichment.tariffs == {}
     assert enrichment.coverage["tarifas_con_evse_contradictorio"] == 1
+
+
+def test_reve_internal_evse_id_is_resolved_before_publication(
+    catalogue, snapshot, tmp_path
+) -> None:
+    result, quality = catalogue
+    record = tariff_of(snapshot, "sgv-con-1")
+    internal = record.model_copy(update={"evse_id": "sgv-evse-1"})
+    changed = replace(snapshot, tariffs=[internal], statuses=[])
+
+    publish_charging_dataset(
+        result.sites, quality, PROVENANCE, tmp_path / "r", reve=changed, schema_version="1.2.0"
+    )
+
+    assert contract_errors(tmp_path / "r", "1.2.0") == []
+    source = read(tmp_path / "r", "manifest.json")["sources"]["reve"]
+    assert source["coverage"]["evse_con_tarifa"] == 1
+    assert source["data_updated_at"]["connectors/tariffs"] == "2026-11-29T11:00:00Z"
+    first = read(tmp_path / "r", "provinces/28.json")["sites"][0]["evses"][0]
+    assert first["reve"]["tariff_status"] == "reported"
+    assert first["reve"]["tariffs"][0]["ripree_connector_id"] == "1"
+
+
+@pytest.mark.parametrize("evse_id", ["sgv-evse-otro", "ES*FSX*E0001", None])
+def test_tariff_without_location_descriptor_is_not_assigned(catalogue, snapshot, evse_id) -> None:
+    result, _ = catalogue
+    record = tariff_of(snapshot, "sgv-con-1").model_copy(update={"evse_id": evse_id})
+    changed = replace(snapshot, connectors=[], tariffs=[record], statuses=[])
+
+    enrichment = build_reve_enrichment(result.sites, changed)
+
+    assert enrichment.tariffs == {}
+    assert enrichment.coverage["tarifas_sin_descriptor"] == 1
+
+
+def test_internal_evse_id_cannot_identify_two_public_evses(catalogue, snapshot) -> None:
+    result, _ = catalogue
+    [descriptor] = [c for c in snapshot.connectors if c.connector_sgv_id == "sgv-con-1"]
+    other = descriptor.model_copy(
+        update={"connector_sgv_id": "sgv-con-otro", "evse_id": "ES*FSX*E0002"}
+    )
+    record = tariff_of(snapshot, "sgv-con-1").model_copy(update={"evse_id": "sgv-evse-1"})
+    changed = replace(
+        snapshot, connectors=[*snapshot.connectors, other], tariffs=[record], statuses=[]
+    )
+
+    enrichment = build_reve_enrichment(result.sites, changed)
+
+    assert enrichment.tariffs == {}
+    assert enrichment.coverage["evse_ambiguos"] == 2
+    assert enrichment.coverage["tarifas_de_evse_ambiguo"] == 1
 
 
 def test_restriction_decimals_are_published_without_exponents(

@@ -52,8 +52,14 @@ uso no comercial, y su cobertura real de emplazamientos no puede medirse sin con
    desconocido invalida la tarifa. Cada EVSE indica si sus tarifas son conocidas, inexistentes,
    caducadas, ambiguas o desconocidas.
 3. **Cruce inequívoco por identificador oficial.** Un dato de REVE se asocia a un EVSE de
-   RIPREE solo si coincide su identificador (sin «\*» y sin distinguir mayúsculas). La
-   tarifa se atribuye a un conector RIPREE solo si un único conector del EVSE tiene el mismo
+   RIPREE solo si coincide su identificador (sin «\*» y sin distinguir mayúsculas).
+   El diagnóstico del 22/12/2026 comprobó que los 46.468 registros de tarifas
+   coincidían con `locations` por conector SGV y EVSE SGV, no por EVSE público.
+   Se resuelve primero el conector en `locations`, se verifica el EVSE interno
+   (o una referencia pública inequívoca) y se cruza con RIPREE mediante el EVSE
+   público del descriptor. Sin descriptor o ante referencias contradictorias se
+   descarta la tarifa. También se rechaza un EVSE interno con varios IDs públicos.
+   La tarifa se atribuye a un conector RIPREE solo si un único conector del EVSE tiene el mismo
    estándar, formato y corriente; si no, queda en el EVSE con la descripción del conector de
    REVE. Si REVE describe dos conectores equivalentes en el mismo EVSE, tampoco se atribuye.
    Si REVE asigna el mismo identificador oficial a varios EVSE propios, no se publican sus
