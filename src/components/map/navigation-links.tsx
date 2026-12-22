@@ -26,8 +26,8 @@ const APP_ICONS: Record<"google" | "waze" | "apple", string | null> = {
 
 function AppIcon({ src }: { src: string | null }) {
   if (!src) return null;
-  // eslint-disable-next-line @next/next/no-img-element -- exportación estática, icono decorativo
   return (
+    // eslint-disable-next-line @next/next/no-img-element -- exportación estática, icono decorativo
     <img src={src} alt="" width={18} height={18} className="size-[1.125rem]" />
   );
 }
