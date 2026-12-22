@@ -19,6 +19,9 @@ import {
 import { validatePublishedManifest } from "./fetch-published-manifest.mjs";
 
 const SOURCE_LIMIT = 32 * 1024 * 1024;
+const CHARGING_LIMIT = 64 * 1024 * 1024;
+const sourceLimit = (source) =>
+  source === "recarga" ? CHARGING_LIMIT : SOURCE_LIMIT;
 export const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const json = (bytes) => JSON.parse(bytes.toString("utf8"));
 const fail = (message) => {
@@ -194,18 +197,35 @@ export async function validateSource(
       fail("La generación no corresponde al contenido provincial.");
     const origin = manifest.sources.ripree;
     if (
-      manifest.sources.reve !== null ||
       origin.url !== RIPREE_URL ||
       origin.catalog !== `${CATALOG}6ee8d46f-93bd-478f-8e29-3ba4f6d8405c` ||
       origin.license?.id !== "CC-BY-4.0" ||
-      origin.license?.url !== "https://creativecommons.org/licenses/by/4.0/" ||
-      result.files.some((file) =>
-        json(file.bytes).sites.some((site) =>
-          site.evses.some((evse) => evse.reve != null),
-        ),
-      )
+      origin.license?.url !== "https://creativecommons.org/licenses/by/4.0/"
     )
-      fail("Procedencia RIPREE inválida o REVE activado.");
+      fail("Procedencia RIPREE inválida.");
+    const reve = manifest.sources.reve;
+    const evses = result.files.flatMap((file) =>
+      json(file.bytes).sites.flatMap((site) => site.evses),
+    );
+    if (reve === null) {
+      if (evses.some((evse) => evse.reve != null))
+        fail("REVE sin procedencia declarada.");
+    } else {
+      if (
+        reve.attribution !== "Red Eléctrica de España (REE), Mapa REVE" ||
+        reve.documentation !== "https://www.mapareve.es/docs/api/external/v1" ||
+        reve.commercial_use !== false ||
+        reve.license !== null ||
+        reve.synced_at["connectors/tariffs"] === null ||
+        reve.synced_at.locations === null ||
+        !evses.length ||
+        evses.some((evse) => evse.reve == null)
+      )
+        fail("Procedencia o cobertura REVE inválida.");
+      checkDate(reve.as_of, now);
+      for (const date of Object.values(reve.synced_at))
+        if (date !== null) checkDate(date, now);
+    }
   } else {
     // Solo la validación aislada pide el perfil Geoportal; los flujos de
     // recuperación y publicación no lo habilitan y siguen exigiendo MITECO REST.
@@ -232,8 +252,11 @@ export async function validateSource(
   ];
   if (result.indexBytes)
     all.push({ file: "index.json", bytes: result.indexBytes });
-  if (all.reduce((total, item) => total + item.bytes.length, 0) > SOURCE_LIMIT)
-    fail("Conjunto por encima de 32 MiB.");
+  if (
+    all.reduce((total, item) => total + item.bytes.length, 0) >
+    sourceLimit(source)
+  )
+    fail("Conjunto por encima del presupuesto de la fuente.");
   return { ...result, manifest, all, fingerprint: sha(result.manifestBytes) };
 }
 
@@ -296,7 +319,8 @@ export async function downloadSource(
       )
         fail("Referencia de archivo no permitida.");
       total += entry.bytes;
-      if (total > SOURCE_LIMIT) fail("Presupuesto de descarga excedido.");
+      if (total > sourceLimit(source))
+        fail("Presupuesto de descarga excedido.");
       const body = await boundedGet(`${origin}/data/${source}/${entry.file}`, {
         fetchImpl,
         maxBytes: entry.bytes,

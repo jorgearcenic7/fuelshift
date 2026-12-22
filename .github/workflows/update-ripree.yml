@@ -19,7 +19,7 @@ jobs:
     # Ausente o false: no instala, descarga ni entrega datos. No activar en esta PR.
     if: github.ref == 'refs/heads/main' && github.event.repository.private == false && vars.RIPREE_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       PYTHONPATH: pipeline/src
       # REVE solo para tarifas, autorizado por el propietario (ADR 0009).
@@ -65,7 +65,7 @@ jobs:
       - name: Sincronizar tarifas de REVE
         # Cambios cada ejecución y recorrido completo semanal; el registro de cuota
         # respeta 4 peticiones por URL y 900 por hora. Un fallo no frena RIPREE.
-        # Pausa cooperativa a los 8 min, con margen para guardar caché y publicar.
+        # Pausa cooperativa a los 20 min, con margen para guardar caché y publicar.
         continue-on-error: true
         env:
           REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
@@ -74,7 +74,7 @@ jobs:
           FUELSHIFT_EGRESS_TOKEN: ${{ secrets.FUELSHIFT_EGRESS_TOKEN }}
         run: |
           python -m fuelshift_data.charging sincronizar-reve --state data/state/reve \
-            --max-requests 300 --max-seconds 480 --resource locations --resource connectors/tariffs
+            --max-requests 300 --max-seconds 1200 --resource locations --resource connectors/tariffs
       - name: Guardar el estado de REVE
         if: always()
         continue-on-error: true
@@ -107,7 +107,7 @@ jobs:
         with:
           name: ripree-dataset
           path: data/processed/recarga-candidate/
-          retention-days: 3
+          retention-days: 1
           compression-level: 9
           if-no-files-found: error
           overwrite: true

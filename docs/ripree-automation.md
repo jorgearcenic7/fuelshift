@@ -3,7 +3,7 @@
 La publicación del catálogo RIPREE consta en la [ADR 0011](decisions/0011-planificador-electrico-unificado.md),
 con confirmación del 5 de diciembre de 2026. No se ha comprobado de nuevo el entorno
 remoto durante esta actualización documental. `RIPREE_ENABLED` conserva el control
-operativo; REVE permanece desactivado y estos workflows no reciben su clave.
+operativo; REVE está autorizado para tarifas y solo el paso de sincronización recibe su clave.
 
 El workflow versionado selecciona `--schema-version 1.2.0`; la CLI conserva 1.1.0 por
 defecto. Los lectores aceptan ambas versiones. Esa configuración y el
@@ -14,9 +14,10 @@ actualmente publicado: comprobar manifiesto y recibo tras una ejecución autoriz
 
 1. `update-ripree.yml` se programa cada 4 horas (**minuto 17, desde las 00:17 UTC**; antes, una vez a las 05:17) para refrescar las tarifas de REVE, y admite ejecución manual
    desde `main`. Con el interruptor cerrado omite el job completo.
-2. Recupera el conjunto anterior completo para las comprobaciones de caída de
-   volumen. La CLI existente descarga RIPREE y publica una generación candidata;
-   no descarga REVE. Se valida antes de entregar `ripree-dataset`.
+2. Recupera el conjunto anterior completo y el estado REVE. La sincronización
+   admite 300 peticiones y una pausa cooperativa a los 20 minutos dentro del job
+   de 30 minutos. La CLI descarga RIPREE y genera una candidata, con tarifas
+   solo si están completas y recientes. Se valida antes de entregar `ripree-dataset`.
 3. `deploy-cloudflare.yml` sigue siendo el **único publicador**. Conserva su cron
    cada cuatro horas y recibe `workflow_run` de RIPREE y del histórico mensual.
    Recupera cada fuente, ingiere carburantes y selecciona cada conjunto por separado.
@@ -37,7 +38,7 @@ La fecha de publicación no sustituye a la de descarga.
   con guardar el manifiesto. El recibo y la relectura final detectan cambios concurrentes.
 - Se reutiliza `scripts/charging-dataset.mjs`: esquemas 1.1.0, coherencia entre
   índice y detalle, hashes, tamaños, identificadores y generaciones. La entrega
-  añade procedencia oficial, licencia, REVE ausente y reconstrucción de generación
+  añade procedencia oficial, licencia, procedencia REVE cuando corresponda y reconstrucción de generación
   sobre los números y la serialización del productor Python.
 - Carburantes se comprueban contra sus esquemas 1.0.0, provincias, identificadores,
   recuentos, hashes, tamaños y procedencia MITECO.
@@ -80,17 +81,19 @@ Los fallos sin respaldo bloquean la publicación.
   fijadas por SHA.
 - Sustitución mediante staging y renombrado, rechazando enlaces, junctions y rutas
   exteriores. La descarga no escribe en el conjunto seleccionado antes de validarse.
-- Nuevos artefactos: **tres días**, compresión 9, como máximo uno de cada tipo por
-  día UTC: `ripree-dataset` (32 MiB sin comprimir), `energy-snapshot` (64 MiB).
+- Artefactos con compresión 9: `ripree-dataset` (64 MiB sin comprimir, retención
+  de **un día**, una entrega por ejecución válida) y `energy-snapshot` (96 MiB,
+  tres días, como máximo uno por día UTC). Los límites individuales contemplan
+  el enriquecimiento REVE; se mantiene el límite de archivo de Pages.
   No se conserva el CSV original. Una nueva entrega consulta todos los artefactos
   vigentes del repositorio y se bloquea si supera **300 MB** con la reserva nueva.
   Las dos subidas concurrentes pueden añadir una reserva simultánea de hasta
-  32 MiB sobre ese presupuesto; sigue existiendo margen respecto a 500 MB.
+  64 MiB sobre ese presupuesto; sigue existiendo margen respecto a 500 MB.
 - Los artefactos mensuales de 90 días y la entrega diaria de un día son mecanismos
   anteriores: no se cambia su retención. Sí cuentan en el presupuesto consultado.
   No se borran artefactos ajenos automáticamente ni se elevan límites de pago.
 - Se avisa al alcanzar 240 MB contando la nueva reserva, antes del bloqueo de
-  300 MB. Una entrega omitida por existir otra del mismo día UTC deja un aviso;
+  300 MB. Un respaldo diario omitido por existir otro del mismo día UTC deja un aviso;
   el propietario revisa su antigüedad y los logs, sin elevar presupuesto ni retención.
 - `GH_TOKEN` solo se expone a los pasos que consultan GitHub o descargan artefactos.
   Las ingestas oficiales, el build y la verificación pública no lo reciben.
