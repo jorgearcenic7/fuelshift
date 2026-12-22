@@ -103,6 +103,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=5,
         help="Peticiones por ejecución (5, provisional hasta confirmar el rol de la clave).",
     )
+    sync.add_argument(
+        "--max-seconds",
+        type=int,
+        help="Tiempo máximo antes de iniciar otra petición; guarda el avance y pausa.",
+    )
     sync.add_argument("--resource", action="append", choices=RESOURCE_CHOICES)
     sync.add_argument(
         "--minimo-primer-completo",
@@ -262,6 +267,7 @@ def _sync(args: argparse.Namespace) -> tuple[dict[str, object], ExitCode]:
         policy=SyncPolicy(
             minimum_first_full_records=args.minimo_primer_completo,
             accept_drop=args.aceptar_caida,
+            maximum_run_seconds=args.max_seconds,
         ),
     ).run(resources)
     return report.as_dict(), report.exit_code

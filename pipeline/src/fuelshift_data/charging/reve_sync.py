@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import socket
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -92,6 +93,7 @@ class SyncPolicy:
     accept_drop: bool = False
     # Un cerrojo más antiguo se considera abandonado (proceso interrumpido).
     lock_ttl: timedelta = timedelta(hours=2)
+    maximum_run_seconds: int | None = None
 
 
 # --- Estado persistente validado ---------------------------------------------------------
@@ -313,12 +315,14 @@ class ReveSync:
         quota: ReveQuota | None = None,
         policy: SyncPolicy | None = None,
         now: Callable[[], datetime] | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client = client
         self._directory = state_directory
         self._quota = quota or ReveQuota()
         self._policy = policy or SyncPolicy()
         self._now = now or (lambda: datetime.now(UTC))
+        self._monotonic = monotonic
 
     def run(self, resources: tuple[ReveResource, ...] = tuple(ReveResource)) -> SyncReport:
         self._directory.mkdir(parents=True, exist_ok=True)
@@ -332,6 +336,8 @@ class ReveSync:
         ledger_path = self._directory / LEDGER_NAME
         ledger = RequestLedger.load(ledger_path)
         requests = [0]
+        seconds = self._policy.maximum_run_seconds
+        deadline = self._monotonic() + seconds if seconds is not None else None
         reports: list[ResourceReport] = []
         review_reasons: list[str] = []
         stop: _Stop | None = None
@@ -347,7 +353,9 @@ class ReveSync:
                 all_completed = False
                 continue
             try:
-                self._sync_resource(resource, state, report, ledger, ledger_path, requests)
+                self._sync_resource(
+                    resource, state, report, ledger, ledger_path, requests, deadline
+                )
             except _Stop as stopped:
                 all_completed = False
                 if stopped.outcome is Outcome.REVIEW and report.blocked:
@@ -380,12 +388,29 @@ class ReveSync:
         ledger: RequestLedger,
         ledger_path: Path,
         requests: list[int],
+        deadline: float | None,
     ) -> None:
         if state.pending is None:
             state.pending = self._start(state)
         pending = state.pending
         report.mode = pending.mode
+        LOGGER.info(
+            "REVE %s: %s desde página %d; %d registros acumulados",
+            resource.value,
+            pending.mode,
+            pending.next_page,
+            len(pending.records),
+        )
         while True:
+            if deadline is not None and self._monotonic() >= deadline:
+                save_resource_state(self._directory, resource, state)
+                LOGGER.info(
+                    "REVE %s: pausa en página %d; %d registros acumulados",
+                    resource.value,
+                    pending.next_page,
+                    len(pending.records),
+                )
+                raise _Stop(Outcome.IN_PROGRESS, "presupuesto de tiempo agotado")
             if requests[0] >= self._quota.per_run:
                 raise _Stop(Outcome.IN_PROGRESS, "presupuesto de la ejecución agotado")
             if pending.next_page > self._policy.maximum_pages:
@@ -447,8 +472,22 @@ class ReveSync:
                 _complete(state, pending)
                 report.completed = True
                 save_resource_state(self._directory, resource, state)
+                LOGGER.info(
+                    "REVE %s: recorrido completo; %d registros publicados en el estado",
+                    resource.value,
+                    len(state.records),
+                )
                 return
             save_resource_state(self._directory, resource, state)
+            if report.pages == 1 or report.pages % 10 == 0:
+                LOGGER.info(
+                    "REVE %s: página %d guardada; %d registros válidos acumulados; "
+                    "%d peticiones en esta ejecución",
+                    resource.value,
+                    pending.next_page - 1,
+                    len(pending.records),
+                    requests[0],
+                )
 
     def _after_failure(
         self,
