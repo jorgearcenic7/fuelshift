@@ -7,6 +7,12 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido («¿Lleno hoy o espero?»)
+
+- Tarjeta en Estadísticas que describe, con el histórico nacional diario ya publicado, si
+  los precios han subido, bajado o seguido estables en los últimos tres días y qué día de
+  la semana ha sido más barato en las últimas semanas. No es una predicción.
+
 ### Añadido (descuentos por marca)
 
 - «Mis descuentos» en el panel del mapa: la persona apunta su descuento por marca
