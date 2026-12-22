@@ -8,6 +8,10 @@ import {
   DEFAULT_CHARGING_FILTERS,
   describeGroups,
   describeOpeningHours,
+  describeReveRestrictions,
+  formatRevePriceComponent,
+  reveTariffTiming,
+  simpleReveEnergyPrice,
   filterChargingSites,
   chargerTooltip,
   isChargingKey,
@@ -18,6 +22,7 @@ import {
   siteIdFromKey,
   sitePower,
   standardLabel,
+  type ChargingReveTariff,
   type ChargingSiteDetail,
   type ChargingSiteSummary,
   type ConnectorGroup,
@@ -71,6 +76,167 @@ const ccs1000Inconsistent: ConnectorGroup = {
   inconsistent: true,
   consistency: "inconsistent",
 };
+
+describe("tarifas REVE", () => {
+  const component = {
+    type: "ENERGY" as const,
+    priceExcludingVat: "0.49",
+    vatPercent: "21",
+    stepSize: 1,
+  };
+  const now = Date.parse("2026-12-22T12:00:00Z");
+  const tariff: ChargingReveTariff = {
+    id: "x",
+    currency: "EUR",
+    type: null,
+    updatedAt: "2026-12-22T10:00:00Z",
+    startAt: null,
+    endAt: null,
+    minPrice: null,
+    maxPrice: null,
+    elements: [{ restrictions: null, priceComponents: [component] }],
+  };
+
+  function detailWithTariff(
+    value: ChargingReveTariff,
+    connectorId: string | null = "1",
+  ): ChargingSiteDetail {
+    return {
+      id: "location",
+      name: null,
+      address: null,
+      postalCode: null,
+      municipality: "Madrid",
+      location: { latitude: 40.4, longitude: -3.7 },
+      operator: { code: "A", name: "OPERADOR A" },
+      parkingType: null,
+      facilities: [],
+      openingHours: { kind: "unknown", periods: [] },
+      evses: [
+        {
+          id: "ES*FSX*E0001",
+          accessible: null,
+          capabilities: [],
+          updatedAtLocal: "2026-12-22T10:00:00",
+          connectors: [
+            {
+              id: "1",
+              standard: "IEC_62196_T2_COMBO",
+              format: "CABLE",
+              powerType: "DC",
+              maxPowerKw: 150,
+              maxVoltageV: null,
+              maxAmperageA: null,
+              powerInconsistent: false,
+              powerConsistency: "unverified",
+            },
+          ],
+          reve: {
+            tariffStatus: "reported",
+            tariffs: [
+              {
+                ripreeConnectorId: connectorId,
+                connector: null,
+                tariffs: [value],
+              },
+            ],
+          },
+        },
+      ],
+    };
+  }
+
+  it("muestra la dimensión, la moneda y el IVA sin asumir un importe final", () => {
+    expect(formatRevePriceComponent(component, "EUR")).toContain("0,49 €/kWh");
+    expect(formatRevePriceComponent(component, "EUR")).toContain("IVA 21 %");
+    expect(
+      formatRevePriceComponent({ ...component, vatPercent: null }, "EUR"),
+    ).toContain("IVA no aplicado");
+    expect(
+      formatRevePriceComponent({ ...component, vatPercent: "0" }, "USD"),
+    ).toContain("0,49 USD/kWh · IVA 0 %");
+    expect(
+      formatRevePriceComponent({ ...component, type: "FLAT" }, "EUR"),
+    ).toContain("por sesión");
+  });
+
+  it("reevalúa el inicio y caducidad de la tarifa en el navegador", () => {
+    expect(reveTariffTiming(tariff, now)).toBe("current");
+    expect(
+      reveTariffTiming({ ...tariff, startAt: "2026-12-23T00:00:00Z" }, now),
+    ).toBe("future");
+    expect(
+      reveTariffTiming({ ...tariff, endAt: "2026-12-21T00:00:00Z" }, now),
+    ).toBe("expired");
+  });
+
+  it("expone las restricciones que afectan al precio", () => {
+    expect(
+      describeReveRestrictions({ day_of_week: ["MONDAY"], min_duration: 2700 }),
+    ).toContain("lunes");
+    expect(describeReveRestrictions({ min_duration: 2700 })).toContain("2700");
+  });
+
+  it("destaca solo una tarifa energética vinculada al único conector", () => {
+    expect(simpleReveEnergyPrice(detailWithTariff(tariff), now)).toEqual({
+      component,
+      updatedAt: tariff.updatedAt,
+    });
+    expect(
+      simpleReveEnergyPrice(detailWithTariff(tariff, null), now),
+    ).toBeNull();
+    expect(
+      simpleReveEnergyPrice(detailWithTariff(tariff, "2"), now),
+    ).toBeNull();
+  });
+
+  it("no presenta un precio simple cuando existen recargos o restricciones", () => {
+    const withFlat = detailWithTariff({
+      ...tariff,
+      elements: [
+        {
+          restrictions: null,
+          priceComponents: [component, { ...component, type: "FLAT" }],
+        },
+      ],
+    });
+    const withRestrictions = detailWithTariff({
+      ...tariff,
+      elements: [
+        {
+          restrictions: { day_of_week: ["MONDAY"] },
+          priceComponents: [component],
+        },
+      ],
+    });
+    expect(simpleReveEnergyPrice(withFlat, now)).toBeNull();
+    expect(simpleReveEnergyPrice(withRestrictions, now)).toBeNull();
+  });
+
+  it("no destaca tarifas futuras, caducadas, de perfil o con otro precio", () => {
+    const variants: ChargingReveTariff[] = [
+      { ...tariff, startAt: "2026-12-23T00:00:00Z" },
+      { ...tariff, endAt: "2026-12-21T00:00:00Z" },
+      { ...tariff, type: "PROFILE_CHEAP" },
+      { ...tariff, currency: "USD" },
+      { ...tariff, minPrice: { exclVat: "1", inclVat: null } },
+      { ...tariff, maxPrice: { exclVat: "10", inclVat: null } },
+      { ...tariff, elements: [] },
+      {
+        ...tariff,
+        elements: [
+          {
+            restrictions: null,
+            priceComponents: [{ ...component, type: "TIME" }],
+          },
+        ],
+      },
+    ];
+    for (const variant of variants) {
+      expect(simpleReveEnergyPrice(detailWithTariff(variant), now)).toBeNull();
+    }
+  });
+});
 
 describe("filtros de conector", () => {
   const mixed = site("mixto", [ccs150, type2ac22]);

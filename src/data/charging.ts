@@ -13,6 +13,8 @@ import {
   legacyPowerConsistency,
   POWER_CONSISTENCY_STATES,
   sitePower,
+  type ChargingReveDetail,
+  type ChargingReveTariff,
   type ChargingConnectorDetail,
   type ChargingEvseDetail,
   type ChargingSiteDetail,
@@ -343,6 +345,116 @@ function parseConnector(
   };
 }
 
+const REVE_TARIFF_STATUSES = new Set([
+  "reported", "none_reported", "expired", "ambiguous", "unknown",
+]);
+const REVE_PRICE_DIMENSIONS = new Set([
+  "ENERGY", "FLAT", "TIME", "PARKING_TIME", "CONGESTION_TIME",
+]);
+
+function parseRevePrice(raw: unknown): { exclVat: string; inclVat: string | null } | null {
+  if (raw === null) return null;
+  if (!isRecord(raw) || typeof raw.excl_vat !== "string") {
+    throw new DataContractError("Importe REVE inválido.");
+  }
+  return {
+    exclVat: raw.excl_vat,
+    inclVat: typeof raw.incl_vat === "string" ? raw.incl_vat : null,
+  };
+}
+
+function parseReveTariff(raw: unknown): ChargingReveTariff {
+  if (
+    !isRecord(raw) ||
+    typeof raw.id !== "string" ||
+    typeof raw.currency !== "string" ||
+    typeof raw.updated_at !== "string" ||
+    !Array.isArray(raw.elements)
+  ) {
+    throw new DataContractError("Tarifa REVE inválida.");
+  }
+  return {
+    id: raw.id,
+    currency: raw.currency,
+    type: typeof raw.type === "string" ? raw.type : null,
+    startAt: typeof raw.start_at === "string" ? raw.start_at : null,
+    endAt: typeof raw.end_at === "string" ? raw.end_at : null,
+    updatedAt: raw.updated_at,
+    minPrice: parseRevePrice(raw.min_price),
+    maxPrice: parseRevePrice(raw.max_price),
+    elements: raw.elements.map((element: unknown) => {
+      if (!isRecord(element) || !Array.isArray(element.price_components)) {
+        throw new DataContractError("Elementos de tarifa REVE inválidos.");
+      }
+      const restrictions = element.restrictions;
+      if (restrictions !== null && !isRecord(restrictions)) {
+        throw new DataContractError("Restricciones REVE inválidas.");
+      }
+      return {
+        restrictions: restrictions as Record<string, unknown> | null,
+        priceComponents: element.price_components.map((component: unknown) => {
+          if (
+            !isRecord(component) ||
+            !REVE_PRICE_DIMENSIONS.has(String(component.type)) ||
+            typeof component.price_excluding_vat !== "string" ||
+            (component.vat_percent !== null && typeof component.vat_percent !== "string") ||
+            !Number.isInteger(component.step_size)
+          ) {
+            throw new DataContractError("Componente de precio REVE inválido.");
+          }
+          return {
+            type: component.type as "ENERGY" | "FLAT" | "TIME" | "PARKING_TIME" | "CONGESTION_TIME",
+            priceExcludingVat: component.price_excluding_vat,
+            vatPercent: component.vat_percent as string | null,
+            stepSize: component.step_size as number,
+          };
+        }),
+      };
+    }),
+  };
+}
+
+function parseReve(raw: unknown): ChargingReveDetail | null {
+  if (raw === undefined || raw === null) return null;
+  if (
+    !isRecord(raw) ||
+    !REVE_TARIFF_STATUSES.has(String(raw.tariff_status)) ||
+    !Array.isArray(raw.tariffs)
+  ) {
+    throw new DataContractError("Enriquecimiento REVE inválido.");
+  }
+  return {
+    tariffStatus: raw.tariff_status as ChargingReveDetail["tariffStatus"],
+    tariffs: raw.tariffs.map((attachment: unknown) => {
+      if (!isRecord(attachment) || !Array.isArray(attachment.tariffs)) {
+        throw new DataContractError("Tarifas de conector REVE inválidas.");
+      }
+      const descriptor = attachment.connector;
+      if (
+        descriptor !== null &&
+        (!isRecord(descriptor) || typeof descriptor.standard !== "string" ||
+          !POWER_TYPES.has(descriptor.power_type as PowerType))
+      ) {
+        throw new DataContractError("Descriptor de conector REVE inválido.");
+      }
+      const typedDescriptor = descriptor as Record<string, unknown> | null;
+      return {
+        connector: typedDescriptor === null
+          ? null
+          : {
+              standard: typedDescriptor.standard as string,
+              powerType: typedDescriptor.power_type as PowerType,
+              format: typedDescriptor.format === "CABLE" ? "CABLE" as const : "SOCKET" as const,
+              maxPowerKw: decimal(typedDescriptor.max_power_kw),
+            },
+        ripreeConnectorId: typeof attachment.ripree_connector_id === "string"
+          ? attachment.ripree_connector_id : null,
+        tariffs: attachment.tariffs.map(parseReveTariff),
+      };
+    }),
+  };
+}
+
 function parseEvse(raw: unknown, schemaVersion: ChargingSchemaVersion): ChargingEvseDetail {
   if (
     !isRecord(raw) ||
@@ -360,6 +472,7 @@ function parseEvse(raw: unknown, schemaVersion: ChargingSchemaVersion): Charging
       : [],
     connectors: raw.connectors.map((connector) => parseConnector(connector, schemaVersion)),
     updatedAtLocal: raw.updated_at_local,
+    reve: parseReve(raw.reve),
   };
 }
 
