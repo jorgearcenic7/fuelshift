@@ -83,10 +83,14 @@ describe("FeedbackForm", () => {
     expect(html).toContain("Sin tu ubicación ni lo que hayas buscado.");
   });
 
-  it("no monta Turnstile hasta aceptar la verificación y ofrece el correo", () => {
-    // El widget (su contenedor de 65 px) no existe antes de aceptar.
+  it("no monta Turnstile hasta pulsar «Enviar» y ofrece el correo", () => {
+    // El widget (su contenedor de 65 px) no existe antes de enviar; la
+    // información de lo que hace Cloudflare está junto al botón.
     expect(html).not.toContain("min-h-[65px]");
-    expect(html).toContain("Aceptar y verificar");
+    expect(html).not.toContain("Aceptar y verificar");
+    expect(html).toContain(
+      "Al pulsar «Enviar», Cloudflare Turnstile comprueba",
+    );
     expect(html).toContain("challenges.cloudflare.com");
     expect(html).toContain(`mailto:${PRIVACY_CONTROLLER.contact}`);
   });

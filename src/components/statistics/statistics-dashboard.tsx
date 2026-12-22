@@ -250,6 +250,42 @@ function ReadyDashboard({
         <div className="stats-story min-w-0">
           <DailyFuelControl fuel={fuel} setFuel={setFuel} />
 
+          {/* Lo primero que se ve: la media de hoy y sus extremos, en
+              tarjetas (ADR 0017). El mapa queda al lado desde tableta. */}
+          {national ? (
+            <dl className="stats-indicators">
+              <Indicator
+                label="Precio medio nacional"
+                value={formatPrice(national.mean)}
+                unit={unit}
+                detail="Media de todas las estaciones"
+              />
+              <Indicator
+                label="Estaciones incluidas"
+                value={formatCount(national.count)}
+                detail={`${formatCount(statistics.excludedStations)} sin precio de este combustible`}
+              />
+              <Indicator
+                label="Precio mínimo"
+                value={formatPrice(national.min)}
+                unit={unit}
+                detail="Estación más barata de España"
+                tone="cheaper"
+              />
+              <Indicator
+                label="Precio máximo"
+                value={formatPrice(national.max)}
+                unit={unit}
+                detail="Estación más cara de España"
+                tone="pricier"
+              />
+            </dl>
+          ) : (
+            <p className="text-ink-2 mt-6 text-[0.9375rem]" role="status">
+              Ninguna estación comunica precio de {FUEL_LABELS[fuel]}.
+            </p>
+          )}
+
           {headline ? (
             <>
               <p className="sr-only" aria-live="polite">
@@ -301,40 +337,6 @@ function ReadyDashboard({
           los precios actuales.
         </p>
       ) : null}
-
-      {national ? (
-        <dl className="stats-indicators grid grid-cols-2 gap-y-6 sm:grid-cols-4">
-          <Indicator
-            label="Precio medio nacional"
-            value={formatPrice(national.mean)}
-            unit={unit}
-            detail="Media de todas las estaciones"
-          />
-          <Indicator
-            label="Estaciones incluidas"
-            value={formatCount(national.count)}
-            detail={`${formatCount(statistics.excludedStations)} sin precio de este combustible`}
-          />
-          <Indicator
-            label="Precio mínimo"
-            value={formatPrice(national.min)}
-            unit={unit}
-            detail="Estación más barata de España"
-            tone="cheaper"
-          />
-          <Indicator
-            label="Precio máximo"
-            value={formatPrice(national.max)}
-            unit={unit}
-            detail="Estación más cara de España"
-            tone="pricier"
-          />
-        </dl>
-      ) : (
-        <p className="text-ink-2 mt-10 text-[0.9375rem]" role="status">
-          Ninguna estación comunica precio de {FUEL_LABELS[fuel]}.
-        </p>
-      )}
 
       <div className="stats-histories">
         <PriceHistoryPanel fuel={fuel} provinces={provinces} />

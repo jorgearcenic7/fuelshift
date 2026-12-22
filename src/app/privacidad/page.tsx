@@ -23,7 +23,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/privacidad/",
 });
 
-const UPDATED_AT = "13 de diciembre de 2026";
+const UPDATED_AT = "22 de diciembre de 2026";
 
 const CONTROLLER = PRIVACY_CONTROLLER;
 
@@ -139,7 +139,7 @@ export default function PrivacidadPage() {
         "24 horas y hasta una hora adicional para la purga; historial técnico 7 días más",
       ],
       [
-        "Dato técnico de Turnstile (cf.turnstile.u), solo si aceptas la verificación antispam",
+        "Dato técnico de Turnstile (cf.turnstile.u), solo si envías una sugerencia",
         "Tu navegador (almacenamiento local de challenges.cloudflare.com)",
         "Cloudflare no publica su duración. Puedes borrarlo con los datos de los sitios",
       ],
@@ -158,7 +158,7 @@ export default function PrivacidadPage() {
         <p className="text-ink-2 mt-6 text-[0.9375rem] leading-7">
           FuelShift no tiene cuentas de usuario ni publicidad.
           {feedbackEnabled
-            ? " No instala cookies propias; el formulario de sugerencias solo carga el servicio antispam de Cloudflare, que guarda datos técnicos en tu navegador, si aceptas la verificación."
+            ? " No instala cookies propias; el formulario de sugerencias solo carga el servicio antispam de Cloudflare, que guarda datos técnicos en tu navegador, solo al enviar una sugerencia."
             : " No usa cookies."}
           {!analyticsEnabled && " No carga herramientas de analítica."}
           {analyticsEnabled &&
@@ -277,13 +277,13 @@ export default function PrivacidadPage() {
             <p>
               Para evitar abusos, Cloudflare Turnstile comprueba que no eres un
               robot. No se descarga al visitar la web ni al abrir el formulario:
-              solo si pulsas «Aceptar y verificar» tras leer qué hace. Su base
-              jurídica es esa aceptación (art. 22.2 LSSI y art. 6.1.a RGPD). Si
-              prefieres no usarlo, puedes enviarnos la sugerencia por correo al
-              responsable. Turnstile trata señales como tu IP, la huella TLS y
-              el navegador. Cloudflare actúa como encargado para esa
-              comprobación y como responsable independiente al mejorar su
-              detección de robots (consulta su{" "}
+              solo si pulsas «Enviar», con la explicación de lo que hace junto
+              al botón. Su base jurídica es esa acción expresa e informada (art.
+              22.2 LSSI y art. 6.1.a RGPD). Si prefieres no usarlo, puedes
+              enviarnos la sugerencia por correo al responsable. Turnstile trata
+              señales como tu IP, la huella TLS y el navegador. Cloudflare actúa
+              como encargado para esa comprobación y como responsable
+              independiente al mejorar su detección de robots (consulta su{" "}
               <External href="https://www.cloudflare.com/turnstile-privacy-policy/">
                 anexo de privacidad de Turnstile
               </External>

@@ -92,7 +92,7 @@ describe("página de privacidad", () => {
     expect(active).toContain("No instala cookies propias");
     // Hecho observado, con sus límites, y fila en la tabla de conservación.
     expect(active.match(/cf\.turnstile\.u/g)).toHaveLength(2);
-    expect(active).toContain("solo si pulsas «Aceptar y verificar»");
+    expect(active).toContain("solo si pulsas «Enviar»");
     expect(active).toContain(
       "tanto en una ventana normal como en una de incógnito",
     );
