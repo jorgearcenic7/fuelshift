@@ -319,7 +319,8 @@ export async function downloadSource(
       )
         fail("Referencia de archivo no permitida.");
       total += entry.bytes;
-      if (total > sourceLimit(source)) fail("Presupuesto de descarga excedido.");
+      if (total > sourceLimit(source))
+        fail("Presupuesto de descarga excedido.");
       const body = await boundedGet(`${origin}/data/${source}/${entry.file}`, {
         fetchImpl,
         maxBytes: entry.bytes,
