@@ -32,6 +32,7 @@ import {
   formatSignedPrice,
 } from "@/lib/format";
 
+import { FillTimingCard } from "./fill-timing-card";
 import { MonthlyHistoryPanel } from "./monthly-history-panel";
 import { PriceHistoryPanel } from "./price-history-panel";
 import { PRICIER_TEXT } from "./province-colors";
@@ -313,6 +314,7 @@ function ReadyDashboard({
               ) : null}
             </>
           ) : null}
+          <FillTimingCard fuel={fuel} />
         </div>
         <div className="stats-map min-w-0">
           <ProvinceMap

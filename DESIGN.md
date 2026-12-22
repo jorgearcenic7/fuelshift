@@ -102,6 +102,14 @@ Rediseño con formato de aplicación: [ADR 0017](docs/decisions/0017-rediseno-fo
   hace Turnstile y ofrece el correo; pulsar «Enviar» carga la verificación («Verificando…»)
   y envía al recibir el token. Ante un fallo del widget, el botón vuelve a estar libre.
 
+## ¿Lleno hoy o espero?
+
+Tarjeta de Estadísticas (`FillTimingCard`, `src/domain/fill-timing.ts`) con el histórico
+nacional diario del combustible elegido: tendencia de los últimos tres días (se considera
+movimiento a partir de 1 cént./L) y el día de la semana más barato frente a los días de
+alrededor (ventana centrada de 7 días, al menos cuatro semanas y 0,2 cént./L de ventaja).
+Siempre termina con «Es lo que han hecho los precios, no una predicción».
+
 ## Mapa energético
 
 Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/decisions/0010-mapa-energetico-unificado.md)).
