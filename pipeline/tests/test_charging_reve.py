@@ -449,6 +449,56 @@ def test_budget_pause_resumes_from_the_next_page(tmp_path) -> None:
     assert len(records) == 2 * REVE_PAGE_LIMIT + 1
 
 
+def test_time_budget_saves_checkpoint_and_resumes(tmp_path, caplog) -> None:
+    server = FakeReve({"evses/operational_status": statuses(2 * REVE_PAGE_LIMIT + 1)})
+    clock = Clock()
+    ticks = iter([0.0, 0.0, 480.0])
+    sync = ReveSync(
+        ReveHttpClient(SECRET, opener=server),
+        tmp_path,
+        quota=ReveQuota(per_run=300),
+        policy=SyncPolicy(minimum_first_full_records=1, maximum_run_seconds=480),
+        now=clock,
+        monotonic=lambda: next(ticks),
+    )
+
+    with caplog.at_level(logging.INFO):
+        first = sync.run((STATUS,))
+
+    assert first.outcome == Outcome.IN_PROGRESS
+    assert first.exit_code == ExitCode.OK
+    assert first.requests == 1
+    assert first.stopped_reason == "presupuesto de tiempo agotado"
+    state = load_resource_state(tmp_path, STATUS)
+    assert state.pending is not None
+    assert state.pending.next_page == 2
+    assert len(state.pending.records) == REVE_PAGE_LIMIT
+    assert completed_records(tmp_path, STATUS) == ([], None)
+    assert "página 1 guardada" in caplog.text
+    assert "pausa en página 2" in caplog.text
+    assert SECRET not in caplog.text
+    assert not (tmp_path / LOCK_NAME).exists()
+
+    second = make_sync(server, tmp_path, clock).run((STATUS,))
+    assert second.outcome == Outcome.COMPLETED
+    assert [parse_qs(urlparse(q).query)["page"][0] for q in server.queries] == ["1", "2", "3"]
+    records, _ = completed_records(tmp_path, STATUS)
+    assert len(records) == 2 * REVE_PAGE_LIMIT + 1
+
+
+def test_progress_is_logged_periodically(tmp_path, caplog) -> None:
+    server = FakeReve({"evses/operational_status": statuses(10 * REVE_PAGE_LIMIT + 1)})
+
+    with caplog.at_level(logging.INFO):
+        report = make_sync(server, tmp_path, Clock()).run((STATUS,))
+
+    assert report.outcome == Outcome.COMPLETED
+    assert "página 1 guardada" in caplog.text
+    assert "página 10 guardada" in caplog.text
+    assert "recorrido completo" in caplog.text
+    assert SECRET not in caplog.text
+
+
 @pytest.mark.parametrize("code", [401, 429, 500])
 def test_failures_keep_the_checkpoint_and_never_store_the_key(tmp_path, caplog, code) -> None:
     server = FakeReve({"evses/operational_status": statuses(REVE_PAGE_LIMIT + 1)})

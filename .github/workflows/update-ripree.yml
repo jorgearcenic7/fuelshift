@@ -61,6 +61,7 @@ jobs:
       - name: Sincronizar tarifas de REVE
         # Cambios cada ejecución y recorrido completo semanal; el registro de cuota
         # respeta 4 peticiones por URL y 900 por hora. Un fallo no frena RIPREE.
+        # Pausa cooperativa a los 8 min, con margen para guardar caché y publicar.
         continue-on-error: true
         env:
           REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
@@ -69,7 +70,7 @@ jobs:
           FUELSHIFT_EGRESS_TOKEN: ${{ secrets.FUELSHIFT_EGRESS_TOKEN }}
         run: |
           python -m fuelshift_data.charging sincronizar-reve --state data/state/reve \
-            --max-requests 300 --resource locations --resource connectors/tariffs
+            --max-requests 300 --max-seconds 480 --resource locations --resource connectors/tariffs
       - name: Guardar el estado de REVE
         if: always()
         continue-on-error: true
