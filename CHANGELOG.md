@@ -7,6 +7,11 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (rediseño, Rutas, ADR 0017)
+
+- La estrategia elegida (más rápida, equilibrada o económica) se marca en azul noche con
+  el texto en claro; buscador y panel del viaje con esquinas de 20 px, como el mapa.
+
 ### Cambiado (rediseño, mapa, ADR 0017)
 
 - Desde tableta, el panel del mapa flota sobre él como una tarjeta y el mapa ocupa toda
