@@ -136,6 +136,11 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
 - **Cómo llegar:** en las dos fichas, botón principal a Google Maps (con la salida si se
   ha compartido la ubicación) y, debajo, píldoras para Waze, Apple Maps y OpenStreetMap
   (`NavigationLinks`, URL en `src/domain/navigation-links.ts`).
+- **Abiertas ahora:** conmutador redondo bajo el combustible (azul noche activo) y filtro
+  activo «Abiertas ahora». Usa el horario de MITECO (`src/domain/opening-hours.ts`) con la
+  hora local de cada gasolinera (Canarias, una hora menos), sin festivos; el horario no
+  reconocido nunca cuenta como abierto. La ficha muestra «Abierta ahora», «Cerrada ahora»
+  u «Horario no reconocido» con texto, no solo color.
 - **Mismo punto:** si varias instalaciones comparten coordenadas, `OverlapChooser` las lista
   para elegir; nunca se fusionan.
 - **Ficha de recarga:** tarjeta clara con acento violeta; potencia máxima, conectores, «Precio:

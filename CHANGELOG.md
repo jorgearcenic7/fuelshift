@@ -7,6 +7,13 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (abiertas ahora)
+
+- Filtro «Abiertas ahora» en el mapa con el horario que cada gasolinera comunica a MITECO,
+  con su hora local (Canarias incluida) y sin festivos. Reconoce el 95,6 % de los horarios
+  publicados; el resto, y los que solo mencionan el lunes, se tratan como «horario no
+  reconocido» y nunca como abiertos. La ficha indica el estado actual.
+
 ### Añadido (páginas legales y navegación)
 
 - Aviso legal (titular, condiciones de uso, origen de los datos, responsabilidad, marcas y
