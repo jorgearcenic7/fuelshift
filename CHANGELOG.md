@@ -7,6 +7,13 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (páginas por provincia y municipio, ADR 0018)
+
+- 3.321 páginas estáticas en `/gasolineras/` (España, 52 provincias y 3.268 municipios)
+  con los precios de hoy de cada gasolinera, la más barata, la media local y la de España,
+  y enlace al mapa. Se generan en cada despliegue como HTML simple, con su propio sitemap
+  declarado en `robots.txt`.
+
 ### Añadido («¿Lleno hoy o espero?»)
 
 - Tarjeta en Estadísticas que describe, con el histórico nacional diario ya publicado, si

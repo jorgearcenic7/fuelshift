@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
+import { generate as generateLocalPages } from "../scripts/local-pages.mjs";
 import { serviceHeaders } from "../scripts/prepare-service-headers.mjs";
 
 export const E2E_ROUTING_URL = "https://rutas.e2e.test";
@@ -53,5 +54,7 @@ if (result.status === 0) {
       E2E_ROUTING_URL,
     ),
   );
+  // Mismo postbuild que producción: páginas por provincia y municipio.
+  await generateLocalPages("out");
 }
 process.exit(result.status ?? 1);

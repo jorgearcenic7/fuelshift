@@ -110,6 +110,13 @@ movimiento a partir de 1 cént./L) y el día de la semana más barato frente a l
 alrededor (ventana centrada de 7 días, al menos cuatro semanas y 0,2 cént./L de ventaja).
 Siempre termina con «Es lo que han hecho los precios, no una predicción».
 
+## Páginas por provincia y municipio (ADR 0018)
+
+HTML simple generado tras el build (`scripts/local-pages.mjs`), sin JavaScript: barra azul
+noche con el icono y «Fuel**Shift**», migas, titular, resumen con la más barata y las
+medias, botón azul «Ver en el mapa» y tabla con cifras tabulares (la gasolina 98 se oculta
+por debajo de 40 rem). El pie da la fecha de MITECO, la licencia y los enlaces legales.
+
 ## Mapa energético
 
 Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/decisions/0010-mapa-energetico-unificado.md)).
