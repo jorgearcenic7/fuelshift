@@ -127,3 +127,17 @@ def test_historico_mensual_sale_por_la_ue() -> None:
     assert requests[0].full_url == (
         f"{EGRESS}/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestresHist/01-12-2026"
     )
+
+
+def test_reve_va_por_su_ruta_de_la_salida_ue():
+    env = {EGRESS_URL_ENV: "https://salida.example.workers.dev", EGRESS_TOKEN_ENV: "t" * 40}
+    request = official_request(
+        "https://www.mapareve.es/api/external/v1/connectors/tariffs?limit=100&page=1",
+        headers={"x-api-key": "clave"},
+        environ=env,
+    )
+    assert request.full_url == (
+        "https://salida.example.workers.dev/reve/connectors/tariffs?limit=100&page=1"
+    )
+    assert request.get_header("X-api-key") == "clave"
+    assert request.get_header("Authorization") == "Bearer " + "t" * 40

@@ -31,6 +31,7 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from fuelshift_data.download import DEFAULT_USER_AGENT, ResponseLike, _media_type
+from fuelshift_data.egress import official_request
 from fuelshift_data.exceptions import FuelShiftDataError, SourceContractError
 
 REVE_BASE_URL = "https://www.mapareve.es/api/external/v1"
@@ -220,15 +221,21 @@ class ReveHttpClient:
         return _parse_page(outcome)
 
     def _send(self, query: str) -> bytes | ReveError:
-        request = Request(
-            query,
-            headers={
-                "Accept": "application/json",
-                "User-Agent": DEFAULT_USER_AGENT,
-                "x-api-key": self._secret.reveal(),
-            },
-            method="GET",
-        )
+        # Por la salida UE si está configurada: REVE rechaza con 401 desde los
+        # runners de GitHub (EE. UU.), como MITECO con su bloqueo geográfico.
+        try:
+            request = official_request(
+                query,
+                headers={
+                    "Accept": "application/json",
+                    "User-Agent": DEFAULT_USER_AGENT,
+                    "x-api-key": self._secret.reveal(),
+                },
+                method="GET",
+            )
+        except ValueError as error:
+            # Configuración de la salida UE incorrecta; el mensaje no incluye la clave.
+            return ReveTemporaryError(f"Salida UE mal configurada: {error}")
         try:
             with self._opener(request, timeout=self._timeout) as response:
                 if getattr(response, "status", None) != 200:

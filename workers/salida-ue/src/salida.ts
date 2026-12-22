@@ -1,7 +1,7 @@
 import type { Env, Fetcher } from "./types";
 
 /**
- * Salida por la UE para MITECO (docs/salida-ue.md).
+ * Salida por la UE para MITECO y REVE (docs/salida-ue.md).
  *
  * El Worker se ejecuta cerca de quien lo llama (los runners de GitHub, en EE. UU.),
  * así que no hace la petición él mismo: la delega en un Durable Object creado en
@@ -9,6 +9,9 @@ import type { Env, Fetcher } from "./types";
  * Solo se reenvían las rutas oficiales que usa el pipeline; no es un proxy abierto.
  */
 export const OFFICIAL_ORIGIN = "https://energia.serviciosmin.gob.es";
+/** API externa de REVE (Red Eléctrica, ADR 0009): solo lectura de recursos conocidos. */
+export const REVE_API = "https://www.mapareve.es/api/external/v1";
+const REVE_PREFIX = "/reve/";
 const PROBE_PATH = "/sonda";
 export const PROBE_TARGET = `${OFFICIAL_ORIGIN}/ServiciosRestCarburantes/PreciosCarburantes/help`;
 const PROBE_TIMEOUT_MS = 20_000;
@@ -36,9 +39,22 @@ const ALLOWED_ROUTES: readonly AllowedRoute[] = [
     method: "POST",
     matches: (path) => path === "/Ripree/ExportarInstalaciones/GenerarExcel",
   },
+  {
+    method: "GET",
+    matches: (path) =>
+      /^\/reve\/(locations|connectors\/tariffs|evses\/operational_status|cpos)$/.test(
+        path,
+      ),
+  },
 ];
 
 const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "user-agent"];
+/** La clave de REVE solo viaja en las rutas de REVE, nunca hacia MITECO. */
+const REVE_REQUEST_HEADERS = [...FORWARDED_REQUEST_HEADERS, "x-api-key"];
+
+const isReve = (path: string) => path.startsWith(REVE_PREFIX);
+const requestHeaders = (path: string) =>
+  isReve(path) ? REVE_REQUEST_HEADERS : FORWARDED_REQUEST_HEADERS;
 const FORWARDED_RESPONSE_HEADERS = [
   "content-type",
   "content-disposition",
@@ -124,7 +140,7 @@ export async function handleRequest(
   return stub(env).fetch(
     new Request(`${INTERNAL_ORIGIN}${url.pathname}${url.search}`, {
       method: request.method,
-      headers: pickHeaders(request.headers, FORWARDED_REQUEST_HEADERS),
+      headers: pickHeaders(request.headers, requestHeaders(url.pathname)),
       body,
     }),
   );
@@ -159,22 +175,30 @@ export class SalidaUE {
     if (!isAllowed(request.method, url.pathname))
       return json(404, { error: "Ruta no permitida" });
 
+    const reve = isReve(url.pathname);
     let upstream: Response;
     try {
       upstream = await this.upstream(
-        `${OFFICIAL_ORIGIN}${url.pathname}${url.search}`,
+        reve
+          ? `${REVE_API}/${url.pathname.slice(REVE_PREFIX.length)}${url.search}`
+          : `${OFFICIAL_ORIGIN}${url.pathname}${url.search}`,
         {
           method: request.method,
-          headers: pickHeaders(request.headers, FORWARDED_REQUEST_HEADERS),
+          headers: pickHeaders(request.headers, requestHeaders(url.pathname)),
           body:
             request.method === "POST" ? await request.arrayBuffer() : undefined,
-          redirect: "follow",
+          // Con REVE no se sigue ninguna redirección: llevaría la clave a otro sitio.
+          redirect: reve ? "manual" : "follow",
         },
       );
     } catch (error) {
       return json(502, {
-        error: `MITECO no respondió desde la UE: ${String(error)}`,
+        error: `${reve ? "REVE" : "MITECO"} no respondió desde la UE: ${String(error)}`,
       });
+    }
+    if (reve && upstream.status >= 300 && upstream.status < 400) {
+      await upstream.body?.cancel();
+      return json(502, { error: "REVE respondió con una redirección" });
     }
 
     const headers = pickHeaders(upstream.headers, FORWARDED_RESPONSE_HEADERS);

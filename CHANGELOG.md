@@ -7,6 +7,12 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Corregido (REVE desde la UE)
+
+- REVE rechazaba la clave (401) desde los runners de GitHub en EE. UU. Las peticiones salen
+  ahora por la salida UE, como las de MITECO: rutas `/reve/...` en el Worker, con la clave
+  solo en ellas y sin seguir redirecciones.
+
 ### Añadido (REVE, ADR 0009 aceptada)
 
 - Workflow manual `sonda-reve.yml`: 2 peticiones a REVE (una página de puntos y otra de

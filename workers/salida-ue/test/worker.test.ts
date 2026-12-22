@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import worker from "../src/index";
 import {
+  REVE_API,
   isAllowed,
   MAX_REQUEST_BODY_BYTES,
   OFFICIAL_ORIGIN,
@@ -95,6 +96,60 @@ describe("salida UE: reenvío", () => {
     expect(headers.get("authorization")).toBeNull();
     expect(headers.get("cookie")).toBeNull();
     expect(init?.method).toBe("GET");
+  });
+
+  it("reenvía REVE con su clave, sin token ni redirecciones, y la clave nunca va a MITECO", async () => {
+    const upstream = vi.fn<Fetcher>(
+      async () =>
+        new Response("[]", { headers: { "content-type": "application/json" } }),
+    );
+    const { env } = setup(upstream);
+    const response = await worker.fetch(
+      authorized("/reve/connectors/tariffs?limit=100&page=1", {
+        headers: { "x-api-key": "clave-reve" },
+      }),
+      env,
+    );
+    expect(response.status).toBe(200);
+    const [target, init] = upstream.mock.calls[0];
+    expect(target).toBe(`${REVE_API}/connectors/tariffs?limit=100&page=1`);
+    const headers = new Headers(init?.headers);
+    expect(headers.get("x-api-key")).toBe("clave-reve");
+    expect(headers.get("authorization")).toBeNull();
+    expect(init?.redirect).toBe("manual");
+
+    await worker.fetch(
+      authorized(STATIONS, { headers: { "x-api-key": "clave-reve" } }),
+      env,
+    );
+    expect(
+      new Headers(upstream.mock.calls[1][1]?.headers).get("x-api-key"),
+    ).toBeNull();
+  });
+
+  it("no sigue redirecciones de REVE y solo admite sus recursos conocidos", async () => {
+    const upstream = vi.fn<Fetcher>(
+      async () =>
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://otro.example/" },
+        }),
+    );
+    const { env } = setup(upstream);
+    expect(
+      (await worker.fetch(authorized("/reve/locations"), env)).status,
+    ).toBe(502);
+    expect(
+      (await worker.fetch(authorized("/reve/otra-cosa"), env)).status,
+    ).toBe(404);
+    expect(
+      (
+        await worker.fetch(
+          authorized("/reve/locations", { method: "POST" }),
+          env,
+        )
+      ).status,
+    ).toBe(404);
   });
 
   it("conserva la fecha del histórico mensual en la ruta", async () => {

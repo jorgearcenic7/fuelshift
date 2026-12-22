@@ -68,3 +68,13 @@ Para volver a la conexión directa basta con borrar la variable
 - Si la sonda falla, la salida tiene que hacerse desde otra máquina en la UE (por
   ejemplo un equipo propio como runner autoalojado) o completar el respaldo del
   [Geoportal](geoportal-shadow.md).
+
+## REVE (22/12/2026)
+
+La API externa de REVE respondió `401` a la clave correcta desde los runners de GitHub.
+Desde entonces el Worker admite también `GET /reve/{locations|connectors/tariffs|evses/operational_status|cpos}`,
+que reenvía a `https://www.mapareve.es/api/external/v1/...` desde la UE. Solo en esas rutas
+pasa la cabecera `x-api-key` (nunca hacia MITECO) y no se sigue ninguna redirección, para que
+la clave no salga hacia otro sitio. `egress.py` traduce las URL de REVE a esa ruta; la sonda y
+la sincronización de `update-ripree.yml` usan las mismas variables que MITECO. Requiere volver
+a desplegar el Worker (`npx wrangler deploy` en `workers/salida-ue`).
