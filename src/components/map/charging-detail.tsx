@@ -182,9 +182,7 @@ function ReveTariffCard({
         {timing === "future" && tariff.startAt ? (
           <> · Aplicable desde {formatRetrievedAt(tariff.startAt)}</>
         ) : null}
-        {tariff.endAt ? (
-          <> · Hasta {formatRetrievedAt(tariff.endAt)}</>
-        ) : null}
+        {tariff.endAt ? <> · Hasta {formatRetrievedAt(tariff.endAt)}</> : null}
       </p>
     </div>
   );
@@ -361,7 +359,8 @@ export function ChargingDetail({
                 <>
                   {formatRevePriceComponent(simplePrice.component, "EUR")}
                   <span className="text-muted mt-1 block text-[0.75rem] font-normal">
-                    Solo componente de energía. REVE (Red Eléctrica). Actualizado{" "}
+                    Solo componente de energía. REVE (Red Eléctrica).
+                    Actualizado{" "}
                     <time dateTime={simplePrice.updatedAt}>
                       {formatRetrievedAt(simplePrice.updatedAt)}
                     </time>

@@ -527,7 +527,9 @@ export function describeReveRestrictions(
   return Object.entries(restrictions)
     .map(([key, value]) => {
       const shown = Array.isArray(value)
-        ? value.map((part) => REVE_DAYS[String(part)] ?? String(part)).join(", ")
+        ? value
+            .map((part) => REVE_DAYS[String(part)] ?? String(part))
+            .join(", ")
         : String(value).replace(".", ",");
       return `${REVE_RESTRICTION_NAMES[key] ?? key}: ${shown}`;
     })

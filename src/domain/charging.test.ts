@@ -182,8 +182,12 @@ describe("tarifas REVE", () => {
       component,
       updatedAt: tariff.updatedAt,
     });
-    expect(simpleReveEnergyPrice(detailWithTariff(tariff, null), now)).toBeNull();
-    expect(simpleReveEnergyPrice(detailWithTariff(tariff, "2"), now)).toBeNull();
+    expect(
+      simpleReveEnergyPrice(detailWithTariff(tariff, null), now),
+    ).toBeNull();
+    expect(
+      simpleReveEnergyPrice(detailWithTariff(tariff, "2"), now),
+    ).toBeNull();
   });
 
   it("no presenta un precio simple cuando existen recargos o restricciones", () => {
