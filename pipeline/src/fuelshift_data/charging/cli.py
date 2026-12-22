@@ -51,6 +51,10 @@ from fuelshift_data.exceptions import FuelShiftDataError, PublicationError
 RESOURCE_CHOICES = [resource.value for resource in ReveResource]
 
 
+class ReveNotReadyError(PublicationError):
+    """REVE aún no tiene datos completos y recientes publicables."""
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fuelshift-recarga",
@@ -72,6 +76,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--reve-state",
         type=Path,
         help="Estado de REVE. Requiere FUELSHIFT_REVE_ENABLED=true; sin él no hay tarifas.",
+    )
+    publish.add_argument(
+        "--allow-missing-reve",
+        action="store_true",
+        help="Publicar solo RIPREE si REVE no está listo y no había enriquecimiento previo.",
     )
     publish.add_argument(
         "--reve-max-age-hours",
@@ -157,6 +166,14 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _publish(args: argparse.Namespace) -> dict[str, object]:
+    snapshot = None
+    if args.reve_state:
+        try:
+            snapshot = reve_snapshot(args.reve_state, timedelta(hours=args.reve_max_age_hours))
+        except ReveNotReadyError:
+            if not args.allow_missing_reve or _previous_has_reve(args.output):
+                raise
+            logging.warning("REVE aún no está listo: se publica solo RIPREE, sin tarifas parciales")
     if args.source_file:
         content = args.source_file.read_bytes()
         # Se asume que el archivo es una exportación oficial; la fecha de descarga es la de
@@ -181,11 +198,6 @@ def _publish(args: argparse.Namespace) -> dict[str, object]:
             maximum_site_drop_ratio=args.max_site_drop_ratio,
         ),
     )
-    snapshot = (
-        reve_snapshot(args.reve_state, timedelta(hours=args.reve_max_age_hours))
-        if args.reve_state
-        else None
-    )
     summary = publish_charging_dataset(
         result.sites,
         quality,
@@ -207,6 +219,18 @@ def _publish(args: argparse.Namespace) -> dict[str, object]:
         "site_count": quality.site_count,
         "source_row_count": quality.source_row_count,
     }
+
+
+def _previous_has_reve(destination: Path) -> bool:
+    """No sustituir una publicación enriquecida por un catálogo sin REVE."""
+    manifest = destination / "manifest.json"
+    if not manifest.exists():
+        return False
+    try:
+        sources = json.loads(manifest.read_text(encoding="utf-8"))["sources"]
+        return sources["reve"] is not None
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise PublicationError("No se pudo comprobar la procedencia anterior de recarga") from error
 
 
 def reve_snapshot(
@@ -237,7 +261,7 @@ def reve_snapshot(
         logging.warning("Se omiten las tarifas: falta una sincronización reciente de locations")
         tariffs, tariffs_at = [], None
     if tariffs_at is None and statuses_at is None:
-        raise PublicationError(
+        raise ReveNotReadyError(
             "REVE no tiene sincronizaciones completas y recientes de tarifas ni de estado"
         )
     return ReveSnapshot(
