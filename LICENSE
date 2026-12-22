@@ -1,21 +1,60 @@
-MIT License
+Jorge Arce Nicolás Attribution License 1.0
 
-Copyright (c) 2026 JorgeArce
+Copyright (c) Jorge Arce Nicolás
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Scope
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+This license applies to original software and accompanying documentation
+for which Jorge Arce Nicolás holds the relevant rights ("Software"). It
+takes effect only upon adoption by the copyright holder in the original
+project's default branch or an official release. A proposed change alone
+does not grant permission.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Other contributors' work, third-party components, datasets, fonts, logos
+and trademarks are outside this grant. Their own terms and notices remain
+in effect. This license does not revoke earlier grants or limit rights
+available independently under applicable law.
+
+2. Permission
+
+Subject to the conditions below, you may use, copy, modify, combine,
+publish, distribute, sublicense and sell the Software worldwide, without
+charge, for any purpose, including commercial use and hosted services.
+You may keep your own code and modifications private.
+
+3. Notices
+
+Include this license and the copyright notice with all copies or
+substantial portions of the Software, including modified versions.
+For binary distributions you may include them in accompanying legal
+notices or documentation. Sublicenses must preserve these conditions
+for the covered Software.
+
+4. Visible credit
+
+If you use the Software or a substantial part of it, modified or not,
+for commercial purposes or as part of an application, website, product
+or service, you must display the following credit to its users, including
+internal users, whether or not you distribute the Software:
+
+    Includes software by Jorge Arce Nicolás
+    https://github.com/jorgearcenic7
+
+You may translate the wording, keeping the name and profile link intact.
+Display the credit legibly in an easily accessible About, Credits or
+Legal Notices section, or an equivalent location. For a hosted service
+(including SaaS), this must be accessible from the service itself.
+For software without a user interface, include the credit in the help
+output or documentation made available to users or operators. For purely
+internal commercial use without an end-user product, include it in the
+internal documentation available to the team using the Software.
+
+No splash screen, advertising placement or public disclosure of internal
+projects is required. Attribution does not imply endorsement.
+
+5. Disclaimer
+
+The Software is provided as is, without warranties of any kind, including
+merchantability, fitness for a particular purpose and non-infringement.
+To the extent permitted by law, the copyright holder is not liable for
+claims or damages arising from use of the Software.
