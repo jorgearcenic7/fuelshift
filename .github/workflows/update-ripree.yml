@@ -64,6 +64,9 @@ jobs:
         continue-on-error: true
         env:
           REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
+          # REVE rechaza con 401 desde EE. UU.: sale por la UE como MITECO (docs/salida-ue.md).
+          FUELSHIFT_EGRESS_URL: ${{ vars.FUELSHIFT_EGRESS_URL }}
+          FUELSHIFT_EGRESS_TOKEN: ${{ secrets.FUELSHIFT_EGRESS_TOKEN }}
         run: |
           python -m fuelshift_data.charging sincronizar-reve --state data/state/reve \
             --max-requests 300 --resource locations --resource connectors/tariffs

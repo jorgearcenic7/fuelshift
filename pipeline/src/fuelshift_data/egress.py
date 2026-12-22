@@ -18,6 +18,8 @@ OFFICIAL_HOST = "energia.serviciosmin.gob.es"
 EGRESS_URL_ENV = "FUELSHIFT_EGRESS_URL"
 EGRESS_TOKEN_ENV = "FUELSHIFT_EGRESS_TOKEN"
 MIN_TOKEN_LENGTH = 32
+REVE_HOST = "www.mapareve.es"
+REVE_API_PATH = "/api/external/v1/"
 
 
 def official_request(
@@ -36,8 +38,14 @@ def official_request(
         return Request(url, data=data, headers=dict(headers), method=method)
 
     official = urlsplit(url)
-    if official.scheme != "https" or official.hostname != OFFICIAL_HOST:
-        raise ValueError(f"La salida UE solo admite URLs de {OFFICIAL_HOST}")
+    path = official.path
+    if official.scheme == "https" and official.hostname == REVE_HOST:
+        # REVE (ADR 0009) va por la ruta /reve/ del Worker, que reenvía x-api-key.
+        if not path.startswith(REVE_API_PATH):
+            raise ValueError("La salida UE solo admite la API externa de REVE")
+        path = "/reve/" + path[len(REVE_API_PATH) :]
+    elif official.scheme != "https" or official.hostname != OFFICIAL_HOST:
+        raise ValueError(f"La salida UE solo admite URLs de {OFFICIAL_HOST} y REVE")
 
     egress = urlsplit(base)
     if (
@@ -55,7 +63,7 @@ def official_request(
     if len(token) < MIN_TOKEN_LENGTH:
         raise ValueError(f"{EGRESS_TOKEN_ENV} debe tener al menos {MIN_TOKEN_LENGTH} caracteres")
 
-    target = f"https://{egress.netloc}{official.path}"
+    target = f"https://{egress.netloc}{path}"
     if official.query:
         target += f"?{official.query}"
     return Request(
