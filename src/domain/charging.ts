@@ -367,6 +367,63 @@ export interface ChargingConnectorDetail {
   powerConsistency: PowerConsistency;
 }
 
+export type ChargingReveTariffStatus =
+  | "reported"
+  | "none_reported"
+  | "expired"
+  | "ambiguous"
+  | "unknown";
+
+export type ChargingReveDimension =
+  | "ENERGY"
+  | "FLAT"
+  | "TIME"
+  | "PARKING_TIME"
+  | "CONGESTION_TIME";
+
+export interface ChargingRevePrice {
+  exclVat: string;
+  inclVat: string | null;
+}
+
+export interface ChargingRevePriceComponent {
+  type: ChargingReveDimension;
+  priceExcludingVat: string;
+  vatPercent: string | null;
+  stepSize: number;
+}
+
+export interface ChargingReveTariff {
+  id: string;
+  currency: string;
+  type: string | null;
+  startAt: string | null;
+  endAt: string | null;
+  updatedAt: string;
+  minPrice: ChargingRevePrice | null;
+  maxPrice: ChargingRevePrice | null;
+  elements: readonly {
+    priceComponents: readonly ChargingRevePriceComponent[];
+    restrictions: Readonly<Record<string, unknown>> | null;
+  }[];
+}
+
+export interface ChargingReveAttachment {
+  connector: {
+    standard: string;
+    powerType: PowerType;
+    format: "SOCKET" | "CABLE";
+    maxPowerKw: number | null;
+  } | null;
+  ripreeConnectorId: string | null;
+  tariffs: readonly ChargingReveTariff[];
+}
+
+export interface ChargingReveDetail {
+  tariffStatus: ChargingReveTariffStatus;
+  tariffs: readonly ChargingReveAttachment[];
+}
+
 export interface ChargingEvseDetail {
   id: string;
   accessible: boolean | null;
@@ -374,6 +431,8 @@ export interface ChargingEvseDetail {
   connectors: readonly ChargingConnectorDetail[];
   /** Fecha de actualización en RIPREE, hora local sin zona declarada. */
   updatedAtLocal: string;
+  /** Enriquecimiento de REVE; null si la publicación no lo incluye. */
+  reve: ChargingReveDetail | null;
 }
 
 export interface OpeningPeriod {
@@ -397,6 +456,115 @@ export interface ChargingSiteDetail {
     periods: OpeningPeriod[];
   };
   evses: readonly ChargingEvseDetail[];
+}
+
+
+/** La vigencia se reevalúa en el navegador; una publicación estática puede caducar. */
+export function reveTariffTiming(
+  tariff: Pick<ChargingReveTariff, "startAt" | "endAt">,
+  now: number,
+): "current" | "future" | "expired" {
+  if (tariff.endAt && Date.parse(tariff.endAt) <= now) return "expired";
+  if (tariff.startAt && Date.parse(tariff.startAt) > now) return "future";
+  return "current";
+}
+
+/** El precio de REVE es antes de IVA; nunca se presupone que es el total de la sesión. */
+export function formatRevePriceComponent(
+  component: ChargingRevePriceComponent,
+  currency: string,
+): string {
+  const symbol = currency === "EUR" ? "€" : currency;
+  const unit: Record<ChargingReveDimension, string> = {
+    ENERGY: "/kWh",
+    FLAT: " por sesión",
+    TIME: "/h de carga",
+    PARKING_TIME: "/h de estacionamiento",
+    CONGESTION_TIME: "/h de congestión",
+  };
+  const vat =
+    component.vatPercent === null
+      ? "IVA no aplicado según REVE"
+      : component.vatPercent === "0"
+        ? "IVA 0 %"
+        : `sin IVA · IVA ${component.vatPercent.replace(".", ",")} %`;
+  return `${component.priceExcludingVat.replace(".", ",")} ${symbol}${unit[component.type]} · ${vat}`;
+}
+
+const REVE_RESTRICTION_NAMES: Record<string, string> = {
+  start_time: "Desde las",
+  end_time: "Hasta las",
+  start_date: "Desde el",
+  end_date: "Hasta el",
+  min_kwh: "Energía mínima (kWh)",
+  max_kwh: "Energía máxima (kWh)",
+  min_current: "Corriente mínima (A)",
+  max_current: "Corriente máxima (A)",
+  min_power: "Potencia mínima (kW)",
+  max_power: "Potencia máxima (kW)",
+  min_duration: "Duración mínima (s)",
+  max_duration: "Duración máxima (s)",
+  day_of_week: "Días",
+  reservation: "Reserva",
+  min_vehicle_soc: "Batería mínima (%)",
+  min_congestion_threshold: "Umbral de congestión mínimo (%)",
+  min_congestion: "Congestión mínima (%)",
+  max_congestion: "Congestión máxima (%)",
+};
+const REVE_DAYS: Record<string, string> = {
+  MONDAY: "lunes",
+  TUESDAY: "martes",
+  WEDNESDAY: "miércoles",
+  THURSDAY: "jueves",
+  FRIDAY: "viernes",
+  SATURDAY: "sábado",
+  SUNDAY: "domingo",
+};
+
+/** No se omiten restricciones: pueden cambiar cuándo se aplica un precio. */
+export function describeReveRestrictions(
+  restrictions: Readonly<Record<string, unknown>>,
+): string {
+  return Object.entries(restrictions)
+    .map(([key, value]) => {
+      const shown = Array.isArray(value)
+        ? value.map((part) => REVE_DAYS[String(part)] ?? String(part)).join(", ")
+        : String(value).replace(".", ",");
+      return `${REVE_RESTRICTION_NAMES[key] ?? key}: ${shown}`;
+    })
+    .join(" · ");
+}
+
+/** Solo se destaca un €/kWh si no hay tarifas, recargos o restricciones alternativos. */
+export function simpleReveEnergyPrice(
+  detail: ChargingSiteDetail,
+  now: number,
+): { component: ChargingRevePriceComponent; updatedAt: string } | null {
+  if (detail.evses.length !== 1) return null;
+  const reve = detail.evses[0]?.reve;
+  if (reve?.tariffStatus !== "reported" || reve.tariffs.length !== 1) return null;
+  const [attachment] = reve.tariffs;
+  if (attachment?.tariffs.length !== 1) return null;
+  const [tariff] = attachment.tariffs;
+  if (
+    !tariff ||
+    tariff.currency !== "EUR" ||
+    (tariff.type !== null &&
+      tariff.type !== "REGULAR" &&
+      tariff.type !== "AD_HOC_PAYMENT") ||
+    tariff.minPrice ||
+    tariff.maxPrice ||
+    reveTariffTiming(tariff, now) !== "current" ||
+    tariff.elements.length !== 1
+  ) {
+    return null;
+  }
+  const [element] = tariff.elements;
+  if (element?.restrictions || element?.priceComponents.length !== 1) return null;
+  const [component] = element.priceComponents;
+  return component?.type === "ENERGY"
+    ? { component, updatedAt: tariff.updatedAt }
+    : null;
 }
 
 const WEEKDAYS = [
