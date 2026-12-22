@@ -26,33 +26,44 @@ se distinguen de los datos oficiales y de los resultados calculados por FuelShif
 - **Mapa:** búsqueda normalizada con coincidencias locales, filtros por combustible,
   marca y precio visibles y fáciles de quitar, ranking con ámbito y fecha explícitos,
   geolocalización opcional, favoritos guardados solo en el navegador, enlaces para
-  compartir una instalación y fichas con horarios y navegación. El mapa de calor permite comparar precios
-  con una escala nacional estable al filtrar.
+  compartir una instalación y fichas con horarios. El mapa de calor permite comparar precios
+  con una escala nacional estable al filtrar. Filtro **«Abiertas ahora»** con el horario
+  oficial, **descuentos por marca** guardados en el navegador y, en la ficha, **gráfica del
+  precio de los últimos 90 días** (se completa día a día desde el 22/12/2026) y botones para
+  abrir la ruta en Google Maps, Waze, Apple Maps u OpenStreetMap.
+- **Páginas por provincia y municipio:** páginas estáticas en `/gasolineras/` con los precios
+  del día, enlazadas en un sitemap propio para que los buscadores las encuentren.
 - **Repostaje:** calcula el ahorro neto de acudir a una estación cercana o desviarse
   durante un viaje, descontando el combustible consumido en el desvío. Las distancias
   y los tiempos por carretera se solicitan al pulsar.
 - **Rutas:** origen y destino con autocompletado (municipios locales sin peticiones;
   direcciones con consultas limitadas) y perfiles de vehículo guardados en el
   navegador. El código incorpora un planificador de varias paradas para combustión
-  y electricidad, con estrategias, itinerario numerado, evolución estimada del
-  depósito o batería y preparación de la vuelta como viaje independiente.
+  y electricidad, con estrategias, itinerario con la marca de cada parada, evolución
+  estimada del depósito o batería y preparación de la vuelta como viaje independiente.
+  El nivel al salir se elige como la aguja del coche o en litros exactos, y el viaje se
+  abre en Google Maps (con todas las paradas), Waze o Apple Maps. Los tiempos incluyen
+  tráfico típico, repostajes y los descansos que recomienda la DGT.
 - **Comparador:** gasto energético de gasolina, diésel y electricidad con consumos,
   precios y kilometraje editables. El modo personalizado permite copiar el
   consumo de un perfil de Rutas y estimar recarga en casa, pública o mixta
   con precios propios. Recuerda las preferencias en el navegador. Compara
   energía, no coste total de propiedad; los valores iniciales no son tarifas oficiales.
 - **Estadísticas:** medias nacionales y provinciales, extremos, diferencias territoriales
-  y coste de un depósito de referencia. Separa el histórico diario de FuelShift desde
+  coste de un depósito de referencia y **«¿Lleno hoy o espero?»** con la tendencia reciente. Separa el histórico diario de FuelShift desde
   el 19/10/2026 de las fotografías oficiales mensuales de MITECO desde enero de 2007,
   sin rellenar huecos ni presentar esas fotografías como medias mensuales.
 - **Recarga:** catálogo oficial RIPREE con operadores, conectores, potencia y detalle
   provincial bajo demanda; el mapa energético está implementado. No se inventan tarifas
   ni disponibilidad en tiempo real.
-- **Sugerencias y privacidad:** formulario privado con aceptación separada antes de cargar
-  Turnstile; analítica opcional, con Aceptar y Rechazar al mismo nivel y retirada desde
+- **Sugerencias y privacidad:** formulario privado; Turnstile solo se carga al pulsar
+  «Enviar». Analítica opcional, con Aceptar y Rechazar al mismo nivel y retirada desde
   Privacidad. Los accesos y el aviso están publicados; la captura no acredita la recepción
   de mensajes ni la configuración privada de Cloudflare:
   [operación de sugerencias](docs/sugerencias-operacion.md), [analítica](docs/analitica.md).
+  Aviso legal, cookies y créditos y licencias en `/aviso-legal`, `/cookies` y `/licencias`.
+- **Diseño:** formato app (cabecera oscura, panel flotante sobre el mapa, pestañas inferiores
+  en móvil) según la [ADR 0017](docs/decisions/0017-rediseno-formato-app.md).
 
 **Estado comprobado el 21/12/2026:** la demo publica la versión **1.2.0** con mapa
 energético, Rutas, comparador y estadísticas. Carburantes y recarga vuelven a
@@ -66,25 +77,26 @@ recarga en tiempo real.
 
 ## Capturas
 
-Producción, **18/12/2026**. Capturas reales de Chromium con datos publicados y
-cartografía cargada; los precios conservan sus fechas originales.
+Rama `main` (`173efc4`, 22/12/2026), build local con los **datos publicados reales** del
+22/12/2026 y cartografía cargada. Producción todavía no incluye las últimas PR; el
+recibo `/data/publication.json` identifica su commit. Detalle en [capturas](docs/capturas.md).
 
-![Mapa energético de España con gasolineras, cargadores y aviso de datos antiguos](docs/img/produccion-mapa-energetico-escritorio-2026-12-18.webp)
+![Mapa de España con gasolineras y cargadores, panel flotante con filtros y ranking](docs/img/local-main-mapa-escritorio-2026-12-22.webp)
 
 <p align="center">
-  <a href="docs/img/produccion-mapa-energetico-movil-2026-12-18.webp">
-    <img src="docs/img/produccion-mapa-energetico-movil-2026-12-18.webp" alt="Mapa energético en móvil, con marcadores diferenciados, hoja inferior y navegación" width="320">
+  <a href="docs/img/local-main-mapa-movil-2026-12-22.webp">
+    <img src="docs/img/local-main-mapa-movil-2026-12-22.webp" alt="Mapa en móvil con agrupaciones, hoja inferior y pestañas" width="320">
   </a>
 </p>
 
-![Comparador de gasolina, diésel y electricidad con valores de ejemplo y diferencias de gasto energético](docs/img/produccion-comparador-escritorio-2026-12-18.webp)
+![Ficha de una gasolinera con precios, comparación con la media, gráfica de 90 días y botones de navegación](docs/img/local-main-ficha-escritorio-2026-12-22.webp)
 
-![Estadísticas de carburantes con mapa provincial y fecha de los precios](docs/img/produccion-estadisticas-escritorio-2026-12-18.webp)
+![Comparador de gasolina, diésel y electricidad con las medias de hoy](docs/img/local-main-comparador-escritorio-2026-12-22.webp)
 
-[Más vistas y procedencia de las capturas](docs/capturas.md): búsqueda, ficha,
-históricos y planificador. Las imágenes históricas del 16/11/2026 se conservan.
-La galería separa también las vistas del **candidato 1.2.0**, con recarga mixta
-y rutas de prueba identificadas expresamente como simuladas.
+![Estadísticas con indicadores, mapa provincial y «¿Lleno hoy o espero?»](docs/img/local-main-estadisticas-escritorio-2026-12-22.webp)
+
+[Más vistas y procedencia](docs/capturas.md): el buscador de Rutas y las capturas anteriores
+(producción del 18/12/2026, candidato 1.2.0 y archivo del 16/11/2026).
 
 ## Arquitectura
 
