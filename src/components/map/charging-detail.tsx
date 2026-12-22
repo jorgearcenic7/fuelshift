@@ -110,7 +110,7 @@ export function ChargingDetail({
   const detail =
     !index.discovery && state.status === "ready" ? state.detail : null;
   const updated = detail ? latestUpdate(detail) : null;
-  const tariffNow = Date.now();
+  const [tariffNow] = useState(() => Date.now());
   const simplePrice = detail ? simpleReveEnergyPrice(detail, tariffNow) : null;
   const reveStatus = detail?.evses.some((evse) => evse.reve?.tariffStatus === "reported")
     ? "reported"
