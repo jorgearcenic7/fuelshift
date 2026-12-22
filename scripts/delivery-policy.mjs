@@ -4,8 +4,8 @@ import { boundedGet, checkDate } from "./static-dataset.mjs";
 
 export const ARTIFACT_BUDGET = 300_000_000;
 const ARTIFACT_LIMITS = {
-  "ripree-dataset": 32 * 1024 * 1024,
-  "energy-snapshot": 64 * 1024 * 1024,
+  "ripree-dataset": 64 * 1024 * 1024,
+  "energy-snapshot": 96 * 1024 * 1024,
 };
 const WORKFLOWS = {
   "ripree-dataset": ".github/workflows/update-ripree.yml",
@@ -60,6 +60,7 @@ export function storageDecision(artifacts, name, size, now = new Date()) {
     (a) => !a.expired && Date.parse(a.expires_at) > +now,
   );
   if (
+    name === "energy-snapshot" &&
     active.some(
       (a) =>
         a.name === name &&

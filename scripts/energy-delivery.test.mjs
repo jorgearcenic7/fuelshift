@@ -77,7 +77,13 @@ const CHARGING_EXAMPLES = { "1.1.0": "recarga", "1.2.0": "recarga-1.2" };
 async function dataset(
   source,
   directory,
-  { hours = -1, changed = false, corrupt = false, version = "1.1.0" } = {},
+  {
+    hours = -1,
+    changed = false,
+    corrupt = false,
+    version = "1.1.0",
+    reve = false,
+  } = {},
 ) {
   const folder = source === "recarga" ? CHARGING_EXAMPLES[version] : source;
   const manifest = await example(folder, "manifest.json");
@@ -90,10 +96,12 @@ async function dataset(
       "https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/902a266d-5ba2-4735-a378-45818ba5a4f4";
     if (changed) province.stations[0].address += " modificada";
   } else {
-    manifest.sources.reve = null;
+    if (!reve) {
+      manifest.sources.reve = null;
+      for (const site of province.sites)
+        for (const evse of site.evses) delete evse.reve;
+    }
     manifest.sources.ripree.url = RIPREE_URL;
-    for (const site of province.sites)
-      for (const evse of site.evses) delete evse.reve;
     const index = await example(folder, "index.json");
     index.retrieved_at = manifest.retrieved_at;
     if (changed) {
@@ -441,7 +449,18 @@ describe("conjuntos completos y fallos independientes", () => {
     ).rejects.toThrow();
     expect(mock.seen.some((file) => file.includes("outside"))).toBe(false);
   });
-  it("rechaza REVE incluso si el esquema permite sus datos", async () => {
+  it("acepta REVE con procedencia oficial y datos íntegros", async () => {
+    const from = path.join(root, "from");
+    const manifest = await dataset("recarga", from, { reve: true });
+    const valid = await validateSource("recarga", from, { now: NOW });
+    expect(valid.manifest.sources.reve).toEqual(manifest.sources.reve);
+    manifest.sources.reve.documentation = "https://fake.invalid";
+    await writeFile(path.join(from, "manifest.json"), bytes(manifest));
+    await expect(validateSource("recarga", from, { now: NOW })).rejects.toThrow(
+      "REVE",
+    );
+  });
+  it("rechaza un manifiesto REVE sin datos provinciales correspondientes", async () => {
     const from = path.join(root, "from");
     const manifest = await dataset("recarga", from);
     manifest.sources.reve = (
@@ -694,9 +713,9 @@ describe("cuotas, confianza y seguridad de workflows", () => {
     ).toBe(null);
     expect(mock.fetchImpl).not.toHaveBeenCalled();
   });
-  it("respeta tamaño individual, presupuesto global y máximo de una entrega diaria", () => {
+  it("respeta tamaños, presupuesto global y respaldo diario, sin limitar RIPREE a una entrega", () => {
     expect(() =>
-      storageDecision([], "ripree-dataset", 33 * 1024 * 1024, NOW),
+      storageDecision([], "ripree-dataset", 65 * 1024 * 1024, NOW),
     ).toThrow();
     expect(() =>
       storageDecision(
@@ -707,8 +726,16 @@ describe("cuotas, confianza y seguridad de workflows", () => {
       ),
     ).toThrow();
     expect(storageDecision([artifact()], "ripree-dataset", 100, NOW)).toBe(
-      false,
+      true,
     );
+    expect(
+      storageDecision(
+        [artifact({ name: "energy-snapshot" })],
+        "energy-snapshot",
+        100,
+        NOW,
+      ),
+    ).toBe(false);
     expect(
       storageDecision(
         [artifact({ created_at: at(-25) })],
@@ -785,7 +812,9 @@ describe("cuotas, confianza y seguridad de workflows", () => {
     expect(
       steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"))
         .with["retention-days"],
-    ).toBe(3);
+    ).toBe(1);
+    expect(producer.jobs.update["timeout-minutes"]).toBe(30);
+    expect(withReveKey[0].run).toContain("--max-seconds 1200");
     const deployment = publisher.jobs.deploy.steps.find(
       (step) => step.id === "deployment",
     );
@@ -1296,14 +1325,14 @@ describe("comandos de entrega sin servicios reales", () => {
       await dataset("recarga", path.join(root, "ripree"));
       const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
       const a = {
-        ...artifact(duplicate ? "ripree-dataset" : "other"),
+        ...artifact(duplicate ? "energy-snapshot" : "other"),
         created_at: NOW.toISOString(),
         size_in_bytes: 240_000_000,
       };
       await cli(
         {},
         { fetchImpl: api([a]) },
-      )(["storage", "ripree-dataset", "ripree"]);
+      )(["storage", "energy-snapshot", "ripree"]);
       expect(warning.mock.calls.flat().join(" ")).toContain("240 MB");
       if (duplicate)
         expect(warning.mock.calls.flat().join(" ")).toContain("omitida");

@@ -510,10 +510,20 @@ export async function checkChargingPublication({
     receipt?.version !== 1 ||
     receipt.sources?.recarga?.manifest_sha256 !== hash(manifestBytes) ||
     !MONITORED_CHARGING_VERSIONS.includes(manifest.schema_version) ||
-    manifest.sources?.reve !== null ||
     !/^[a-f0-9]{20}$/.test(manifest.generation)
   )
     throw new Error("Recibo y manifiesto RIPREE incompatibles.");
+  const reve = manifest.sources?.reve;
+  if (
+    reve !== null &&
+    (reve?.attribution !== "Red Eléctrica de España (REE), Mapa REVE" ||
+      reve.documentation !== "https://www.mapareve.es/docs/api/external/v1" ||
+      reve.commercial_use !== false ||
+      reve.license !== null ||
+      !reve.synced_at?.["connectors/tariffs"] ||
+      !reve.synced_at?.locations)
+  )
+    throw new Error("Procedencia REVE inválida.");
   const freshness = checkDataAge(
     manifest.retrieved_at,
     now,
@@ -546,7 +556,9 @@ export async function checkChargingPublication({
     );
   return ok(
     "Recarga y recibo",
-    "Fecha, recibo, índice y provincia coherentes; REVE desactivado.",
+    reve === null
+      ? "Fecha, recibo, índice y provincia coherentes; sin tarifas REVE."
+      : "Fecha, recibo, índice, provincia y procedencia REVE coherentes.",
   );
 }
 

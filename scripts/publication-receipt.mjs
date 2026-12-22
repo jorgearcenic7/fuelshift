@@ -21,7 +21,7 @@ import {
   validateSource,
 } from "./static-dataset.mjs";
 
-const SNAPSHOT_LIMIT = 64 * 1024 * 1024;
+const SNAPSHOT_LIMIT = 96 * 1024 * 1024;
 const allowed = (file) =>
   (/^(?:miteco|recarga|historico|historico-miteco)\/[a-zA-Z0-9_./-]+\.json$/.test(
     file,
@@ -74,7 +74,7 @@ export function validateReceipt(receipt) {
     seen.add(entry.file);
     total += entry.bytes;
   }
-  if (total > SNAPSHOT_LIMIT) throw new Error("Snapshot por encima de 64 MiB.");
+  if (total > SNAPSHOT_LIMIT) throw new Error("Snapshot por encima de 96 MiB.");
   return receipt;
 }
 
