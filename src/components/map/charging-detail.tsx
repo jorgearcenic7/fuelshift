@@ -12,6 +12,10 @@ import {
   formatKw,
   INCONSISTENT_POWER_NOTE,
   latestUpdate,
+  formatRevePriceComponent,
+  describeReveRestrictions,
+  reveTariffTiming,
+  simpleReveEnergyPrice,
   POWER_TYPE_LABELS,
   standardLabel,
   type ChargingSiteDetail,
@@ -27,7 +31,8 @@ import { NavigationLinks } from "./navigation-links";
 // Ficha de un emplazamiento de recarga. Lo esencial (operador, potencia,
 // conectores) sale del índice y se ve al instante; dirección completa,
 // horario y cada punto de recarga llegan del archivo provincial, solo al
-// abrir la ficha. No hay precio ni disponibilidad: se dice expresamente.
+// abrir la ficha. Las tarifas se muestran únicamente si REVE las publica;
+// su importe energético no se confunde con el coste total de la sesión.
 
 type DetailState =
   | { status: "loading" }
@@ -105,6 +110,13 @@ export function ChargingDetail({
   const detail =
     !index.discovery && state.status === "ready" ? state.detail : null;
   const updated = detail ? latestUpdate(detail) : null;
+  const tariffNow = Date.now();
+  const simplePrice = detail ? simpleReveEnergyPrice(detail, tariffNow) : null;
+  const reveStatus = detail?.evses.some((evse) => evse.reve?.tariffStatus === "reported")
+    ? "reported"
+    : detail?.evses.some((evse) => evse.reve !== null)
+      ? "other"
+      : "unknown";
   const street = detail?.address ?? site.address;
   const place = [detail?.postalCode, site.municipality]
     .filter(Boolean)
@@ -193,7 +205,24 @@ export function ChargingDetail({
         <dl className="charging-unknowns mt-3">
           <div>
             <dt>Precio</dt>
-            <dd>No informado</dd>
+            <dd>
+              {simplePrice ? (
+                <>
+                  {formatRevePriceComponent(simplePrice.component, "EUR")}
+                  <span className="text-muted mt-1 block text-[0.75rem] font-normal">
+                    Solo componente de energía. REVE (Red Eléctrica). Actualizado{" "}
+                    <time dateTime={simplePrice.updatedAt}>
+                      {formatRetrievedAt(simplePrice.updatedAt)}
+                    </time>
+                    .
+                  </span>
+                </>
+              ) : reveStatus === "reported" ? (
+                "Consultar tarifas y condiciones por punto"
+              ) : (
+                "No informado"
+              )}
+            </dd>
           </div>
           <div>
             <dt>Disponibilidad</dt>
@@ -202,8 +231,12 @@ export function ChargingDetail({
         </dl>
         <p className="text-muted mt-2 text-[0.75rem] leading-4">
           {index.discovery
-            ? "No se han confirmado horarios, accesibilidad ni disponibilidad en este modo."
-            : "El registro oficial RIPREE no publica tarifas ni disponibilidad. Las tarifas de REVE (Red Eléctrica) aún no están activadas."}
+            ? "No se han confirmado horarios, precios ni disponibilidad en este modo."
+            : reveStatus === "reported"
+              ? "RIPREE aporta el catálogo; los importes y condiciones de REVE (Red Eléctrica) se detallan por punto. No se informa de disponibilidad en tiempo real."
+              : reveStatus === "other"
+                ? "REVE no ha comunicado tarifas aplicables para este punto. No se informa de disponibilidad en tiempo real."
+                : "RIPREE no publica precios ni disponibilidad. No hay tarifas REVE verificadas para esta ficha."}
         </p>
       </div>
 
@@ -322,6 +355,86 @@ export function ChargingDetail({
                           : "Accesibilidad no informada"}
                     </span>
                   </p>
+                  {evse.reve?.tariffStatus === "reported" ? (
+                    <div className="mt-2 space-y-3" data-reve-tariffs>
+                      {evse.reve.tariffs.map((attachment, attachmentIndex) => (
+                        <div
+                          key={attachmentIndex}
+                          className="rounded-lg border border-border px-3 py-2 text-[0.8125rem] leading-5"
+                        >
+                          <p className="text-ink font-bold">
+                            {attachment.connector
+                              ? standardLabel(attachment.connector.standard)
+                              : "Conector REVE sin tipo confirmado"}
+                            {attachment.ripreeConnectorId
+                              ? ` · conector RIPREE ${attachment.ripreeConnectorId}`
+                              : " · sin correspondencia individual confirmada"}
+                          </p>
+                          {attachment.tariffs.map((tariff) => {
+                            const timing = reveTariffTiming(tariff, tariffNow);
+                            if (timing === "expired") return null;
+                            return (
+                              <div key={tariff.id} className="mt-2">
+                                <p className="text-ink-2 font-semibold">
+                                  {timing === "future" ? "Tarifa futura" : "Tarifa publicada"}
+                                  {tariff.type ? ` · ${tariff.type}` : ""}
+                                </p>
+                                {tariff.elements.map((element, index) => (
+                                  <div key={index} className="mt-1">
+                                    <ul className="list-disc space-y-0.5 pl-5">
+                                      {element.priceComponents.map((component, componentIndex) => (
+                                        <li key={componentIndex}>
+                                          {formatRevePriceComponent(component, tariff.currency)}
+                                          {component.stepSize > 1
+                                            ? ` · tramo mínimo: ${component.stepSize} ${component.type === "ENERGY" ? "Wh" : component.type === "FLAT" ? "unidad" : "s"}`
+                                            : ""}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                    {element.restrictions ? (
+                                      <p className="text-muted mt-1">
+                                        Condiciones: {describeReveRestrictions(element.restrictions)}
+                                      </p>
+                                    ) : null}
+                                  </div>
+                                ))}
+                                {tariff.minPrice || tariff.maxPrice ? (
+                                  <p className="text-muted mt-1">
+                                    {tariff.minPrice
+                                      ? `Mínimo: ${(tariff.minPrice.inclVat ?? tariff.minPrice.exclVat).replace(".", ",")} ${tariff.currency}${tariff.minPrice.inclVat === null ? " sin IVA" : " IVA incluido"}.`
+                                      : ""}
+                                    {tariff.maxPrice
+                                      ? ` Máximo: ${(tariff.maxPrice.inclVat ?? tariff.maxPrice.exclVat).replace(".", ",")} ${tariff.currency}${tariff.maxPrice.inclVat === null ? " sin IVA" : " IVA incluido"}.`
+                                      : ""}
+                                  </p>
+                                ) : null}
+                                <p className="text-muted mt-1 text-[0.75rem]">
+                                  Fuente: REVE (Red Eléctrica) · Actualizado{" "}
+                                  <time dateTime={tariff.updatedAt}>
+                                    {formatRetrievedAt(tariff.updatedAt)}
+                                  </time>
+                                  {timing === "future" && tariff.startAt ? (
+                                    <> · Aplicable desde {formatRetrievedAt(tariff.startAt)}</>
+                                  ) : null}
+                                  {tariff.endAt ? (
+                                    <> · Hasta {formatRetrievedAt(tariff.endAt)}</>
+                                  ) : null}
+                                </p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  ) : evse.reve?.tariffStatus === "ambiguous" ? (
+                    <p className="text-muted mt-2 text-[0.75rem]">
+                      Tarifas REVE no atribuibles: identificador ambiguo.
+                    </p>
+                  ) : evse.reve?.tariffStatus === "expired" ? (
+                    <p className="text-muted mt-2 text-[0.75rem]">
+                      Las tarifas conocidas de REVE han caducado.
+                    </p>
+                  ) : null}
                   <ul className="mt-1 flex flex-col gap-0.5">
                     {evse.connectors.map((connector) => {
                       return (
