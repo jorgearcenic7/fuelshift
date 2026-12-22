@@ -26,6 +26,7 @@ import { InstallationActions } from "./installation-actions";
 import { NavigationLinks } from "./navigation-links";
 import { OpenNowBadge } from "./open-now-badge";
 import { HEAT_GRADIENT_CSS } from "./price-heatmap-layer";
+import { StationPriceChart } from "./station-price-chart";
 
 // Ficha de una estación: tótem con todos sus precios, posición en la escala
 // nacional, favorito y compartir, horario, dirección, cómo llegar y enlace al
@@ -283,6 +284,12 @@ export function StationDetail({
           {facts}
         </p>
       ) : null}
+
+      <StationPriceChart
+        stationId={station.id}
+        provinceId={station.provinceId}
+        fuel={fuel}
+      />
 
       <div className="flex flex-col gap-2">
         <NavigationLinks destination={station.location} origin={userLocation} />

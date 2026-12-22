@@ -7,6 +7,15 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (histórico por gasolinera, ADR 0019)
+
+- Gráfica del precio de los últimos 90 días en la ficha de cada gasolinera, con mínimo y máximo
+  y su fecha; mientras se completa, indica cuántos días hay guardados.
+- `scripts/station-history.mjs`: un precio por estación y día en `estaciones/` de la rama
+  `data/historico`, ventana de 90 días y publicación por provincia en
+  `/data/historico/estaciones/NN.json`, con esquemas nuevos en `contracts/`.
+- El despliegue registra, publica y guarda estos precios sin bloquear el resto si fallan.
+
 ### Añadido (páginas por provincia y municipio, ADR 0018)
 
 - 3.321 páginas estáticas en `/gasolineras/` (España, 52 provincias y 3.268 municipios)

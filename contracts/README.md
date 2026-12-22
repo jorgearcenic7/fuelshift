@@ -9,17 +9,19 @@ ya operativa para RIPREE según el estado confirmado por el propietario. REVE si
 desactivado. El recibo operativo `/data/publication.json` enlaza por
 hash los artefactos elegidos; no cambia los contratos de carburantes ni recarga.
 
-| Esquema                                 | Archivo publicado                                                     | Productor                          | Consumidor                          |
-| --------------------------------------- | --------------------------------------------------------------------- | ---------------------------------- | ----------------------------------- |
-| `schemas/miteco-manifest.schema.json`   | `data/miteco/manifest.json`                                           | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`                |
-| `schemas/miteco-province.schema.json`   | `data/miteco/provinces/NN.json`                                       | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`                |
-| `schemas/history-record.schema.json`    | `diario/AAAA-MM-DD.json` (rama datos)                                 | `scripts/price-history.mjs`        | `scripts/price-history.mjs`         |
-| `schemas/history-national.schema.json`  | `data/historico/nacional.json`                                        | `scripts/price-history.mjs`        | `src/data/price-history.ts`         |
-| `schemas/history-province.schema.json`  | `data/historico/provincias/NN.json`                                   | `scripts/price-history.mjs`        | `src/data/price-history.ts`         |
-| `schemas/monthly-history.schema.json`   | `data/historico-miteco/sets/<generación>/<ámbito>/<combustible>.json` | `pipeline/` (`monthly_history.py`) | `src/data/monthly-history.ts`       |
-| `schemas/charging-manifest.schema.json` | `data/recarga/manifest.json`                                          | `pipeline/` (`charging/`)          | `scripts/prepare-charging-data.mjs` |
-| `schemas/charging-index.schema.json`    | `data/recarga/index.json`                                             | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
-| `schemas/charging-province.schema.json` | `data/recarga/provinces/NN.json`                                      | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
+| Esquema                                        | Archivo publicado                                                     | Productor                          | Consumidor                          |
+| ---------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------- | ----------------------------------- |
+| `schemas/miteco-manifest.schema.json`          | `data/miteco/manifest.json`                                           | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`                |
+| `schemas/miteco-province.schema.json`          | `data/miteco/provinces/NN.json`                                       | `pipeline/` (`generation.py`)      | `src/data/miteco.ts`                |
+| `schemas/history-record.schema.json`           | `diario/AAAA-MM-DD.json` (rama datos)                                 | `scripts/price-history.mjs`        | `scripts/price-history.mjs`         |
+| `schemas/history-national.schema.json`         | `data/historico/nacional.json`                                        | `scripts/price-history.mjs`        | `src/data/price-history.ts`         |
+| `schemas/history-province.schema.json`         | `data/historico/provincias/NN.json`                                   | `scripts/price-history.mjs`        | `src/data/price-history.ts`         |
+| `schemas/station-history-record.schema.json`   | `estaciones/AAAA-MM-DD.json` (rama datos)                             | `scripts/station-history.mjs`      | `scripts/station-history.mjs`       |
+| `schemas/station-history-province.schema.json` | `data/historico/estaciones/NN.json`                                   | `scripts/station-history.mjs`      | `src/data/station-history.ts`       |
+| `schemas/monthly-history.schema.json`          | `data/historico-miteco/sets/<generación>/<ámbito>/<combustible>.json` | `pipeline/` (`monthly_history.py`) | `src/data/monthly-history.ts`       |
+| `schemas/charging-manifest.schema.json`        | `data/recarga/manifest.json`                                          | `pipeline/` (`charging/`)          | `scripts/prepare-charging-data.mjs` |
+| `schemas/charging-index.schema.json`           | `data/recarga/index.json`                                             | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
+| `schemas/charging-province.schema.json`        | `data/recarga/provinces/NN.json`                                      | `pipeline/` (`charging/`)          | `src/data/charging.ts`              |
 
 Los esquemas `charging-{manifest,index,province}.v1.2.schema.json` describen los mismos
 archivos con el contrato 1.2.0. Ya los aceptan los lectores (`scripts/charging-dataset.mjs`,
