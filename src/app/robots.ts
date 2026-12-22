@@ -10,6 +10,7 @@ export const dynamic = "force-static";
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: { userAgent: "*", allow: "/" },
-    sitemap: `${SITE_URL}/sitemap.xml`,
+    // Las páginas por provincia y municipio tienen su propio sitemap (ADR 0018).
+    sitemap: [`${SITE_URL}/sitemap.xml`, `${SITE_URL}/sitemap-gasolineras.xml`],
   };
 }
