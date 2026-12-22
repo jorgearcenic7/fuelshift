@@ -1,6 +1,6 @@
 # 0009. Datos de recarga eléctrica: catálogo RIPREE y enriquecimiento REVE
 
-Estado: **Propuesta** (30 de noviembre de 2026). Primera fase de la movilidad eléctrica:
+Estado: **Aceptada** (22 de diciembre de 2026, por el propietario; propuesta el 30 de noviembre de 2026). REVE se activa por fases: primero una sonda manual de 2 peticiones (`sonda-reve.yml`) y, tras revisar su informe, solo las tarifas. La disponibilidad en tiempo real queda fuera. Primera fase de la movilidad eléctrica:
 investigación, contrato, ingesta, seguridad y pruebas. No incluye interfaz ni optimizador
 eléctrico, no activa consultas autenticadas a REVE ni publica datos de recarga. Las ADR
 0001 a 0008 no cambian.

@@ -7,6 +7,12 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (REVE, ADR 0009 aceptada)
+
+- Workflow manual `sonda-reve.yml`: 2 peticiones a REVE (una página de puntos y otra de
+  tarifas) con el secreto `REVE_API_KEY`, sin publicar ni guardar nada, e informe en la
+  ejecución (`fuelshift_data.charging.reve_probe`). Paso previo a activar las tarifas.
+
 ### Cambiado (licencia)
 
 - El código propio pasa de MIT a la licencia de atribución de Jorge Arce Nicolás: permite usarlo,
