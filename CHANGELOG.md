@@ -7,6 +7,13 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (descuentos por marca)
+
+- «Mis descuentos» en el panel del mapa: la persona apunta su descuento por marca
+  (céntimos por litro o porcentaje, hasta 20 marcas). Se guarda solo en su navegador. El
+  ranking y la ficha muestran el precio estimado con el descuento junto al oficial de
+  MITECO, que no cambia ni altera el orden. Privacidad incluye el nuevo dato local.
+
 ### Añadido (abiertas ahora)
 
 - Filtro «Abiertas ahora» en el mapa con el horario que cada gasolinera comunica a MITECO,

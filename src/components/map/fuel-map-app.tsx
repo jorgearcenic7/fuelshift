@@ -1,4 +1,9 @@
 "use client";
+import {
+  discountedPrice,
+  discountFor,
+  type BrandDiscount,
+} from "@/domain/brand-discounts";
 import { trackAnalytics } from "@/data/analytics-client";
 
 // Pantalla principal: mapa energético con gasolineras (MITECO) y puntos de
@@ -86,6 +91,8 @@ import type {
 } from "@/components/splash/splash-controller";
 
 import { ActiveFilters, type ActiveFilter } from "./active-filters";
+import { DiscountsEditor } from "./discounts-editor";
+import { useDiscounts } from "./use-discounts";
 import { BrandMark } from "./brand-mark";
 import {
   describeChargingStatus,
@@ -482,6 +489,7 @@ export function FuelMapApp({
 
   const unit = priceUnit(fuel);
   const brands = useMemo(() => getBrands(stations, fuel), [stations, fuel]);
+  const { discounts } = useDiscounts();
   // Índice por identificador del conjunto completo: la selección, los
   // favoritos y los enlaces compartidos no dependen de los filtros.
   const stationsById = useMemo(
@@ -1744,6 +1752,8 @@ export function FuelMapApp({
                     </p>
                   </div>
                 </div>
+
+                {showFuel ? <DiscountsEditor brands={brands} /> : null}
               </section>
 
               {/* Ranking por precio (solo carburantes). Va justo después de
@@ -1830,9 +1840,16 @@ export function FuelMapApp({
                                   ) : null}
                                 </span>
                               </span>
-                              <span className="num text-positive optical text-[1.25rem] leading-none font-extrabold tracking-[-0.025em]">
+                              <span className="num text-positive optical text-right text-[1.25rem] leading-none font-extrabold tracking-[-0.025em]">
                                 {formatPrice(price)}
                                 <PriceUnitLabel unit={unit} visuallyHidden />
+                                <DiscountedLine
+                                  price={price}
+                                  discount={discountFor(
+                                    discounts,
+                                    station.brand,
+                                  )}
+                                />
                               </span>
                             </button>
                           </li>
@@ -2179,6 +2196,7 @@ export function FuelMapApp({
                   rankingContext={RANKING_SCOPE_CONTEXT[rankingScope]}
                   nationalMean={nationalMean}
                   nationalScale={nationalHeatmap?.scale ?? null}
+                  discount={discountFor(discounts, detailStation.brand)}
                   onClose={closeDetail}
                 />
               ) : null}
@@ -2315,5 +2333,21 @@ export function FuelMapApp({
         ) : null}
       </div>
     </main>
+  );
+}
+
+/** Precio estimado con el descuento de la persona, bajo el oficial. */
+function DiscountedLine({
+  price,
+  discount,
+}: {
+  price: number;
+  discount: BrandDiscount | null;
+}) {
+  if (!discount) return null;
+  return (
+    <span className="text-ink-2 mt-1 block text-[0.75rem] font-bold tracking-normal">
+      {formatPrice(discountedPrice(price, discount))} con tu descuento
+    </span>
   );
 }

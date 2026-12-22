@@ -95,6 +95,11 @@ const RETENTION: readonly (readonly [string, string, string])[] = [
     "Tu navegador (almacenamiento local, «fuelshift.favoritos»)",
     "Hasta que los quites o borres los datos del sitio. No se envían a ningún servicio",
   ],
+  [
+    "Descuentos por marca que apuntas: rótulo, tipo (céntimos o porcentaje) e importe",
+    "Tu navegador (almacenamiento local, «fuelshift:descuentos:v1»)",
+    "Hasta que los quites o borres los datos del sitio. No se envían a ningún servicio",
+  ],
 ];
 
 export default function PrivacidadPage() {

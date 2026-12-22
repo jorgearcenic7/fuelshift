@@ -3193,3 +3193,15 @@ body:has(.route-workspace) {
   box-shadow: none;
   color: #fff;
 }
+
+/* «Mis descuentos» en el panel del mapa: plegado por defecto. */
+.discounts-editor summary {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 800;
+  cursor: pointer;
+}
