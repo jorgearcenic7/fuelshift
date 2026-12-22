@@ -173,9 +173,7 @@ def _publish(args: argparse.Namespace) -> dict[str, object]:
         except ReveNotReadyError:
             if not args.allow_missing_reve or _previous_has_reve(args.output):
                 raise
-            logging.warning(
-                "REVE aún no está listo: se publica solo RIPREE, sin tarifas parciales"
-            )
+            logging.warning("REVE aún no está listo: se publica solo RIPREE, sin tarifas parciales")
     if args.source_file:
         content = args.source_file.read_bytes()
         # Se asume que el archivo es una exportación oficial; la fecha de descarga es la de
