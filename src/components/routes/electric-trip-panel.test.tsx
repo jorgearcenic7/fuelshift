@@ -149,7 +149,7 @@ describe("panel eléctrico compartido", () => {
     expect(html).toContain("por kWh cargado en la batería");
     expect(html).toContain("no se calcula ahorro");
     // Navegación externa con los datos que recibe.
-    expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(2);
+    expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(3);
     expect(html).toContain("de la parada y del destino");
     expect(html).not.toContain("Catálogo de cargadores con más de 48 horas");
   });
@@ -172,7 +172,7 @@ describe("panel eléctrico compartido", () => {
     const html = render(plan, selected);
     expect(html).toContain("Sin compras");
     expect(html).toContain("Sin valorar");
-    expect(html).toContain("Waze solo recibe las del destino.");
+    expect(html).toContain("Waze y Apple Maps solo reciben las del destino.");
     expect(html).not.toContain("Conducción");
   });
 });

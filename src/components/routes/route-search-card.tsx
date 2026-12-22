@@ -29,6 +29,95 @@ export interface DepartureLevel {
   /** Durante un cálculo: cambiarlo lo anularía sin aviso. */
   disabled: boolean;
   onChange: (percent: number) => void;
+  /**
+   * Combustión: se elige como en la aguja del coche y se muestra en litros
+   * del depósito de ese vehículo, con su autonomía. `null` en un eléctrico,
+   * donde el porcentaje es lo que enseña el propio coche.
+   */
+  gauge?: {
+    capacity: number;
+    consumptionPer100Km: number;
+    unit: string;
+  } | null;
+}
+
+/** Posiciones de la aguja; «Reserva» es una referencia, no la reserva del plan. */
+const GAUGE_STOPS = [
+  { label: "Reserva", percent: 10 },
+  { label: "¼", percent: 25 },
+  { label: "½", percent: 50 },
+  { label: "¾", percent: 75 },
+  { label: "Lleno", percent: 100 },
+] as const;
+
+const formatAmount = (value: number) =>
+  value.toLocaleString("es-ES", { maximumFractionDigits: 1 });
+
+function DepartureGauge({ departure }: { departure: DepartureLevel }) {
+  const gauge = departure.gauge!;
+  const amount = (departure.percent / 100) * gauge.capacity;
+  const range =
+    gauge.consumptionPer100Km > 0
+      ? Math.round((amount / gauge.consumptionPer100Km) * 100)
+      : null;
+  return (
+    <fieldset className="route-gauge" disabled={departure.disabled}>
+      <legend className="text-ink-2 text-[0.75rem] font-bold">
+        ¿Cómo está tu depósito?
+      </legend>
+      <div className="route-gauge-stops">
+        {GAUGE_STOPS.map((stop) => (
+          <button
+            key={stop.label}
+            type="button"
+            className="press"
+            aria-pressed={departure.percent === stop.percent}
+            onClick={() => departure.onChange(stop.percent)}
+          >
+            {stop.label}
+          </button>
+        ))}
+      </div>
+      <div className="route-departure">
+        <label htmlFor="route-departure-level" className="sr-only">
+          {departure.label}
+        </label>
+        <input
+          id="route-departure-level"
+          type="range"
+          min={departure.min}
+          max={departure.max}
+          step={1}
+          value={departure.percent}
+          onChange={(event) => departure.onChange(Number(event.target.value))}
+          aria-valuetext={`${formatAmount(amount)} ${gauge.unit} (${departure.percent} %)`}
+          className="route-departure-range min-w-0 flex-1"
+        />
+        <label className="route-gauge-amount num">
+          <span className="sr-only">Cantidad exacta en el depósito</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={gauge.capacity}
+            step={0.5}
+            value={Math.round(amount * 2) / 2}
+            onChange={(event) => {
+              const value = Number(event.target.value);
+              if (Number.isFinite(value) && gauge.capacity > 0)
+                departure.onChange((value / gauge.capacity) * 100);
+            }}
+          />
+          <span aria-hidden="true">{gauge.unit}</span>
+        </label>
+      </div>
+      <p className="text-muted num text-[0.75rem] leading-4" aria-live="polite">
+        {range !== null
+          ? `Unos ${range.toLocaleString("es-ES")} km de autonomía con tu consumo.`
+          : null}
+      </p>
+    </fieldset>
+  );
 }
 
 function SwapIcon() {
@@ -303,7 +392,9 @@ export function RouteSearchCard({
         </button>
       </div>
 
-      {departure ? (
+      {departure?.gauge ? (
+        <DepartureGauge departure={departure} />
+      ) : departure ? (
         <div className="route-departure">
           <label
             htmlFor="route-departure-level"

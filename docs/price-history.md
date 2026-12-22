@@ -223,6 +223,28 @@ normal describe la última descarga del día. Se distinguen siempre: `reported_a
 la `Fecha` oficial (`DD/MM/AAAA 0:00:00`) y `retrieved_at` la fecha real de la descarga,
 posterior al día. Nunca se sustituye una observación existente.
 
+## Precios por estación (ADR 0019)
+
+Además de las medias, la rama guarda `estaciones/AAAA-MM-DD.json` con el precio de gasolina 95,
+gasóleo A y gasolina 98 de cada estación, en milésimas de euro (`null` si no lo vende). Lo
+gestiona `scripts/station-history.mjs` con el esquema
+`contracts/schemas/station-history-record.schema.json`.
+
+- **Un precio por día**: el primero que se observa. Los despliegues siguientes del mismo día no
+  lo reescriben, así que cada día añade un único archivo (≈ 65 KB comprimidos).
+- **90 días**: al registrar y al guardar se retiran de la punta de la rama los días más antiguos.
+  Siguen en el historial de Git, pero nadie los lee.
+- **Publicación**: `out/data/historico/estaciones/NN.json` (52 archivos, esquema
+  `station-history-province.schema.json`) con la serie de cada estación que sigue en la
+  provincia. La ficha descarga solo el de su provincia al abrirse.
+- **Workflow**: si la rama no tiene `estaciones/`, se rehacen los días desde la copia publicada
+  (`restore`); después `record` y `publish`, tras publicar las medias. El día nuevo va en el
+  artefacto `historico-…` dentro de `estaciones/` (que `history-git.mjs` ignora) y
+  `registrar-historico` lo guarda con `station-history.mjs persist`: push normal, hasta 3
+  reintentos y nunca `--force`.
+- **Tolerancia**: todos estos pasos tienen `continue-on-error`. Si fallan, la ficha dice que la
+  gráfica aún se está completando y el despliegue y las medias siguen igual.
+
 ## Coste y cuotas (0 €/mes)
 
 - GitHub Actions: runners estándar gratuitos en repositorios públicos. Con el histórico activo, el

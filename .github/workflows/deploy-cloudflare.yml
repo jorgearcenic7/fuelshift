@@ -172,6 +172,12 @@ jobs:
               if git -C "$RUNNER_TEMP/historico-git" cat-file -e FETCH_HEAD:diario 2> /dev/null; then
                 git -C "$RUNNER_TEMP/historico-git" archive FETCH_HEAD diario | tar -x -C "$target" || exit 1
               fi
+              # Precios por estación (ADR 0019): opcionales; si faltan, se
+              # recuperan de la copia publicada más abajo.
+              if git -C "$RUNNER_TEMP/historico-git" cat-file -e FETCH_HEAD:estaciones 2> /dev/null; then
+                git -C "$RUNNER_TEMP/historico-git" archive FETCH_HEAD estaciones | tar -x -C "$target" || true
+                echo "stations=branch" >> "$GITHUB_OUTPUT"
+              fi
               echo "source=branch" >> "$GITHUB_OUTPUT"
               echo "Histórico leído de data/historico."
               exit 0
@@ -249,6 +255,28 @@ jobs:
         if: vars.HISTORY_ENABLED == 'true'
         run: node scripts/price-history.mjs publish "$RUNNER_TEMP/historico/diario" out/data/historico
 
+      # Histórico de 90 días por estación (ADR 0019). Tolerante a fallos: si
+      # algo falla, la ficha muestra que aún no hay histórico y el despliegue
+      # sigue. Se publica después del histórico de medias porque ese paso
+      # reescribe out/data/historico.
+      - name: Recuperar los precios por estación publicados
+        if: >-
+          vars.HISTORY_ENABLED == 'true' &&
+          steps.history_source.outputs.stations != 'branch'
+        continue-on-error: true
+        run: node scripts/station-history.mjs restore https://fuelshift.pages.dev/data/historico/estaciones/ out/data "$RUNNER_TEMP/historico/estaciones"
+
+      - name: Registrar los precios por estación del día
+        id: station_record
+        if: vars.HISTORY_ENABLED == 'true'
+        continue-on-error: true
+        run: node scripts/station-history.mjs record out/data "$RUNNER_TEMP/historico/estaciones"
+
+      - name: Publicar el histórico por estación
+        if: vars.HISTORY_ENABLED == 'true'
+        continue-on-error: true
+        run: node scripts/station-history.mjs publish "$RUNNER_TEMP/historico/estaciones" out/data out/data/historico/estaciones
+
       # Decisiones con valores explícitos 'true'/'false', calculadas y probadas en
       # scripts/price-history.mjs: el workflow no compara números ni textos vacíos.
       - name: Decidir el guardado y el despliegue del histórico
@@ -267,6 +295,15 @@ jobs:
         if: steps.history_plan.outputs.persist == 'true'
         continue-on-error: true
         run: node scripts/price-history.mjs export "$RUNNER_TEMP/historico/diario" "$RUNNER_TEMP/historico-entrega"
+
+      - name: Preparar los precios por estación para el guardado
+        if: >-
+          steps.history_export.outcome == 'success' &&
+          steps.station_record.outcome == 'success'
+        continue-on-error: true
+        env:
+          STATION_DATE: ${{ steps.station_record.outputs.date }}
+        run: node scripts/station-history.mjs export "$RUNNER_TEMP/historico/estaciones" "$RUNNER_TEMP/historico-entrega/estaciones" "$STATION_DATE"
 
       - name: Entregar los registros al guardado del histórico
         id: history_upload
@@ -439,3 +476,15 @@ jobs:
 
       - name: Guardar las observaciones en data/historico
         run: node app/scripts/history-git.mjs persist historico "$RUNNER_TEMP/diario"
+
+      # ADR 0019: los precios por estación se guardan aparte y un fallo aquí
+      # no afecta al histórico de medias ya guardado.
+      - name: Guardar los precios por estación en data/historico
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [[ -d "$RUNNER_TEMP/diario/estaciones" ]]; then
+            node app/scripts/station-history.mjs persist historico "$RUNNER_TEMP/diario/estaciones"
+          else
+            echo "No hay precios por estación que guardar."
+          fi

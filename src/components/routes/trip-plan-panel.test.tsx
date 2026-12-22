@@ -68,6 +68,7 @@ async function fixture(
 function render(
   plan: TripPlanDetailsProps["plan"],
   selected: AlternativeView<Station>,
+  validationNotice: TripPlanDetailsProps["validationNotice"] = null,
 ) {
   return renderToStaticMarkup(
     <TripPlanDetails
@@ -77,7 +78,7 @@ function render(
       status={displayStatus(selected, null)}
       attempt={null}
       validating={false}
-      validationNotice={null}
+      validationNotice={validationNotice}
       vocabulary={vocabulary}
       tankCapacity={vehicle.tankCapacity}
       extraMinutes={15}
@@ -125,11 +126,47 @@ describe("panel del viaje de combustión", () => {
     // Nombres y direcciones completos, sin recortes.
     expect(html).not.toContain("truncate");
     // Enlaces externos con aviso de los datos que reciben.
-    expect(count(html, /rel="noopener noreferrer"/)).toBe(2);
+    expect(count(html, /rel="noopener noreferrer"/)).toBe(3);
     expect(html).toContain("servicio externo");
     expect(html).toContain(`de las ${stops} paradas y del destino`);
-    expect(html).toContain("Waze solo recibe las de la primera parada");
+    expect(html).toContain(
+      "Waze y Apple Maps solo reciben las de la primera parada",
+    );
     expect(html).not.toContain("Precios con más de 48 horas");
+  });
+
+  it("primero paradas, confirmar y navegar; el resto en plegables cerrados", async () => {
+    const { plan, selected } = await fixture(900, 12);
+    const html = render(plan, selected);
+    const order = [
+      "data-trip-stop=",
+      "Confirmar con la ruta real",
+      "Ir con Google Maps",
+      "Otras opciones",
+      "Depósito y descansos",
+      "Coste y cómo se calcula",
+    ].map((text) => html.indexOf(text));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(count(html, /<details class="trip-disclosure"/)).toBe(3);
+    expect(html).not.toContain('<details class="trip-disclosure" open');
+    // Logotipo o monograma de la marca en cada parada.
+    expect(count(html, /data-trip-stop=/)).toBe(
+      selected.itinerary.stops.length,
+    );
+  });
+
+  it("tras el límite por minuto, el botón espera con cuenta atrás y sin aviso grande", async () => {
+    const { plan, selected } = await fixture(900, 12);
+    const html = render(plan, selected, {
+      tone: "warning",
+      title: "Límite temporal de búsquedas",
+      message: "Has hecho varias búsquedas seguidas.",
+      retryAfterSeconds: 60,
+    });
+    expect(html).toContain("Confirmar en 60 s");
+    expect(html).toContain("data-rate-limited");
+    expect(html).not.toContain("Has hecho varias búsquedas seguidas.");
   });
 
   it("sin repostajes no presenta el combustible consumido como gratuito", async () => {

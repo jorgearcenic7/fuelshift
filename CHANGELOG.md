@@ -13,6 +13,27 @@ Todos los cambios relevantes de FuelShift. El formato sigue
   modificarlo y venderlo, con crédito visible en aplicaciones y servicios. Las versiones
   anteriores siguen bajo MIT. `/licencias` lo explica.
 
+### Cambiado (Rutas más sencilla)
+
+- El resultado muestra primero las paradas, «Confirmar con la ruta real» y «Empezar a navegar».
+  Las demás opciones, el depósito con los descansos y el coste con sus notas quedan en
+  bloques plegables.
+- Cada parada lleva el logotipo o el monograma de su marca.
+- «Empezar a navegar»: botón grande «Ir con Google Maps» y Waze y Apple Maps al lado.
+- Tras el límite de búsquedas por minuto, el botón de confirmar muestra una cuenta atrás de
+  60 s en lugar de un aviso grande.
+- Combustión: el nivel al salir se elige como en la aguja del coche (Reserva, ¼, ½, ¾, Lleno)
+  y se puede escribir en litros exactos, con la autonomía estimada.
+
+### Añadido (histórico por gasolinera, ADR 0019)
+
+- Gráfica del precio de los últimos 90 días en la ficha de cada gasolinera, con mínimo y máximo
+  y su fecha; mientras se completa, indica cuántos días hay guardados.
+- `scripts/station-history.mjs`: un precio por estación y día en `estaciones/` de la rama
+  `data/historico`, ventana de 90 días y publicación por provincia en
+  `/data/historico/estaciones/NN.json`, con esquemas nuevos en `contracts/`.
+- El despliegue registra, publica y guarda estos precios sin bloquear el resto si fallan.
+
 ### Añadido (páginas por provincia y municipio, ADR 0018)
 
 - 3.321 páginas estáticas en `/gasolineras/` (España, 52 provincias y 3.268 municipios)
