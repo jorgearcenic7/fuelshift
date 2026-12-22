@@ -1,14 +1,14 @@
 {
   "schema_version": "1.0.0",
   "date": "2026-12-22",
-  "retrieved_at": "2026-12-22T20:42:56.247326Z",
-  "reported_at": "22/12/2026 21:42:49",
+  "retrieved_at": "2026-12-22T21:29:10.882864Z",
+  "reported_at": "22/12/2026 22:29:03",
   "source": {
     "attribution": "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)",
     "catalog": "https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/902a266d-5ba2-4735-a378-45818ba5a4f4",
     "license_url": "https://creativecommons.org/licenses/by/4.0/"
   },
-  "station_count": 11562,
+  "station_count": 11563,
   "province_count": 52,
   "fuels": {
     "gasoline_95_e5": {
@@ -16,12 +16,12 @@
         "mean": 1.432,
         "min": 1.135,
         "max": 2.02,
-        "count": 10989,
+        "count": 10990,
         "excluded": 573
       },
       "provinces": {
         "10": {
-          "mean": 1.4497,
+          "mean": 1.4498,
           "count": 147
         },
         "11": {
@@ -57,7 +57,7 @@
           "count": 283
         },
         "19": {
-          "mean": 1.4531,
+          "mean": 1.4529,
           "count": 88
         },
         "20": {
@@ -69,7 +69,7 @@
           "count": 136
         },
         "22": {
-          "mean": 1.4384,
+          "mean": 1.4383,
           "count": 112
         },
         "23": {
@@ -93,7 +93,7 @@
           "count": 127
         },
         "28": {
-          "mean": 1.442,
+          "mean": 1.4421,
           "count": 859
         },
         "29": {
@@ -129,7 +129,7 @@
           "count": 225
         },
         "37": {
-          "mean": 1.4153,
+          "mean": 1.4163,
           "count": 106
         },
         "38": {
@@ -169,7 +169,7 @@
           "count": 623
         },
         "47": {
-          "mean": 1.4199,
+          "mean": 1.4201,
           "count": 145
         },
         "48": {
@@ -221,11 +221,11 @@
           "count": 213
         },
         "08": {
-          "mean": 1.4249,
-          "count": 771
+          "mean": 1.4246,
+          "count": 772
         },
         "09": {
-          "mean": 1.4312,
+          "mean": 1.4313,
           "count": 133
         }
       }
@@ -236,7 +236,7 @@
         "min": 1.19,
         "max": 2.5,
         "count": 5515,
-        "excluded": 6047
+        "excluded": 6048
       },
       "provinces": {
         "10": {
@@ -276,7 +276,7 @@
           "count": 150
         },
         "19": {
-          "mean": 1.6378,
+          "mean": 1.6376,
           "count": 44
         },
         "20": {
@@ -288,7 +288,7 @@
           "count": 48
         },
         "22": {
-          "mean": 1.612,
+          "mean": 1.6116,
           "count": 52
         },
         "23": {
@@ -312,7 +312,7 @@
           "count": 60
         },
         "28": {
-          "mean": 1.6466,
+          "mean": 1.6468,
           "count": 413
         },
         "29": {
@@ -348,7 +348,7 @@
           "count": 136
         },
         "37": {
-          "mean": 1.6181,
+          "mean": 1.6187,
           "count": 51
         },
         "38": {
@@ -447,15 +447,15 @@
     },
     "diesel_a": {
       "national": {
-        "mean": 1.6029,
+        "mean": 1.6028,
         "min": 1.209,
         "max": 2.1,
-        "count": 11338,
+        "count": 11339,
         "excluded": 224
       },
       "provinces": {
         "10": {
-          "mean": 1.6583,
+          "mean": 1.6585,
           "count": 159
         },
         "11": {
@@ -491,7 +491,7 @@
           "count": 287
         },
         "19": {
-          "mean": 1.6391,
+          "mean": 1.639,
           "count": 90
         },
         "20": {
@@ -503,7 +503,7 @@
           "count": 141
         },
         "22": {
-          "mean": 1.5993,
+          "mean": 1.5992,
           "count": 121
         },
         "23": {
@@ -511,7 +511,7 @@
           "count": 208
         },
         "24": {
-          "mean": 1.6159,
+          "mean": 1.6153,
           "count": 165
         },
         "25": {
@@ -527,7 +527,7 @@
           "count": 128
         },
         "28": {
-          "mean": 1.6152,
+          "mean": 1.6151,
           "count": 864
         },
         "29": {
@@ -559,11 +559,11 @@
           "count": 258
         },
         "36": {
-          "mean": 1.62,
+          "mean": 1.6199,
           "count": 226
         },
         "37": {
-          "mean": 1.6319,
+          "mean": 1.6322,
           "count": 110
         },
         "38": {
@@ -627,7 +627,7 @@
           "count": 12
         },
         "01": {
-          "mean": 1.6044,
+          "mean": 1.6032,
           "count": 71
         },
         "02": {
@@ -635,7 +635,7 @@
           "count": 153
         },
         "03": {
-          "mean": 1.5948,
+          "mean": 1.5947,
           "count": 476
         },
         "04": {
@@ -655,8 +655,8 @@
           "count": 213
         },
         "08": {
-          "mean": 1.5511,
-          "count": 782
+          "mean": 1.5508,
+          "count": 783
         },
         "09": {
           "mean": 1.6097,
