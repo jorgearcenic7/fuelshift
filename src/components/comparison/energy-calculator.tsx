@@ -1,5 +1,6 @@
 "use client";
 import { trackAnalytics } from "@/data/analytics-client";
+import { fetchNationalMeans } from "@/data/national-means";
 
 // Comparador de gasto energético (gasolina, diésel y eléctrico).
 // Solo calcula lo que cuesta la energía; no entra en precio de compra, seguros
@@ -199,6 +200,10 @@ export function EnergyCalculator() {
   const [stationDismissed, setStationDismissed] = useState(false);
   const [profileId, setProfileId] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
+  const [meansStatus, setMeansStatus] = useState<{
+    busy: boolean;
+    text: string;
+  }>({ busy: false, text: "" });
   const { profiles, loaded: profilesLoaded } = useVehicleProfiles();
   const { advanced, edits, mode } = settings;
 
@@ -274,6 +279,37 @@ export function EnergyCalculator() {
     });
     if (station?.field === field) setStationDismissed(true);
     save({ ...settings, edits: { ...edits, [field]: value } });
+  };
+  // Sustituye los dos precios de carburante por las medias nacionales que ya
+  // publica la web; la electricidad no tiene una media oficial comparable.
+  const applyTodayMeans = async () => {
+    setMeansStatus({ busy: true, text: "Cargando las medias de hoy…" });
+    try {
+      const means = await fetchNationalMeans();
+      trackAnalytics({
+        event: "comparison_used",
+        page: "comparador",
+        detail: "updated",
+      });
+      if (station) setStationDismissed(true);
+      save({
+        ...settings,
+        edits: {
+          ...edits,
+          gasolinePrice: String(means.gasoline),
+          dieselPrice: String(means.diesel),
+        },
+      });
+      setMeansStatus({
+        busy: false,
+        text: `Medias de España comunicadas a MITECO el ${means.reportedAt}: gasolina 95 E5 a ${decimal(means.gasoline, 3)} €/L y gasóleo A a ${decimal(means.diesel, 3)} €/L. La electricidad no tiene una media oficial: revisa la tuya.`,
+      });
+    } catch {
+      setMeansStatus({
+        busy: false,
+        text: "No se pudieron cargar las medias de hoy. Se mantienen tus precios.",
+      });
+    }
   };
   const reset = () => {
     save(DEFAULT_COMPARISON);
@@ -458,6 +494,19 @@ export function EnergyCalculator() {
               ) : null}
               .
             </p>
+            <div className="today-means">
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => void applyTodayMeans()}
+                disabled={meansStatus.busy}
+              >
+                Usar las medias de hoy
+              </button>
+              <p role="status" aria-live="polite">
+                {meansStatus.text}
+              </p>
+            </div>
             {advanced ? (
               <p className="mt-4" role="group" aria-label="Consumos y plazo">
                 Mi coche gasta{" "}

@@ -90,6 +90,18 @@ Rediseño con formato de aplicación: [ADR 0017](docs/decisions/0017-rediseno-fo
 - **Encuadre del recorrido:** uno solo por resultado, 150 ms después del último cambio del hueco
   libre; un gesto del usuario detiene los reajustes automáticos.
 
+## Comparador, Estadísticas y Sugerencias (ADR 0017)
+
+- **Comparador:** datos y resultado en dos tarjetas blancas que se recalculan al momento.
+  «Usar las medias de hoy» toma las medias nacionales de gasolina 95 E5 y gasóleo A de
+  `/data/estadisticas.json` (las mismas de Estadísticas), dice de qué fecha son y deja la
+  electricidad como está, porque no tiene una media oficial.
+- **Estadísticas:** se abre con tarjetas: la media nacional en azul noche, tres cifras
+  (estaciones, mínimo y máximo) y el coste de llenar 50 L, junto al mapa de provincias.
+- **Sugerencias:** sin bloque de aceptación previa. Una línea junto a «Enviar» explica qué
+  hace Turnstile y ofrece el correo; pulsar «Enviar» carga la verificación («Verificando…»)
+  y envía al recibir el token. Ante un fallo del widget, el botón vuelve a estar libre.
+
 ## Mapa energético
 
 Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/decisions/0010-mapa-energetico-unificado.md)).

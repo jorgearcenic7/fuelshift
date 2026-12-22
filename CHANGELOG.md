@@ -7,6 +7,16 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (rediseño, Comparador, Estadísticas y Sugerencias, ADR 0017)
+
+- Estadísticas se abre con tarjetas: media nacional, estaciones, mínimo, máximo y coste de
+  llenar 50 L, junto al mapa de provincias.
+- Comparador en dos tarjetas y botón «Usar las medias de hoy», que aplica las medias
+  nacionales de gasolina 95 E5 y gasóleo A publicadas por la propia web, con su fecha.
+- Sugerencias: se retira el bloque «Aceptar y verificar». Turnstile se carga al pulsar
+  «Enviar», con la información a la vista junto al botón, y el envío sale al recibir el
+  token. Política de privacidad actualizada.
+
 ### Cambiado (rediseño, Rutas, ADR 0017)
 
 - La estrategia elegida (más rápida, equilibrada o económica) se marca en azul noche con

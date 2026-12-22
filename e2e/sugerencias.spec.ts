@@ -18,12 +18,12 @@ const dialog = (page: Page) =>
   page.getByRole("dialog", { name: "Sugerencias" });
 const MESSAGE = "Sería útil filtrar por gasolineras abiertas 24 horas.";
 
-/** Turnstile solo se monta tras la aceptación informada (ADR 0013). */
+/**
+ * Sin aceptación previa (ADR 0017): «Enviar» carga Turnstile y envía al
+ * recibir el token. Se mantiene el paso para que las pruebas lean igual.
+ */
 async function acceptVerification(form: ReturnType<typeof dialog>) {
-  await form.getByRole("button", { name: "Aceptar y verificar" }).click();
-  await expect(
-    form.getByText("Verificación simulada", { exact: true }),
-  ).toBeVisible();
+  await expect(form.getByText(/Al pulsar «Enviar», Cloudflare/)).toBeVisible();
 }
 
 async function openHome(
@@ -69,11 +69,10 @@ test("la cabecera abre el diálogo, atrapa el foco y se cierra con Esc", async (
   await expect(trigger).toBeFocused();
 });
 
-// Privacidad (ADR 0013): Turnstile guarda datos técnicos en el navegador, así que
-// no se descarga nada de Cloudflare Challenges hasta aceptar la verificación.
-test("Turnstile solo se descarga tras aceptar la verificación", async ({
-  page,
-}) => {
+// Privacidad (ADR 0013 y 0017): Turnstile guarda datos técnicos en el
+// navegador, así que no se descarga nada de Cloudflare Challenges hasta que la
+// persona pulsa «Enviar» con la información a la vista.
+test("Turnstile solo se descarga al pulsar «Enviar»", async ({ page }) => {
   const log = await openHome(page);
   const trigger = page
     .getByRole("banner")
@@ -95,22 +94,16 @@ test("Turnstile solo se descarga tras aceptar la verificación", async ({
     /^mailto:/,
   );
   await form.getByLabel("Mensaje").fill(MESSAGE);
-  await form.getByRole("button", { name: "Enviar" }).click();
-  await expect(form.getByRole("alert")).toContainText(
-    "acepta la verificación antispam",
-  );
-  await expect(
-    form.getByRole("button", { name: "Aceptar y verificar" }),
-  ).toBeFocused();
+  await expect(form.getByText(/Al pulsar «Enviar», Cloudflare/)).toBeVisible();
   expect(log.turnstileRequests).toEqual([]);
   await expect(challenges).toHaveCount(0);
   expect(log.bodies).toHaveLength(0);
 
-  await acceptVerification(form);
-  expect(log.turnstileRequests).toHaveLength(1);
-  expect(log.turnstileRequests[0]).toContain("/turnstile/v0/api.js");
+  // Pulsar «Enviar» carga la verificación y envía al recibir el token.
   await form.getByRole("button", { name: "Enviar" }).click();
   await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+  expect(log.turnstileRequests).toHaveLength(1);
+  expect(log.turnstileRequests[0]).toContain("/turnstile/v0/api.js");
   expect(log.bodies[0]).toMatchObject({ email: null, emailConsent: false });
 });
 
@@ -264,13 +257,13 @@ for (const [turnstile, alert] of [
       .getByRole("button", { name: "Sugerencias" })
       .click();
     const form = dialog(page);
-    await form.getByRole("button", { name: "Aceptar y verificar" }).click();
     await form.getByLabel("Mensaje").fill(MESSAGE);
+    await form.getByRole("button", { name: "Enviar" }).click();
     await expect(form.getByRole("alert")).toContainText(alert);
 
-    // Sin token no se envía nada al Worker.
-    await form.getByRole("button", { name: "Enviar" }).click();
+    // Sin token no se envía nada al Worker y el botón vuelve a estar libre.
     expect(log.bodies).toHaveLength(0);
+    await expect(form.getByRole("button", { name: "Enviar" })).toBeEnabled();
 
     await form
       .getByRole("button", { name: "Reintentar la verificación" })

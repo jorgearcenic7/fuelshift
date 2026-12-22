@@ -114,10 +114,11 @@ curl.exe -s -I "$web/" | Select-String "Content-Security-Policy"
 ### 4. Envío real de comprobación
 
 1. En Chrome, con DevTools > Network filtrado por `challenges.cloudflare.com`,
-   cargar la portada y abrir «Sugerencias»: **ninguna** petición. Pulsar
-   «Aceptar y verificar»: aparece `api.js` y el widget.
-2. Enviar una sugerencia de tipo «Otro» sin correo ni datos personales, por
-   ejemplo «Prueba de activación». Debe confirmar el envío (201). Esto verifica
+   cargar la portada y abrir «Sugerencias»: **ninguna** petición.
+2. Escribir una sugerencia de tipo «Otro» sin correo ni datos personales, por
+   ejemplo «Prueba de activación», y pulsar «Enviar»: aparece `api.js`, el
+   botón muestra «Verificando…» y, con el token, envía (ADR 0017). Debe
+   confirmar el envío (201). Esto verifica
    `siteverify` con un token real. Opcional: escribir un correo sin marcar la
    casilla debe impedir el envío en el propio formulario.
 3. Comprobarla y retirarla (véase [Consulta privada](#consulta-privada)):

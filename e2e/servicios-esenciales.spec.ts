@@ -61,10 +61,10 @@ async function chooseAnalytics(page: Page, choice: "Aceptar" | "Rechazar") {
   await expect(consentPanel(page)).toHaveCount(0);
 }
 
+/** Sin aceptación previa (ADR 0017): «Enviar» carga Turnstile y envía. */
 async function acceptVerification(dialog: ReturnType<Page["getByRole"]>) {
-  await dialog.getByRole("button", { name: "Aceptar y verificar" }).click();
   await expect(
-    dialog.getByText("Verificación simulada", { exact: true }),
+    dialog.getByText(/Al pulsar «Enviar», Cloudflare/),
   ).toBeVisible();
 }
 

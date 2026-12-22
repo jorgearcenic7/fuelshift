@@ -2,10 +2,12 @@
 // el foco y Esc lo cierra. Reutilizable: lo abre el proveedor desde cualquier
 // acceso y podrá usarse también en una página propia (/sugerencias, fase 2).
 //
-// Privacidad (ADR 0013): Turnstile no se descarga hasta que la persona acepta
-// la verificación, informada de lo que trata y guarda Cloudflare; el correo del
-// responsable queda como alternativa. El correo opcional exige además una
-// casilla de consentimiento propia, sin impedir enviar sin correo.
+// Privacidad (ADR 0013, cambiada por la ADR 0017): Turnstile no se descarga
+// hasta que la persona pulsa «Enviar», con la información de lo que trata y
+// guarda Cloudflare a la vista junto al botón; pulsarlo es la acción expresa e
+// informada. El correo del responsable queda como alternativa. El correo
+// opcional exige además una casilla de consentimiento propia, sin impedir
+// enviar sin correo.
 
 import {
   useCallback,
@@ -45,6 +47,7 @@ export type FeedbackSubmit = (
 
 type Status =
   | { kind: "editing" }
+  | { kind: "verifying" }
   | { kind: "sending" }
   | { kind: "sent" }
   | { kind: "error"; message: string };
@@ -98,6 +101,8 @@ export function FeedbackForm({
   const [email, setEmail] = useState("");
   const [emailConsent, setEmailConsent] = useState(false);
   const [verificationAccepted, setVerificationAccepted] = useState(false);
+  // «Enviar» pulsado a la espera del token: se envía en cuanto llega.
+  const pendingSendRef = useRef(false);
   const [includeContext, setIncludeContext] = useState(true);
   const [token, setToken] = useState<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState(0);
@@ -109,8 +114,6 @@ export function FeedbackForm({
   const honeypotRef = useRef<HTMLInputElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
   const doneRef = useRef<HTMLButtonElement>(null);
-  const acceptRef = useRef<HTMLButtonElement>(null);
-  const verificationRef = useRef<HTMLDivElement>(null);
 
   const messageProblem =
     fieldErrors.message ?? (touched ? messageError(message) : null);
@@ -127,23 +130,23 @@ export function FeedbackForm({
     if (status.kind === "sent") doneRef.current?.focus();
   }, [status.kind]);
 
-  const acceptVerification = () => {
-    setVerificationAccepted(true);
-    setStatus({ kind: "editing" });
-  };
-  // El botón desaparece al aceptar: el foco pasa al bloque del widget.
-  useEffect(() => {
-    if (verificationAccepted) verificationRef.current?.focus();
-  }, [verificationAccepted]);
-
+  // Última versión de send para la llamada que llega con el token.
+  const sendRef = useRef<(token: string) => Promise<void>>(async () => {});
   const handleToken = useCallback((value: string | null) => {
     setToken(value);
-    if (value) setTurnstileProblem(null);
+    if (!value) return;
+    setTurnstileProblem(null);
+    if (pendingSendRef.current) {
+      pendingSendRef.current = false;
+      void sendRef.current(value);
+    }
   }, []);
-  const handleProblem = useCallback(
-    (problem: TurnstileProblem) => setTurnstileProblem(problem),
-    [],
-  );
+  const handleProblem = useCallback((problem: TurnstileProblem) => {
+    setTurnstileProblem(problem);
+    // Sin token no se envía: la persona reintenta y vuelve a pulsar «Enviar».
+    pendingSendRef.current = false;
+    setStatus({ kind: "editing" });
+  }, []);
   // Vuelve a montar el widget: carga de nuevo el script si no llegó y pide un
   // desafío nuevo. Lo escrito en el formulario se conserva.
   const retryTurnstile = useCallback(() => {
@@ -160,21 +163,19 @@ export function FeedbackForm({
       messageRef.current?.focus();
       return;
     }
-    if (!verificationAccepted) {
-      setStatus({
-        kind: "error",
-        message: `Para enviar, acepta la verificación antispam o escríbenos a ${PRIVACY_CONTROLLER.contact}.`,
-      });
-      acceptRef.current?.focus();
-      return;
-    }
     if (!token) {
-      setStatus({
-        kind: "error",
-        message: FEEDBACK_ERROR_MESSAGES["verification-failed"],
-      });
+      // Primera pulsación: carga la verificación y envía al recibir el token.
+      setVerificationAccepted(true);
+      pendingSendRef.current = true;
+      setStatus({ kind: "verifying" });
       return;
     }
+    await send(token);
+  }
+
+  // Envía con un token de un solo uso; lo comparten el botón y la espera del
+  // token tras la primera pulsación.
+  async function send(turnstileToken: string) {
     setStatus({ kind: "sending" });
     try {
       await submit({
@@ -184,7 +185,7 @@ export function FeedbackForm({
           email,
           emailConsent,
           context: includeContext ? context : null,
-          turnstileToken: token,
+          turnstileToken,
         }),
         website: honeypotRef.current?.value ?? "",
       });
@@ -200,6 +201,9 @@ export function FeedbackForm({
       setTurnstileKey((value) => value + 1);
     }
   }
+  useEffect(() => {
+    sendRef.current = send;
+  });
 
   if (status.kind === "sent") {
     return (
@@ -222,7 +226,7 @@ export function FeedbackForm({
     );
   }
 
-  const sending = status.kind === "sending";
+  const sending = status.kind === "sending" || status.kind === "verifying";
   return (
     <form
       className="flex flex-col gap-4"
@@ -359,13 +363,7 @@ export function FeedbackForm({
       />
 
       {verificationAccepted ? (
-        <div
-          ref={verificationRef}
-          tabIndex={-1}
-          role="group"
-          aria-label="Verificación antispam"
-          className="outline-none"
-        >
+        <div role="group" aria-label="Verificación antispam">
           <TurnstileWidget
             key={turnstileKey}
             siteKey={turnstileSiteKey}
@@ -373,46 +371,7 @@ export function FeedbackForm({
             onProblem={handleProblem}
           />
         </div>
-      ) : (
-        <div className="bg-mist rounded-xl px-3.5 py-3">
-          <p className="text-ink text-[0.875rem] font-bold">
-            Verificación antispam
-          </p>
-          <p className="text-ink-2 mt-1 text-[0.8125rem] leading-5">
-            Para enviar, Cloudflare Turnstile comprueba que no eres un robot. Si
-            la aceptas, tu navegador se conecta con Cloudflare, que trata tu IP
-            y datos técnicos del navegador y guarda un dato técnico en el
-            almacenamiento local de challenges.cloudflare.com.{" "}
-            <a
-              className="text-accent hover:text-accent-strong font-semibold underline underline-offset-2"
-              href="/privacidad/#sugerencias"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Más información
-            </a>
-          </p>
-          <p className="text-ink-2 mt-1 text-[0.8125rem] leading-5">
-            Si prefieres no usarla, escríbenos a{" "}
-            <a
-              className="text-accent hover:text-accent-strong font-semibold underline underline-offset-2"
-              href={`mailto:${PRIVACY_CONTROLLER.contact}`}
-            >
-              {PRIVACY_CONTROLLER.contact}
-            </a>
-            .
-          </p>
-          <button
-            ref={acceptRef}
-            type="button"
-            className="btn btn-soft mt-2"
-            onClick={acceptVerification}
-            disabled={sending}
-          >
-            Aceptar y verificar
-          </button>
-        </div>
-      )}
+      ) : null}
       {turnstileProblem ? (
         <div className="flex flex-col items-start gap-2" role="alert">
           <p className="text-[0.8125rem] text-rose-700">
@@ -440,9 +399,35 @@ export function FeedbackForm({
         </p>
       ) : null}
 
+      <p className="feedback-verification-note text-muted text-[0.8125rem] leading-5">
+        Al pulsar «Enviar», Cloudflare Turnstile comprueba que no eres un robot:
+        trata tu IP y datos técnicos del navegador y guarda un dato técnico en
+        el almacenamiento local de challenges.cloudflare.com.{" "}
+        <a
+          className="text-accent hover:text-accent-strong font-semibold underline underline-offset-2"
+          href="/privacidad/#sugerencias"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Más información
+        </a>
+        . Si prefieres no usarlo, escríbenos a{" "}
+        <a
+          className="text-accent hover:text-accent-strong font-semibold underline underline-offset-2"
+          href={`mailto:${PRIVACY_CONTROLLER.contact}`}
+        >
+          {PRIVACY_CONTROLLER.contact}
+        </a>
+        .
+      </p>
+
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="btn btn-primary" disabled={sending}>
-          {sending ? "Enviando…" : "Enviar"}
+          {status.kind === "verifying"
+            ? "Verificando…"
+            : status.kind === "sending"
+              ? "Enviando…"
+              : "Enviar"}
         </button>
         <button
           type="button"
