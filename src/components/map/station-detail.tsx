@@ -1,5 +1,10 @@
 import { FeedbackLink } from "@/components/feedback/feedback-triggers";
 import { PriceUnitLabel } from "@/components/price-unit";
+import {
+  describeDiscount,
+  discountedPrice,
+  type BrandDiscount,
+} from "@/domain/brand-discounts";
 import { getBrandIdentity } from "@/domain/brands";
 import { buildComparatorHref } from "@/domain/comparator-link";
 import { describeStationPrice } from "@/domain/fill-phrases";
@@ -74,6 +79,7 @@ export function StationDetail({
   rankingContext,
   nationalMean,
   nationalScale,
+  discount = null,
   onClose,
 }: {
   station: Station;
@@ -85,6 +91,8 @@ export function StationDetail({
   nationalMean: number | null;
   /** Escala P5–P95 del mapa de calor; `null` mientras no está calculada. */
   nationalScale: PriceScale | null;
+  /** Descuento de la persona para esta marca; `null` si no tiene. */
+  discount?: BrandDiscount | null;
   onClose: () => void;
 }) {
   const selectedPrice = getStationPrice(station, fuel);
@@ -202,6 +210,17 @@ export function StationDetail({
             })}
           </ul>
         </section>
+        {discount && selectedPrice !== null ? (
+          <p className="num mt-2 rounded-lg bg-[rgb(255_255_255/10%)] px-3 py-2 text-center text-[0.875rem] font-bold text-white">
+            Con tu descuento ({describeDiscount(discount)}):{" "}
+            {formatPrice(discountedPrice(selectedPrice, discount))}
+            <PriceUnitLabel unit={priceUnit(fuel)} />
+            <span className="block text-[0.75rem] font-semibold text-[#c9d6e4]">
+              Estimación con el descuento que guardaste; confirma sus
+              condiciones.
+            </span>
+          </p>
+        ) : null}
         <p className="mt-2 text-center text-[0.75rem] leading-4 text-[#c9d6e4]">
           Precio en surtidor sin descuentos, comunicado a MITECO.
         </p>

@@ -141,6 +141,9 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
   hora local de cada gasolinera (Canarias, una hora menos), sin festivos; el horario no
   reconocido nunca cuenta como abierto. La ficha muestra «Abierta ahora», «Cerrada ahora»
   u «Horario no reconocido» con texto, no solo color.
+- **Mis descuentos:** desplegable del panel (marca, importe, cént./L o %). Se guarda en
+  `fuelshift:descuentos:v1` y solo añade «X con tu descuento» bajo el precio del ranking y
+  un recuadro en la ficha; el precio oficial, el orden y los colores no cambian.
 - **Mismo punto:** si varias instalaciones comparten coordenadas, `OverlapChooser` las lista
   para elegir; nunca se fusionan.
 - **Ficha de recarga:** tarjeta clara con acento violeta; potencia máxima, conectores, «Precio:
