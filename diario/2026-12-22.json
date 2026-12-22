@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0.0",
   "date": "2026-12-22",
-  "retrieved_at": "2026-12-22T21:40:02.573828Z",
-  "reported_at": "22/12/2026 22:39:55",
+  "retrieved_at": "2026-12-22T22:11:54.632376Z",
+  "reported_at": "22/12/2026 23:11:47",
   "source": {
     "attribution": "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)",
     "catalog": "https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/902a266d-5ba2-4735-a378-45818ba5a4f4",
@@ -121,11 +121,11 @@
           "count": 65
         },
         "35": {
-          "mean": 1.355,
+          "mean": 1.3548,
           "count": 258
         },
         "36": {
-          "mean": 1.4256,
+          "mean": 1.4254,
           "count": 225
         },
         "37": {
@@ -133,7 +133,7 @@
           "count": 106
         },
         "38": {
-          "mean": 1.418,
+          "mean": 1.4179,
           "count": 242
         },
         "39": {
@@ -145,7 +145,7 @@
           "count": 76
         },
         "41": {
-          "mean": 1.4411,
+          "mean": 1.4412,
           "count": 434
         },
         "42": {
@@ -217,7 +217,7 @@
           "count": 246
         },
         "07": {
-          "mean": 1.5253,
+          "mean": 1.5252,
           "count": 213
         },
         "08": {
@@ -225,7 +225,7 @@
           "count": 772
         },
         "09": {
-          "mean": 1.4318,
+          "mean": 1.4317,
           "count": 133
         }
       }
@@ -352,7 +352,7 @@
           "count": 51
         },
         "38": {
-          "mean": 1.5434,
+          "mean": 1.5433,
           "count": 227
         },
         "39": {
@@ -555,11 +555,11 @@
           "count": 67
         },
         "35": {
-          "mean": 1.5265,
+          "mean": 1.5264,
           "count": 258
         },
         "36": {
-          "mean": 1.62,
+          "mean": 1.6198,
           "count": 226
         },
         "37": {
@@ -567,7 +567,7 @@
           "count": 110
         },
         "38": {
-          "mean": 1.598,
+          "mean": 1.5978,
           "count": 241
         },
         "39": {
@@ -635,7 +635,7 @@
           "count": 153
         },
         "03": {
-          "mean": 1.5949,
+          "mean": 1.5948,
           "count": 476
         },
         "04": {
@@ -655,7 +655,7 @@
           "count": 213
         },
         "08": {
-          "mean": 1.5512,
+          "mean": 1.5513,
           "count": 783
         },
         "09": {
