@@ -1,7 +1,7 @@
 # 0019. Histórico de 90 días por gasolinera
 
-Estado: **Propuesta** (22 de diciembre de 2026). El propietario pidió la gráfica de precio de
-cada gasolinera con 90 días. Amplía el mecanismo del [histórico diario](../price-history.md)
+Estado: **Aceptada** (22 de diciembre de 2026; aprobada por el propietario e implementada en
+la misma PR). El propietario pidió la gráfica de precio de cada gasolinera con 90 días. Amplía el mecanismo del [histórico diario](../price-history.md)
 (rama `data/historico`); según `AGENTS.md`, un cambio en datos persistentes necesita esta ADR
 aprobada antes de implementarse. No se reescribe ninguna ADR anterior.
 
@@ -15,12 +15,15 @@ aprobada antes de implementarse. No se reescribe ninguna ADR anterior.
 - Las reglas del proyecto excluyen una base de datos para datos publicados; D1 queda
   reservada a las sugerencias (ADR 0013).
 
-## Decisión propuesta
+## Decisión
 
 1. **Registro diario por estación** en la misma rama: `estaciones/AAAA-MM-DD.json`, con
    `{ id: [p95, gasóleo A, p98] }` en milésimas de euro (`null` si no se vende). Lo crea
-   `scripts/price-history.mjs` a partir de `out/data/miteco/` en el mismo paso que el
-   registro de medias, con su propio esquema en `contracts/` y la misma validación.
+   `scripts/station-history.mjs` a partir de `out/data/miteco/`, justo después del registro
+   de medias, con su propio esquema en `contracts/`. Se guarda **un precio por día: el
+   primero que se observa** (no se reescribe en los despliegues siguientes del mismo día),
+   para que cada día sea un único archivo nuevo en la rama. Un fallo en estos pasos no
+   impide el despliegue ni el guardado de las medias.
 2. **Ventana de 90 días**: al guardar, la rama conserva solo los 90 últimos días de
    `estaciones/` en su punta. El historial de Git conserva los anteriores, que nadie lee.
    Crecimiento estimado del repositorio: unos 65 KB comprimidos por día (≈ 24 MB al año).
@@ -44,9 +47,8 @@ aprobada antes de implementarse. No se reescribe ninguna ADR anterior.
 ## Consecuencias
 
 - Unos 52 archivos más en la exportación (≈ 3.800 en total con la ADR 0018).
-- Los primeros 90 días la gráfica se irá llenando. Se puede adelantar con el workflow
-  `recuperar-historico.yml`, ampliado para guardar también los precios por estación de los
-  días recuperados.
+- Los primeros 90 días la gráfica se irá llenando; la ficha indica cuántos días hay. Ampliar
+  `recuperar-historico.yml` para rellenar días pasados por estación queda para otra PR.
 
 ## Revisar si
 
