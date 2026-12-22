@@ -318,13 +318,15 @@ export default function PrivacidadPage() {
             Solo se usa si pulsas el botón de ubicación y das permiso en el
             navegador. Sirve para ordenar las gasolineras por distancia y se
             queda en tu navegador durante la visita. Únicamente sale de él si
-            calculas un repostaje (siguiente apartado) o si abres «Cómo llegar»,
-            que te lleva a{" "}
+            calculas un repostaje (siguiente apartado) o si abres «Cómo llegar»
+            en una ficha: Google Maps y{" "}
             <External href="https://wiki.osmfoundation.org/wiki/Privacy_Policy">
               OpenStreetMap
             </External>{" "}
-            con tu punto de salida en el enlace, o un enlace de navegación de un
-            itinerario de Rutas (siguiente apartado).
+            reciben en el enlace tu punto de salida y el destino; Waze y Apple
+            Maps, solo el destino. Lo mismo ocurre con un enlace de navegación
+            de un itinerario de Rutas (siguiente apartado). A partir de ahí se
+            aplica la política de privacidad de ese servicio.
           </p>
         </Section>
 

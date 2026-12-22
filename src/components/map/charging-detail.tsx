@@ -20,15 +20,9 @@ import {
 import type { Coordinates } from "@/domain/stations";
 import { formatRetrievedAt } from "@/lib/format";
 
-import {
-  AlertIcon,
-  BoltIcon,
-  ClockIcon,
-  CloseIcon,
-  PinIcon,
-  RouteIcon,
-} from "./icons";
+import { AlertIcon, BoltIcon, ClockIcon, CloseIcon, PinIcon } from "./icons";
 import { InstallationActions } from "./installation-actions";
+import { NavigationLinks } from "./navigation-links";
 
 // Ficha de un emplazamiento de recarga. Lo esencial (operador, potencia,
 // conectores) sale del índice y se ve al instante; dirección completa,
@@ -40,21 +34,6 @@ type DetailState =
   | { status: "ready"; detail: ChargingSiteDetail }
   | { status: "missing" }
   | { status: "error"; message: string };
-
-function directionsUrl(
-  location: Coordinates,
-  userLocation: Coordinates | null,
-): string {
-  const destination = `${location.latitude},${location.longitude}`;
-  const origin = userLocation
-    ? `${userLocation.latitude},${userLocation.longitude}`
-    : "";
-  return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${encodeURIComponent(origin)}%3B${encodeURIComponent(destination)}`;
-}
-
-function googleMapsUrl(location: Coordinates): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${location.latitude},${location.longitude}&travelmode=driving`;
-}
 
 /** Fecha local sin zona de RIPREE: se muestra tal cual, sin convertirla. */
 function formatLocalDate(value: string): string {
@@ -235,29 +214,7 @@ export function ChargingDetail({
         kind="charging"
       />
 
-      <div className="flex flex-col gap-2">
-        <a
-          href={directionsUrl(site.location, userLocation)}
-          target="_blank"
-          rel="noreferrer"
-          className="btn btn-primary"
-        >
-          <RouteIcon className="size-4" />
-          <span className="optical">Cómo llegar</span>
-          <span className="sr-only">
-            (OpenStreetMap, se abre en una pestaña nueva)
-          </span>
-        </a>
-        <a
-          href={googleMapsUrl(site.location)}
-          target="_blank"
-          rel="noreferrer"
-          className="btn btn-soft"
-        >
-          <span className="optical">Abrir en Google Maps</span>
-          <span className="sr-only">(se abre en una pestaña nueva)</span>
-        </a>
-      </div>
+      <NavigationLinks destination={site.location} origin={userLocation} />
 
       <dl className="text-ink-2 flex flex-col gap-2.5 text-[0.875rem] leading-5">
         <div className="flex gap-2.5">

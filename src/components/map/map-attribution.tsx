@@ -1,4 +1,5 @@
 import type { MitecoManifest } from "@/data/miteco";
+import { LEGAL_LINKS } from "@/components/layout/site-footer";
 
 /** Atribución de datos y cartografía. */
 export function MapAttribution({
@@ -60,13 +61,16 @@ export function MapAttribution({
         Los logotipos son marcas de sus titulares y solo identifican la marca de
         cada estación.
       </p>
-      <p>
-        <a
-          className="hover-fine:text-ink text-ink-2 font-semibold underline decoration-[rgb(15_29_46/30%)] underline-offset-[3px]"
-          href="/privacidad/"
-        >
-          Privacidad
-        </a>
+      <p className="flex flex-wrap gap-x-3 gap-y-1">
+        {LEGAL_LINKS.map(([href, label]) => (
+          <a
+            key={href}
+            className="hover-fine:text-ink text-ink-2 font-semibold underline decoration-[rgb(15_29_46/30%)] underline-offset-[3px]"
+            href={href}
+          >
+            {label}
+          </a>
+        ))}
       </p>
     </footer>
   );

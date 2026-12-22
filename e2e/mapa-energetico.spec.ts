@@ -137,12 +137,23 @@ test.describe("mapa energético", () => {
     await expect(detail).toContainText("DisponibilidadNo informada");
     await expect(detail).toContainText("Fuente: registro RIPREE");
     await expect(detail).toContainText("20/11/2026 10:30");
+    // «Cómo llegar» abre Google Maps; debajo, Waze, Apple Maps y OSM.
     await expect(
       detail.getByRole("link", { name: /Cómo llegar/ }),
-    ).toHaveAttribute("href", /openstreetmap\.org\/directions/);
-    await expect(
-      detail.getByRole("link", { name: /Google Maps/ }),
     ).toHaveAttribute("href", /google\.com\/maps\/dir/);
+    const others = detail.getByRole("navigation", {
+      name: "Abrir en otra aplicación",
+    });
+    await expect(others.getByRole("link", { name: /Waze/ })).toHaveAttribute(
+      "href",
+      /waze\.com\/ul\?ll=/,
+    );
+    await expect(
+      others.getByRole("link", { name: /Apple Maps/ }),
+    ).toHaveAttribute("href", /maps\.apple\.com\/\?daddr=/);
+    await expect(
+      others.getByRole("link", { name: /OpenStreetMap/ }),
+    ).toHaveAttribute("href", /openstreetmap\.org\/directions/);
     expect(charging.provinces).toEqual(["28"]);
 
     // Volver deja el foco en la fila de origen.
