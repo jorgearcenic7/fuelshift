@@ -278,9 +278,16 @@ ${urls}
 
 export async function generate(outDir) {
   const dataDir = path.join(outDir, "data", "miteco");
-  const manifest = JSON.parse(
-    await readFile(path.join(dataDir, "manifest.json"), "utf8"),
-  );
+  let manifestText;
+  try {
+    manifestText = await readFile(path.join(dataDir, "manifest.json"), "utf8");
+  } catch (error) {
+    // El CI compila sin datos de MITECO: sin manifiesto no hay páginas que
+    // generar. El despliegue sí los tiene y el recuento de archivos lo vigila.
+    if (error?.code === "ENOENT") return 0;
+    throw error;
+  }
+  const manifest = JSON.parse(manifestText);
   const provinces = [];
   for (const entry of manifest.provinces) {
     const file = JSON.parse(
@@ -318,8 +325,12 @@ export async function generate(outDir) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const outDir = process.argv[2] ?? "out";
   const count = await generate(outDir);
-  const files = await readdir(path.join(outDir, ROOT_SEGMENT));
-  console.log(
-    `Páginas locales: ${count} (${files.length} provincias en /${ROOT_SEGMENT}/).`,
-  );
+  if (count === 0) {
+    console.log("Páginas locales: sin datos de MITECO en la exportación.");
+  } else {
+    const files = await readdir(path.join(outDir, ROOT_SEGMENT));
+    console.log(
+      `Páginas locales: ${count} (${files.length - 1} provincias en /${ROOT_SEGMENT}/).`,
+    );
+  }
 }

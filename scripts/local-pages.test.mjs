@@ -121,4 +121,9 @@ describe("páginas", () => {
       await readFile(path.join(out, "sitemap-gasolineras.xml"), "utf8"),
     ).toContain("/gasolineras/salamanca/");
   });
+
+  it("sin datos de MITECO no genera nada ni falla", async () => {
+    const out = await mkdtemp(path.join(tmpdir(), "paginas-vacio-"));
+    expect(await generate(out)).toBe(0);
+  });
 });
