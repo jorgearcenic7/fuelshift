@@ -1,8 +1,31 @@
 # Capturas de FuelShift
 
 Las imágenes son capturas reales de navegador, optimizadas a WebP. No se han
-generado ni reconstruido interfaces, mapas o precios. El README selecciona cuatro
-vistas; esta página conserva el contexto y las demás vistas útiles.
+generado ni reconstruido interfaces, mapas o precios. El README selecciona cinco
+vistas; esta página conserva el contexto, las demás vistas y las capturas anteriores.
+
+## Rama main · 22 de diciembre de 2026
+
+Build local (`npm run build`) de `main` en `173efc4`, con el rediseño en formato app y las
+funciones de las PR #112–#124. Datos: copia de los **publicados en producción** el
+22/12/2026 (carburantes descargados `2026-12-22T12:44:20Z`, recarga `2026-12-22T12:43:16Z`),
+sin modificar. Producción aún publicaba el commit `a325a98`, así que estas vistas son
+anteriores a su despliegue y no lo acreditan.
+
+- Chromium, escritorio de 1600 × 1000 y móvil emulado de 390 × 844 (densidad 3).
+- Analítica rechazada con su aviso. Workers, Geoapify, Turnstile y Cloudflare Insights
+  bloqueados: no se calculó ninguna ruta ni se consumió cuota. Por eso Rutas muestra
+  «Servicio desactivado». Sin errores de página.
+- La gráfica de 90 días de la ficha aún no tiene días guardados y lo indica.
+
+| Vista        | Captura                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| Mapa         | [Panel flotante con filtros y ranking](img/local-main-mapa-escritorio-2026-12-22.webp)           |
+| Ficha        | [Precios, gráfica de 90 días y navegación](img/local-main-ficha-escritorio-2026-12-22.webp)      |
+| Rutas        | [Buscador con el nivel del depósito tipo aguja](img/local-main-rutas-escritorio-2026-12-22.webp) |
+| Comparador   | [Tarjetas y «Usar las medias de hoy»](img/local-main-comparador-escritorio-2026-12-22.webp)      |
+| Estadísticas | [Indicadores y «¿Lleno hoy o espero?»](img/local-main-estadisticas-escritorio-2026-12-22.webp)   |
+| Móvil        | [Mapa, hoja inferior y pestañas](img/local-main-mapa-movil-2026-12-22.webp)                      |
 
 ## Producción · 18 de diciembre de 2026
 
