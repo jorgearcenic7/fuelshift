@@ -458,7 +458,6 @@ export interface ChargingSiteDetail {
   evses: readonly ChargingEvseDetail[];
 }
 
-
 /** La vigencia se reevalúa en el navegador; una publicación estática puede caducar. */
 export function reveTariffTiming(
   tariff: Pick<ChargingReveTariff, "startAt" | "endAt">,
@@ -541,10 +540,19 @@ export function simpleReveEnergyPrice(
   now: number,
 ): { component: ChargingRevePriceComponent; updatedAt: string } | null {
   if (detail.evses.length !== 1) return null;
-  const reve = detail.evses[0]?.reve;
-  if (reve?.tariffStatus !== "reported" || reve.tariffs.length !== 1) return null;
+  const [evse] = detail.evses;
+  if (evse?.connectors.length !== 1) return null;
+  const reve = evse.reve;
+  if (reve?.tariffStatus !== "reported" || reve.tariffs.length !== 1) {
+    return null;
+  }
   const [attachment] = reve.tariffs;
-  if (attachment?.tariffs.length !== 1) return null;
+  if (
+    attachment?.tariffs.length !== 1 ||
+    attachment.ripreeConnectorId !== evse.connectors[0]?.id
+  ) {
+    return null;
+  }
   const [tariff] = attachment.tariffs;
   if (
     !tariff ||
@@ -560,7 +568,9 @@ export function simpleReveEnergyPrice(
     return null;
   }
   const [element] = tariff.elements;
-  if (element?.restrictions || element?.priceComponents.length !== 1) return null;
+  if (element?.restrictions || element?.priceComponents.length !== 1) {
+    return null;
+  }
   const [component] = element.priceComponents;
   return component?.type === "ENERGY"
     ? { component, updatedAt: tariff.updatedAt }
