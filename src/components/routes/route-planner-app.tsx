@@ -933,6 +933,16 @@ export function RoutePlannerApp() {
             ...departureLevelRange(vehicles.selected),
             disabled: loading,
             onChange: vehicles.setDepartureLevel,
+            gauge:
+              vehicles.selected.kind === "combustion"
+                ? {
+                    capacity: vehicles.selected.combustion.tankCapacity,
+                    consumptionPer100Km:
+                      vehicles.selected.combustion.consumptionPer100Km,
+                    unit: energyVocabulary(vehicles.selected.combustion.fuel)
+                      .unit,
+                  }
+                : null,
           }}
           onEditVehicle={() =>
             setVehicleDialog((current) => ({

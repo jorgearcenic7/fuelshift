@@ -7,6 +7,18 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (Rutas más sencilla)
+
+- El resultado muestra primero las paradas, «Confirmar con la ruta real» y «Empezar a navegar».
+  Las demás opciones, el depósito con los descansos y el coste con sus notas quedan en
+  bloques plegables.
+- Cada parada lleva el logotipo o el monograma de su marca.
+- «Empezar a navegar»: botón grande «Ir con Google Maps» y Waze y Apple Maps al lado.
+- Tras el límite de búsquedas por minuto, el botón de confirmar muestra una cuenta atrás de
+  60 s en lugar de un aviso grande.
+- Combustión: el nivel al salir se elige como en la aguja del coche (Reserva, ¼, ½, ¾, Lleno)
+  y se puede escribir en litros exactos, con la autonomía estimada.
+
 ### Añadido (histórico por gasolinera, ADR 0019)
 
 - Gráfica del precio de los últimos 90 días en la ficha de cada gasolinera, con mínimo y máximo

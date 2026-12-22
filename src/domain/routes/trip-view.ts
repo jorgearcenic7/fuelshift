@@ -95,6 +95,8 @@ export interface TripNotice {
   tone: "info" | "warning" | "error";
   title: string;
   message: string;
+  /** Límite por minuto del servicio: la interfaz ofrece reintentar tras esperar. */
+  retryAfterSeconds?: number;
 }
 
 export function displayStatus(
@@ -227,6 +229,7 @@ export function noticeFromRoutingError(error: RoutingError): TripNotice | null {
         : "error",
     title: notice.title,
     message: notice.message,
+    ...(notice.kind === "rate-limited" ? { retryAfterSeconds: 60 } : {}),
   };
 }
 
@@ -543,8 +546,8 @@ export function describeNavigationHandoff(stopCount: number): {
     google: `Google Maps recibe las coordenadas de la salida${stops} y del destino.`,
     waze:
       stopCount > 0
-        ? "Waze solo recibe las de la primera parada: no admite paradas intermedias."
-        : "Waze solo recibe las del destino.",
+        ? "Waze y Apple Maps solo reciben las de la primera parada: no admiten paradas intermedias."
+        : "Waze y Apple Maps solo reciben las del destino.",
     limit:
       stopCount > GOOGLE_MAPS_MOBILE_WAYPOINTS
         ? `En el navegador del móvil, Google Maps admite como máximo ${GOOGLE_MAPS_MOBILE_WAYPOINTS} paradas intermedias y puede omitir el resto: compruébalas antes de salir.`
