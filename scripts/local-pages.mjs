@@ -163,8 +163,11 @@ function municipalityPage(province, municipality, context) {
     .map((station) => {
       const cells = FUELS.map(([fuel]) => {
         const value = price(station, fuel);
+        // Los empates con la más barata también se destacan.
         const cheap =
-          fuel === MAIN_FUEL && cheapest && station.id === cheapest.id;
+          fuel === MAIN_FUEL &&
+          cheapest &&
+          value === price(cheapest, MAIN_FUEL);
         return `<td class="num${cheap ? " cheap" : ""}${fuel === "gasoline_98_e5" ? " hide-sm" : ""}">${value ? formatPrice(value) : "—"}</td>`;
       }).join("");
       return `<tr><td><a href="/?gasolinera=${encodeURIComponent(station.id)}">${escapeHtml(titleCase(station.brand ?? "Sin rótulo"))}</a><br><small>${escapeHtml(station.address)}${station.opening_hours ? ` · ${escapeHtml(station.opening_hours)}` : ""}</small></td>${cells}</tr>`;
