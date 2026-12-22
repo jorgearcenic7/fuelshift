@@ -255,6 +255,37 @@ interface StationMapProps {
    * "failed" si el estilo del proveedor no llega. Lo usa la pantalla de carga.
    */
   onBaseMapStatus?: (status: "ready" | "failed") => void;
+  /**
+   * Ancho en píxeles que tapa por la izquierda el panel flotante de escritorio
+   * (ADR 0017). La cámara lo usa como margen: centrar, encuadrar y la zona
+   * visible del ranking solo cuentan la parte del mapa que se ve.
+   */
+  leftInset?: number;
+}
+
+/**
+ * Límites de la parte visible del lienzo, descontando el margen de la cámara
+ * (el panel flotante). El norte siempre está arriba, así que basta con dos
+ * esquinas.
+ */
+function visibleBounds(map: MapLibreMap) {
+  const padding = map.getPadding();
+  const left = padding.left ?? 0;
+  const top = padding.top ?? 0;
+  const right = padding.right ?? 0;
+  const bottom = padding.bottom ?? 0;
+  const { clientWidth, clientHeight } = map.getContainer();
+  const northWest = map.unproject([left, top]);
+  const southEast = map.unproject([
+    Math.max(left + 1, clientWidth - right),
+    Math.max(top + 1, clientHeight - bottom),
+  ]);
+  return {
+    west: northWest.lng,
+    north: northWest.lat,
+    east: southEast.lng,
+    south: southEast.lat,
+  };
 }
 
 const NO_CHARGERS: readonly ChargingSiteSummary[] = [];
@@ -279,6 +310,7 @@ export function StationMap({
   refuelFocusId = null,
   onRefuelSelect,
   onBaseMapStatus,
+  leftInset = 0,
 }: StationMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -289,6 +321,7 @@ export function StationMap({
   const onBoundsChangeRef = useRef(onBoundsChange);
   const onBaseMapStatusRef = useRef(onBaseMapStatus);
   const fuelRef = useRef(fuel);
+  const leftInsetRef = useRef(leftInset);
   const [providerError, setProviderError] = useState(false);
   // Sin la selección: elegir una instalación no reconstruye el GeoJSON.
   // Por tipo: un filtro de recarga no reconstruye las gasolineras y viceversa.
@@ -392,7 +425,13 @@ export function StationMap({
     if (point?.geometry.type !== "Point") return;
     const [longitude, latitude] = point.geometry.coordinates;
     // Solo se desplaza si la gasolinera elegida no está a la vista.
-    if (!map.getBounds().contains([longitude, latitude])) {
+    const visible = visibleBounds(map);
+    if (
+      longitude < visible.west ||
+      longitude > visible.east ||
+      latitude < visible.south ||
+      latitude > visible.north
+    ) {
       map.easeTo({
         center: [longitude, latitude],
         duration: prefersReducedMotion() ? 0 : 400,
@@ -417,6 +456,16 @@ export function StationMap({
   useEffect(() => {
     onBoundsChangeRef.current = onBoundsChange;
   }, [onBoundsChange]);
+
+  // El panel flotante cambia de ancho con la ventana: la cámara mantiene el
+  // mismo centro geográfico en la parte visible y avisa de la nueva zona.
+  useEffect(() => {
+    leftInsetRef.current = leftInset;
+    const map = mapRef.current;
+    if (!map || map.getPadding().left === leftInset) return;
+    map.setPadding({ top: 0, right: 0, bottom: 0, left: leftInset });
+    map.fire("resize");
+  }, [leftInset]);
   useEffect(() => {
     onBaseMapStatusRef.current = onBaseMapStatus;
   }, [onBaseMapStatus]);
@@ -488,6 +537,7 @@ export function StationMap({
     });
     // El estilo se personaliza antes de pintarse (colores y nombres en español).
     map.setStyle(BASE_STYLE_URL, { transformStyle: customizeBaseStyle });
+    map.setPadding({ top: 0, right: 0, bottom: 0, left: leftInsetRef.current });
     mapRef.current = map;
     // Solo en navegadores automatizados (pruebas E2E): permite comprobar la
     // cámara. En una visita normal no existe.
@@ -506,13 +556,7 @@ export function StationMap({
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
 
     function emitBounds() {
-      const bounds = map.getBounds();
-      onBoundsChangeRef.current?.({
-        west: bounds.getWest(),
-        south: bounds.getSouth(),
-        east: bounds.getEast(),
-        north: bounds.getNorth(),
-      });
+      onBoundsChangeRef.current?.(visibleBounds(map));
     }
     map.on("moveend", (event) => {
       const userInitiated =

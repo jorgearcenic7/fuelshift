@@ -7,6 +7,14 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (rediseño, mapa, ADR 0017)
+
+- Desde tableta, el panel del mapa flota sobre él como una tarjeta y el mapa ocupa toda
+  el área. La cámara descuenta lo que tapa el panel: el centrado, los encuadres y el
+  ranking de la «zona visible» solo cuentan la parte del mapa que se ve.
+- Buscador en píldora, controles segmentados y botones del mapa redondeados; la vista del
+  mapa, los avisos, la leyenda y la escala se colocan junto al panel.
+
 ### Cambiado (rediseño, marca y navegación, ADR 0017)
 
 - Logotipo: «Shift» pasa al verde del punto del icono (`#15A04A` sobre claro, `#34D399`
