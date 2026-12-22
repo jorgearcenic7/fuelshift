@@ -12,7 +12,7 @@ actualmente publicado: comprobar manifiesto y recibo tras una ejecución autoriz
 
 ## Flujo y responsabilidades
 
-1. `update-ripree.yml` se programa a las **05:17 UTC** y admite ejecución manual
+1. `update-ripree.yml` se programa cada 4 horas (**minuto 17, desde las 00:17 UTC**; antes, una vez a las 05:17) para refrescar las tarifas de REVE, y admite ejecución manual
    desde `main`. Con el interruptor cerrado omite el job completo.
 2. Recupera el conjunto anterior completo para las comprobaciones de caída de
    volumen. La CLI existente descarga RIPREE y publica una generación candidata;
