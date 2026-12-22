@@ -14,7 +14,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0006](0006-estadisticas-en-un-solo-lugar.md)    | Estadísticas calculadas solo en TypeScript; histórico en `scripts/`     | Aceptada              |
 | [0007](0007-intermediario-de-rutas.md)           | Intermediario de rutas en Workers Free con presupuesto persistente      | Aceptada              |
 | [0008](0008-motor-de-varias-paradas.md)          | Varias paradas: validación con legs reales y reparto del presupuesto    | Aceptada parcialmente |
-| [0009](0009-datos-de-recarga-electrica.md)       | Recarga eléctrica: catálogo RIPREE y enriquecimiento REVE               | Propuesta             |
+| [0009](0009-datos-de-recarga-electrica.md)       | Recarga eléctrica: catálogo RIPREE y enriquecimiento REVE               | Aceptada              |
 | [0010](0010-mapa-energetico-unificado.md)        | Mapa energético: índice nacional de recarga y detalle bajo demanda      | Propuesta             |
 | [0011](0011-planificador-electrico-unificado.md) | Planificador eléctrico unificado y migración compatible de recarga      | Aceptada              |
 | [0012](0012-tolerancia-economica-electrica.md)   | Tolerancia económica de 0,50 € en la estrategia eléctrica               | Aceptada              |

@@ -260,6 +260,24 @@ ejecuciones. Si REVE inserta o retira registros entre páginas, alguno puede omi
 figurar como baja hasta el siguiente completo. Los controles anteriores evitan las pérdidas
 masivas, no las aisladas.
 
+## Sonda manual (22/12/2026)
+
+El propietario autorizó REVE para **tarifas**, no para disponibilidad en tiempo real. La
+especificación publicada lo aclara: el límite de 5 es por consulta (cada URL y página) y hay
+otro global. El primer paso es `.github/workflows/sonda-reve.yml`, solo manual
+(`workflow_dispatch`) y desde `main`: una petición a `locations` y otra a
+`connectors/tariffs`, con el secreto `REVE_API_KEY` y el estado en una carpeta temporal.
+No publica nada ni guarda estado. `python -m fuelshift_data.charging.reve_probe` resume en la
+ejecución registros, rechazos, campos, presencia de `evse_id` y forma de `connector_id`,
+para responder a las dudas 1, 3, 8 y 9. Sincronización activada a la vez, a petición del propietario: `update-ripree.yml` pasa a
+ejecutarse cada 4 horas (`17 */4 * * *`) y, antes de publicar RIPREE, ejecuta
+`sincronizar-reve` para `locations` y `connectors/tariffs` (hasta 300 peticiones, con el
+registro de cuota de 4 por URL y 900 por hora). El estado se guarda en la **caché de
+Actions** (`reve-state-*`), gratuita y fuera de Git; si se pierde, se empieza un recorrido
+completo sin publicar nada antiguo. `publicar --reve-state` solo incorpora tarifas con un
+completo aceptado de menos de 48 horas. La ficha del cargador aún no las muestra: será la
+siguiente PR, tras revisar el informe de la sonda (dudas 1, 3, 8 y 9).
+
 ## Dudas abiertas
 
 Se comprobarán con la primera consulta autorizada, una página por recurso:

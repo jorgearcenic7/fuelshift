@@ -2,7 +2,8 @@ name: Actualización RIPREE
 
 on:
   schedule:
-    - cron: "17 5 * * *"
+    # Cada 4 horas para refrescar las tarifas de REVE (ADR 0009); RIPREE es el mismo.
+    - cron: "17 */4 * * *"
   workflow_dispatch:
 
 permissions:
@@ -21,7 +22,8 @@ jobs:
     timeout-minutes: 15
     env:
       PYTHONPATH: pipeline/src
-      FUELSHIFT_REVE_ENABLED: "false"
+      # REVE solo para tarifas, autorizado por el propietario (ADR 0009).
+      FUELSHIFT_REVE_ENABLED: "true"
       CLOUDFLARE_PAGES_URL: ${{ vars.CLOUDFLARE_PAGES_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,6 +50,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/energy-delivery.mjs recover recarga
+      # El avance de REVE se guarda en la caché de Actions (gratuita y sin tocar Git).
+      # Si se pierde, el siguiente recorrido completo empieza de cero sin publicar nada viejo.
+      - name: Recuperar el estado de REVE
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: data/state/reve
+          key: reve-state-${{ github.run_id }}
+          restore-keys: reve-state-
+      - name: Sincronizar tarifas de REVE
+        # Cambios cada ejecución y recorrido completo semanal; el registro de cuota
+        # respeta 4 peticiones por URL y 900 por hora. Un fallo no frena RIPREE.
+        continue-on-error: true
+        env:
+          REVE_API_KEY: ${{ secrets.REVE_API_KEY }}
+        run: |
+          python -m fuelshift_data.charging sincronizar-reve --state data/state/reve \
+            --max-requests 300 --resource locations --resource connectors/tariffs
+      - name: Guardar el estado de REVE
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: data/state/reve
+          key: reve-state-${{ github.run_id }}
       - name: Descargar RIPREE y validar una generación completa
         env:
           # Salida UE para MITECO (docs/salida-ue.md). Sin la variable, la petición va directa.
@@ -59,7 +85,8 @@ jobs:
           if [[ -d data/processed/recarga ]]; then
             cp -a data/processed/recarga data/processed/recarga-candidate
           fi
-          python -m fuelshift_data.charging publicar --output data/processed/recarga-candidate --schema-version 1.2.0
+          python -m fuelshift_data.charging publicar --output data/processed/recarga-candidate --schema-version 1.2.0 \
+            --reve-state data/state/reve
           node scripts/energy-delivery.mjs validate-ripree data/processed/recarga-candidate
       - name: Comprobar el presupuesto compartido de artefactos
         env:

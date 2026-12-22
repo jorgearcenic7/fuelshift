@@ -759,7 +759,8 @@ describe("cuotas, confianza y seguridad de workflows", () => {
       );
     const producer = await readWorkflow("update-ripree.yml");
     const publisher = await readWorkflow("deploy-cloudflare.yml");
-    expect(producer.on.schedule[0].cron).toBe("17 5 * * *");
+    // Cada 4 horas desde la activación de las tarifas de REVE (ADR 0009).
+    expect(producer.on.schedule[0].cron).toBe("17 */4 * * *");
     expect(producer.jobs.update.if).toContain("vars.RIPREE_ENABLED == 'true'");
     expect(producer.concurrency["cancel-in-progress"]).toBe(false);
     expect(publisher.concurrency.group).toBe("cloudflare-pages-production");
@@ -770,9 +771,17 @@ describe("cuotas, confianza y seguridad de workflows", () => {
     const steps = producer.jobs.update.steps;
     expect(
       steps.some((step) =>
-        /wrangler|CLOUDFLARE_API_TOKEN|REVE_API_KEY/.test(JSON.stringify(step)),
+        /wrangler|CLOUDFLARE_API_TOKEN/.test(JSON.stringify(step)),
       ),
     ).toBe(false);
+    // La clave de REVE solo llega al paso que sincroniza, como secreto.
+    const withReveKey = steps.filter((step) =>
+      JSON.stringify(step).includes("REVE_API_KEY"),
+    );
+    expect(withReveKey.map((step) => step.name)).toEqual([
+      "Sincronizar tarifas de REVE",
+    ]);
+    expect(withReveKey[0].env.REVE_API_KEY).toBe("${{ secrets.REVE_API_KEY }}");
     expect(
       steps.find((step) => step.uses?.startsWith("actions/upload-artifact@"))
         .with["retention-days"],
