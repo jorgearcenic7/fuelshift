@@ -7,6 +7,12 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Cambiado (licencia)
+
+- El código propio pasa de MIT a la licencia de atribución de Jorge Arce Nicolás: permite usarlo,
+  modificarlo y venderlo, con crédito visible en aplicaciones y servicios. Las versiones
+  anteriores siguen bajo MIT. `/licencias` lo explica.
+
 ### Añadido (páginas por provincia y municipio, ADR 0018)
 
 - 3.321 páginas estáticas en `/gasolineras/` (España, 52 provincias y 3.268 municipios)

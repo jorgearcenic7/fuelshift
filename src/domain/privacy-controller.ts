@@ -26,5 +26,5 @@ export const SITE_OWNER: {
   address: null,
 };
 
-/** Repositorio público del código (licencia MIT). */
+/** Repositorio público del código (licencia de atribución, véase LICENSE). */
 export const SOURCE_REPOSITORY = "https://github.com/jorgearcenic7/fuelshift";
