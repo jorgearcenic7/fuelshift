@@ -1,3 +1,8 @@
+import {
+  cachedOpeningHours,
+  openStateAt,
+  stationTimeZone,
+} from "./opening-hours";
 import { matchesTokens, normalizeQuery, queryTokens } from "./search";
 
 export const FUEL_LABELS = {
@@ -55,6 +60,11 @@ export interface StationFilters {
   brand: string;
   minPrice: number | null;
   maxPrice: number | null;
+  /**
+   * Solo las abiertas en ese instante según su horario publicado. Las de
+   * horario no reconocido no pasan el filtro.
+   */
+  openAt?: Date | null;
 }
 
 export interface Coordinates {
@@ -158,6 +168,15 @@ export function filterAndSortStations(
     if (filters.brand && station.brand !== filters.brand) return [];
     if (filters.minPrice !== null && price < filters.minPrice) return [];
     if (filters.maxPrice !== null && price > filters.maxPrice) return [];
+    if (
+      filters.openAt &&
+      openStateAt(
+        cachedOpeningHours(station.opening_hours),
+        filters.openAt,
+        stationTimeZone(station.provinceId),
+      ) !== "open"
+    )
+      return [];
 
     if (tokens.length > 0 && !matchesTokens(stationSearchText(station), tokens))
       return [];

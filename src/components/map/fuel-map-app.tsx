@@ -101,6 +101,7 @@ import {
 } from "./charging-controls";
 import {
   AlertIcon,
+  ClockIcon,
   LocateIcon,
   RouteIcon,
   PinIcon,
@@ -279,6 +280,14 @@ export function FuelMapApp({
   const [search, setSearch] = useState("");
   const [brand, setBrand] = useState("");
   const [minPrice, setMinPrice] = useState("");
+  // «Abiertas ahora»: la hora se renueva cada minuto mientras está activo.
+  const [openNow, setOpenNow] = useState(false);
+  const [openClock, setOpenClock] = useState<Date | null>(null);
+  useEffect(() => {
+    if (!openNow) return;
+    const timer = window.setInterval(() => setOpenClock(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, [openNow]);
   const [maxPrice, setMaxPrice] = useState("");
   const [sort, setSort] = useState<StationSort>("price");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -499,11 +508,23 @@ export function FuelMapApp({
           brand,
           minPrice: minPrice === "" ? null : Number(minPrice),
           maxPrice: maxPrice === "" ? null : Number(maxPrice),
+          openAt: openNow ? openClock : null,
         },
         sort,
         userLocation,
       ),
-    [stations, fuel, search, brand, minPrice, maxPrice, sort, userLocation],
+    [
+      stations,
+      fuel,
+      search,
+      brand,
+      minPrice,
+      maxPrice,
+      openNow,
+      openClock,
+      sort,
+      userLocation,
+    ],
   );
   // Cargadores filtrados: la búsqueda es común; operador y conector, propios.
   // Se calculan aunque el tipo esté oculto, como las gasolineras, para que su
@@ -623,7 +644,7 @@ export function FuelMapApp({
     (showCharging ? activeChargingFilterCount(chargingFilters) : 0);
   // Solo filtros de carburantes: ranking y mapa de calor no dependen de los
   // de recarga.
-  const filtersActive = search.trim() !== "" || fuelFilterCount > 0;
+  const filtersActive = search.trim() !== "" || fuelFilterCount > 0 || openNow;
   // Contexto de las sugerencias: filtros por nombre, nunca el texto buscado ni
   // la ubicación (podrían identificar un lugar concreto).
   useFeedbackFilters(
@@ -634,6 +655,7 @@ export function FuelMapApp({
         ? `Precio: ${minPrice || "…"}–${maxPrice || "…"}`
         : null,
       search.trim() ? "Búsqueda activa" : null,
+      openNow ? "Solo abiertas ahora" : null,
       showFuel ? null : "Gasolineras ocultas",
       showCharging ? null : "Cargadores ocultos",
       chargingFilters.operator ? `Operador: ${chargingFilters.operator}` : null,
@@ -684,6 +706,7 @@ export function FuelMapApp({
     setBrand("");
     setMinPrice("");
     setMaxPrice("");
+    setOpenNow(false);
     setChargingFilters(DEFAULT_CHARGING_FILTERS);
     invalidatePlaces();
   }
@@ -693,6 +716,7 @@ export function FuelMapApp({
   const activeFilters: ActiveFilter[] = [
     search.trim() ? { id: "search", label: `Texto: «${search.trim()}»` } : null,
     showFuel && brand ? { id: "brand", label: `Marca: ${brand}` } : null,
+    showFuel && openNow ? { id: "open", label: "Abiertas ahora" } : null,
     showFuel && (minPrice || maxPrice)
       ? {
           id: "price",
@@ -723,6 +747,8 @@ export function FuelMapApp({
     } else if (id === "brand") {
       setBrand("");
       setPlaceStatus(null);
+    } else if (id === "open") {
+      setOpenNow(false);
     } else if (id === "price") {
       setMinPrice("");
       setMaxPrice("");
@@ -894,7 +920,9 @@ export function FuelMapApp({
         : null,
     [nationalHeatmap, mapView, deferredResults, filtersActive],
   );
-  const listKey = [fuel, search, brand, minPrice, maxPrice, sort].join("|");
+  const listKey = [fuel, search, brand, minPrice, maxPrice, openNow, sort].join(
+    "|",
+  );
   const visibleCount = listSize.key === listKey ? listSize.count : RESULT_LIMIT;
   const rankingContext = describeRanking({
     waitingForData: loading && stations.length === 0,
@@ -1525,13 +1553,35 @@ export function FuelMapApp({
                 ) : null}
 
                 {showFuel ? (
-                  <Segmented
-                    name="fuel"
-                    legend="Combustible"
-                    options={FUEL_OPTIONS}
-                    value={fuel}
-                    onChange={changeFuel}
-                  />
+                  <>
+                    <Segmented
+                      name="fuel"
+                      legend="Combustible"
+                      options={FUEL_OPTIONS}
+                      value={fuel}
+                      onChange={changeFuel}
+                    />
+                    <button
+                      type="button"
+                      aria-pressed={openNow}
+                      aria-describedby="open-now-hint"
+                      className="open-now-toggle press"
+                      onClick={() => {
+                        // Sin evento de analítica: el catálogo cerrado (ADR
+                        // 0014) no lo incluye y ampliarlo exige otra ADR.
+                        setOpenClock(new Date());
+                        setOpenNow((value) => !value);
+                      }}
+                    >
+                      <ClockIcon className="size-4" />
+                      <span className="optical">Abiertas ahora</span>
+                    </button>
+                    <p id="open-now-hint" className="sr-only">
+                      Según el horario que cada gasolinera comunica a MITECO,
+                      con su hora local y sin festivos. Las de horario no
+                      reconocido no aparecen.
+                    </p>
+                  </>
                 ) : null}
 
                 {/* Cerrado solo se oculta: los valores se conservan. */}

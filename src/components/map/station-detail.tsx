@@ -19,6 +19,7 @@ import { BrandMark } from "./brand-mark";
 import { ClockIcon, CloseIcon, PinIcon } from "./icons";
 import { InstallationActions } from "./installation-actions";
 import { NavigationLinks } from "./navigation-links";
+import { OpenNowBadge } from "./open-now-badge";
 import { HEAT_GRADIENT_CSS } from "./price-heatmap-layer";
 
 // Ficha de una estación: tótem con todos sus precios, posición en la escala
@@ -303,7 +304,10 @@ export function StationDetail({
             <ClockIcon className="size-4" />
             <span className="sr-only">Horario comunicado</span>
           </dt>
-          <dd>{station.opening_hours ?? "Horario no comunicado"}</dd>
+          <dd>
+            <OpenNowBadge station={station} />
+            {station.opening_hours ?? "Horario no comunicado"}
+          </dd>
         </div>
       </dl>
 
