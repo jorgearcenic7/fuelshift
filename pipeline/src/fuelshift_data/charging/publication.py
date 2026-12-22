@@ -161,6 +161,13 @@ def build_reve_enrichment(sites: Sequence[ChargingSite], snapshot: ReveSnapshot)
     for item in snapshot.statuses:
         reve_evses[evse_match_key(item.evse_id)].add(item.evse_sgv_id)
     ambiguous = {key for key, uids in reve_evses.items() if len(uids) > 1}
+    public_ids_by_sgv: dict[str, set[str]] = defaultdict(set)
+    for public_id, uids in reve_evses.items():
+        for uid in uids:
+            public_ids_by_sgv[uid].add(public_id)
+    for public_ids in public_ids_by_sgv.values():
+        if len(public_ids) > 1:
+            ambiguous.update(public_ids)
     # Conectores REVE equivalentes en un mismo EVSE: ninguno se atribuye a un conector
     # concreto de RIPREE aunque allí sea único.
     reve_signatures = Counter(
@@ -172,15 +179,23 @@ def build_reve_enrichment(sites: Sequence[ChargingSite], snapshot: ReveSnapshot)
 
     for record in snapshot.tariffs:
         descriptor = connectors.get(record.connector_sgv_id)
-        evse_id = record.evse_id or (descriptor.evse_id if descriptor else None)
-        if evse_id is None:
-            coverage["tarifas_sin_evse"] += 1
+        if descriptor is None:
+            # Sin locations no podemos distinguir un identificador interno de uno público.
+            coverage["tarifas_sin_descriptor"] += 1
             continue
-        if descriptor and evse_match_key(descriptor.evse_id) != evse_match_key(evse_id):
-            # REVE contradice su propio cruce: no se adivina cuál es correcto.
-            coverage["tarifas_con_evse_contradictorio"] += 1
-            continue
-        key = evse_match_key(evse_id)
+        key = evse_match_key(descriptor.evse_id)
+        if record.evse_id is not None:
+            # /connectors/tariffs usa el ID SGV del EVSE (ver diagnóstico real del 22/12).
+            # También se admite la referencia pública si coincide con el descriptor y no
+            # identifica otro EVSE interno. El cruce con RIPREE siempre usa el ID público.
+            internal_match = record.evse_id == descriptor.evse_sgv_id
+            public_match = (
+                evse_match_key(record.evse_id) == key
+                and record.evse_id not in public_ids_by_sgv
+            )
+            if not (internal_match or public_match):
+                coverage["tarifas_con_evse_contradictorio"] += 1
+                continue
         evse = evses.get(key)
         if evse is None:
             coverage["tarifas_de_evse_fuera_de_ripree"] += 1
@@ -199,9 +214,9 @@ def build_reve_enrichment(sites: Sequence[ChargingSite], snapshot: ReveSnapshot)
             enrichment.tariff_status[key] = TariffStatus.EXPIRED
             continue
         ripree_connector_id = _unique_connector(evse.connectors, descriptor)
-        if descriptor and reve_signatures[(key, _signature(descriptor))] > 1:
+        if reve_signatures[(key, _signature(descriptor))] > 1:
             ripree_connector_id = None
-        if descriptor and ripree_connector_id is None:
+        if ripree_connector_id is None:
             coverage["conectores_sin_correspondencia_unica"] += 1
         enrichment.tariffs.setdefault(key, []).append(
             TariffAttachment(

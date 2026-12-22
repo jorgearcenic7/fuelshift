@@ -337,6 +337,8 @@ class Tariff(StrictModel):
 class ConnectorTariffs(StrictModel):
     """Tarifas que REVE comunica para un conector (identificador interno SGV).
 
+    En producción, evse_id es el identificador interno SGV del EVSE, no el público.
+    Se conserva el valor original para contrastarlo con el descriptor de locations.
     Una lista vacía significa que REVE no comunica ninguna; no equivale a «gratis»."""
 
     connector_sgv_id: str = Field(min_length=1, max_length=64)
