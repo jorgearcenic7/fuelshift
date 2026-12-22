@@ -190,8 +190,7 @@ def build_reve_enrichment(sites: Sequence[ChargingSite], snapshot: ReveSnapshot)
             # identifica otro EVSE interno. El cruce con RIPREE siempre usa el ID público.
             internal_match = record.evse_id == descriptor.evse_sgv_id
             public_match = (
-                evse_match_key(record.evse_id) == key
-                and record.evse_id not in public_ids_by_sgv
+                evse_match_key(record.evse_id) == key and record.evse_id not in public_ids_by_sgv
             )
             if not (internal_match or public_match):
                 coverage["tarifas_con_evse_contradictorio"] += 1

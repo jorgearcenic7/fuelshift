@@ -615,7 +615,9 @@ def test_contradictory_evse_references_are_left_out(catalogue, snapshot) -> None
     assert enrichment.coverage["tarifas_con_evse_contradictorio"] == 1
 
 
-def test_reve_internal_evse_id_is_resolved_before_publication(catalogue, snapshot, tmp_path) -> None:
+def test_reve_internal_evse_id_is_resolved_before_publication(
+    catalogue, snapshot, tmp_path
+) -> None:
     result, quality = catalogue
     record = tariff_of(snapshot, "sgv-con-1")
     internal = record.model_copy(update={"evse_id": "sgv-evse-1"})
