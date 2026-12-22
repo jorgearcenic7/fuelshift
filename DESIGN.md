@@ -62,6 +62,14 @@ Rediseño con formato de aplicación: [ADR 0017](docs/decisions/0017-rediseno-fo
 
 ## Componentes del mapa
 
+- **Panel flotante** (desde 48 rem): tarjeta de `--panel-w` (21,5 / 25 / 27,5 rem) a
+  0,75 rem de los bordes, radio de 20 px y sombra difusa; el mapa ocupa toda el área.
+  La cámara usa ese ancho como margen izquierdo (`leftInset` en `StationMap`): centrar,
+  encuadrar y la «zona visible» del ranking solo cuentan la parte del mapa que se ve. La
+  vista del mapa, los avisos, la leyenda y la escala se colocan a la derecha del panel
+  (`--map-left`).
+- **Píldoras:** buscador del mapa con fondo `--mist`, botón «Buscar» blanco, controles
+  segmentados y grupos de controles del mapa con radio completo.
 - **Controles del mapa** (`MapControls`, `src/components/map/map-controls.tsx`), iguales en
   Mapa y Rutas: una pastilla con acercar y alejar, y otra con el encuadre de territorios
   (Península y Baleares, Baleares, Canarias, Ceuta, Melilla) y, en Rutas, «Ver todo el

@@ -312,6 +312,30 @@ export function FuelMapApp({
   // Hoja inferior de móvil: asomada (el mapa a la vista) o abierta.
   const [sheetExpanded, setSheetExpanded] = useState(false);
   const sheetRef = useSheetDrag(sheetExpanded, setSheetExpanded);
+  // Desde tableta el panel flota sobre el mapa (ADR 0017): la cámara descuenta
+  // lo que tapa para centrar, encuadrar y calcular la zona visible.
+  const [leftInset, setLeftInset] = useState(0);
+  useEffect(() => {
+    const sheet = sheetRef.current;
+    if (!sheet || typeof ResizeObserver === "undefined") return;
+    const wide = window.matchMedia("(min-width: 48rem)");
+    const update = () => {
+      const workspace = sheet.parentElement?.getBoundingClientRect();
+      setLeftInset(
+        wide.matches && workspace
+          ? Math.round(sheet.getBoundingClientRect().right - workspace.left)
+          : 0,
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(sheet);
+    wide.addEventListener("change", update);
+    return () => {
+      observer.disconnect();
+      wide.removeEventListener("change", update);
+    };
+  }, [sheetRef]);
   // Tamaño de la lista. Vuelve a la primera tanda al cambiar la búsqueda, los
   // filtros, el combustible o el orden.
   const [listSize, setListSize] = useState({ key: "", count: RESULT_LIMIT });
@@ -1157,7 +1181,7 @@ export function FuelMapApp({
     <main
       id="contenido"
       data-sheet-expanded={sheetExpanded}
-      className="map-workspace relative h-[calc(100dvh-var(--header-h)-var(--tabbar-h)-env(safe-area-inset-bottom))] overflow-hidden md:grid md:h-[calc(100dvh-var(--header-h))]"
+      className="map-workspace relative h-[calc(100dvh-var(--header-h)-var(--tabbar-h)-env(safe-area-inset-bottom))] overflow-hidden md:h-[calc(100dvh-var(--header-h))]"
     >
       {/* Panel: en escritorio, columna fija junto al mapa; en móvil, hoja
           inferior sobre el mapa. Primero en el documento: el orden de lectura
@@ -1176,7 +1200,7 @@ export function FuelMapApp({
             setSheetExpanded(true);
           }
         }}
-        className="map-sheet border-line bg-side absolute inset-x-0 bottom-0 z-20 flex h-[calc(100%-3.5rem)] flex-col overflow-hidden rounded-t-[1.375rem] shadow-[0_-12px_30px_-16px_rgb(15_29_46/40%)] md:static md:col-start-1 md:row-start-1 md:h-full md:rounded-none md:border-r md:shadow-none"
+        className="map-sheet border-line bg-side absolute inset-x-0 bottom-0 z-20 flex h-[calc(100%-3.5rem)] flex-col overflow-hidden rounded-t-[1.375rem] shadow-[0_-12px_30px_-16px_rgb(15_29_46/40%)] md:top-3 md:right-auto md:bottom-3 md:left-3 md:h-auto md:w-[var(--panel-w)] md:rounded-[1.25rem] md:shadow-[0_0_0_1px_rgb(15_29_46/7%),0_12px_32px_rgb(15_29_46/14%)]"
       >
         <span data-peek-probe aria-hidden="true" className="sheet-peek-probe" />
         {/* Asa de la hoja (solo móvil): se toca o se arrastra. */}
@@ -1225,7 +1249,7 @@ export function FuelMapApp({
                     Precios oficiales de carburantes y puntos de recarga
                   </p>
                 </div>
-                <div className="flex flex-col gap-1.5" aria-live="polite">
+                <div className="flex flex-wrap gap-1.5" aria-live="polite">
                   <span
                     className={`num optical inline-flex items-center gap-2 self-start rounded-full px-2.5 py-1 text-[0.8125rem] font-extrabold ${fuelStatusStyle.tone}`}
                     data-fuel-status={fuelStatus.tone}
@@ -1246,7 +1270,7 @@ export function FuelMapApp({
                     />
                     {chargingStatus.text}
                   </span>
-                  <details className="dataset-details">
+                  <details className="dataset-details basis-full">
                     <summary>Origen y antigüedad del dato</summary>
                     {manifest ? (
                       <p className="num text-muted text-[0.8125rem] leading-[1.15rem]">
@@ -2115,7 +2139,7 @@ export function FuelMapApp({
       </aside>
 
       {/* Mapa. En móvil queda por encima de la hoja asomada. */}
-      <div className="map-viewport absolute inset-x-0 top-0 md:relative md:inset-auto md:col-start-2 md:row-start-1 md:h-full">
+      <div className="map-viewport absolute inset-x-0 top-0 md:inset-0">
         <StationMap
           stations={showFuel ? results : NO_STATIONS}
           chargers={visibleChargers}
@@ -2138,8 +2162,9 @@ export function FuelMapApp({
           refuel={refuelOnMap}
           refuelFocusId={refuelFocusId}
           onRefuelSelect={setRefuelFocusId}
+          leftInset={leftInset}
         />
-        <div className="glass absolute top-3 left-3 z-10 w-[14.5rem] p-[3px]">
+        <div className="map-view-toggle glass map-overlay-left absolute top-3 z-10 w-[14.5rem] p-[3px]">
           <Segmented
             name="map-view"
             legend="Vista del mapa"
@@ -2200,7 +2225,7 @@ export function FuelMapApp({
         ) : null}
         {loading && !loadError ? (
           <div
-            className="glass text-ink num pointer-events-none absolute top-[4.25rem] left-3 z-10 inline-flex max-w-[calc(100%-4.5rem)] items-center gap-2 rounded-full px-3.5 pt-2 pb-1.5 text-[0.8125rem] font-bold"
+            className="glass map-overlay-left text-ink num pointer-events-none absolute top-[4.25rem] z-10 inline-flex max-w-[calc(100%-4.5rem)] items-center gap-2 rounded-full px-3.5 pt-2 pb-1.5 text-[0.8125rem] font-bold"
             aria-hidden="true"
           >
             <span className="border-accent -mt-0.5 size-3 animate-spin rounded-full border-2 border-t-transparent" />
@@ -2211,7 +2236,7 @@ export function FuelMapApp({
           // Con los cargadores disponibles, el fallo de carburantes es un
           // aviso que no tapa el mapa (cada fuente falla por separado).
           <div
-            className="glass text-ink pointer-events-none absolute top-[4.25rem] left-3 z-10 flex max-w-[calc(100%-4.5rem)] items-start gap-2 rounded-2xl px-3.5 py-2.5 text-[0.8125rem] leading-5"
+            className="glass map-overlay-left text-ink pointer-events-none absolute top-[4.25rem] z-10 flex max-w-[calc(100%-4.5rem)] items-start gap-2 rounded-2xl px-3.5 py-2.5 text-[0.8125rem] leading-5"
             role="alert"
           >
             <AlertIcon className="mt-0.5 size-4 shrink-0 text-rose-600" />
