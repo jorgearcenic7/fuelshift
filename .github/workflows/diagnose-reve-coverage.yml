@@ -62,10 +62,17 @@ jobs:
           root = Path("data/processed/recarga")
           manifest = json.loads((root / "manifest.json").read_text())
           ripree = set()
+          ripree_connectors = defaultdict(set)
+          ripree_registry = defaultdict(set)
           for province in manifest["provinces"]:
               data = json.loads((root / province["file"]).read_text())
               for site in data["sites"]:
-                  ripree.update(evse_match_key(evse["id"]) for evse in site["evses"])
+                  for evse in site["evses"]:
+                      key = evse_match_key(evse["id"])
+                      ripree.add(key)
+                      ripree_registry[evse["registry_code"]].add(key)
+                      for connector in evse["connectors"]:
+                          ripree_connectors[connector["id"]].add(key)
           if len(ripree) != manifest["evse_count"]:
               raise SystemExit("El número de EVSE distintos no coincide con el manifiesto.")
 
@@ -227,5 +234,110 @@ jobs:
               "operadores_mayor_discrepancia": [
                   {"prefijo": prefix, **dict(counts)} for prefix, counts in top
               ],
+          }, ensure_ascii=False, indent=2))
+          # Identificadores alternativos: contraste exacto, sin escribir equivalencias.
+          # Se cuentan conflictos entre conectores de un mismo EVSE y en sentido inverso.
+          by_reve_connector = defaultdict(set)
+          by_ripree_connector = defaultdict(set)
+          by_reve_registry = defaultdict(set)
+          by_ripree_registry = defaultdict(set)
+          for item in locations:
+              key = evse_match_key(item.evse_id)
+              for target in ripree_connectors.get(item.connector_sgv_id, set()):
+                  by_reve_connector[key].add(target)
+                  by_ripree_connector[target].add(key)
+              for target in ripree_registry.get(item.evse_sgv_id, set()):
+                  by_reve_registry[key].add(target)
+                  by_ripree_registry[target].add(key)
+
+          def alternative(forward, backward):
+              pairs = {
+                  (key, target)
+                  for key in outside - ambiguous
+                  for target in forward.get(key, set())
+                  if len(forward[key]) == 1 and len(backward[target]) == 1
+                  and target in ripree_without_record and target not in all_reve
+                  and operator(key) == operator(target)
+                  and operator(key) != "OTROS_FORMATOS"
+              }
+              return {
+                  "evse_reve_con_identificador_coincidente": len(forward),
+                  "evse_reve_coincidentes_por_id_publico": sum(
+                      key in values for key, values in forward.items()
+                  ),
+                  "evse_reve_con_destinos_multiples": sum(
+                      len(values) > 1 for values in forward.values()
+                  ),
+                  "evse_ripree_con_origenes_multiples": sum(
+                      len(values) > 1 for values in backward.values()
+                  ),
+                  "candidatos_adicionales_unicos": len(pairs),
+                  "registros_tarifa_candidatos": sum(tariff_counts[key] for key, _ in pairs),
+                  "candidatos_por_prefijo": dict(Counter(operator(key) for key, _ in pairs)),
+              }
+
+          def shape(key):
+              # No mostrar el ID real: sustituir letras y cifras por su clase,
+              # conservar únicamente la puntuación y la longitud de los segmentos.
+              return re.sub(r"[0-9]", "9", re.sub(r"[A-Z]", "A", key[5:]))
+
+          def numeric_tokens(key):
+              return tuple(re.findall(r"[0-9]+", key[5:]))
+
+          def numeric_probe(left, right, tokenize):
+              left_idx = defaultdict(set)
+              right_idx = defaultdict(set)
+              for key in left:
+                  tokens = tokenize(key)
+                  if tokens:
+                      left_idx[tokens].add(key)
+              for key in right:
+                  tokens = tokenize(key)
+                  if tokens:
+                      right_idx[tokens].add(key)
+              pairs = {
+                  (next(iter(keys)), next(iter(right_idx[tokens])))
+                  for tokens, keys in left_idx.items()
+                  if len(keys) == 1 and len(right_idx.get(tokens, set())) == 1
+              }
+              candidates = {
+                  (key, target) for key, target in pairs
+                  if key in outside - ambiguous and target in ripree_without_record
+                  and target not in all_reve
+              }
+              return {
+                  "pares_candidatos": len(candidates),
+                  "registros_tarifa_candidatos": sum(
+                      tariff_counts[key] for key, _ in candidates
+                  ),
+              }
+
+          focused = {}
+          for prefix in ("ESIBD", "ESFCT"):
+              left = {key for key in all_reve if operator(key) == prefix}
+              right = {key for key in ripree if operator(key) == prefix}
+              focused[prefix] = {
+                  "patrones_reve": Counter(shape(key) for key in left).most_common(10),
+                  "patrones_ripree": Counter(shape(key) for key in right).most_common(10),
+                  "id_publico_exacto": len(left & right),
+                  "secuencia_numerica_exacta": numeric_probe(left, right, numeric_tokens),
+                  "primer_grupo_numerico": numeric_probe(
+                      left, right, lambda key: numeric_tokens(key)[:1]
+                  ),
+                  "ultimo_grupo_numerico": numeric_probe(
+                      left, right, lambda key: numeric_tokens(key)[-1:]
+                  ),
+              }
+
+          print(json.dumps({
+              "diagnostico_alternativo": {
+                  "id_conector_sgv_vs_ripree": alternative(
+                      by_reve_connector, by_ripree_connector
+                  ),
+                  "evse_sgv_vs_codigo_registro_ripree": alternative(
+                      by_reve_registry, by_ripree_registry
+                  ),
+                  "operadores_prioritarios": focused,
+              }
           }, ensure_ascii=False, indent=2))
           PY
