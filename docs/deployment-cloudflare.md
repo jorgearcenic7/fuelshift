@@ -7,6 +7,8 @@ Actions descarga y valida MITECO, prepara los JSON, construye `out/` y solo ento
 Wrangler. No se despliegan Pages Functions, Workers, servidores, bases de datos ni servicios de
 pago. El Worker de rutas (`workers/routing/`) es independiente: ningún workflow lo despliega y lo
 publica a mano el propietario según la [ADR 0007](decisions/0007-intermediario-de-rutas.md).
+El [Worker de administración](admin.md) tiene su propio despliegue manual, al margen
+del publicador de Pages.
 
 El workflow [`.github/workflows/deploy-cloudflare.yml`](../.github/workflows/deploy-cloudflare.yml)
 se ejecuta cada cuatro horas, admite `workflow_dispatch` y encadena entregas de datos

@@ -117,6 +117,11 @@ comprueba contratos, hashes y generaciones antes de sustituir un conjunto; ante 
 conserva el último válido. El histórico diario usa una rama de datos independiente,
 sin escrituras de ingesta en `main`. REVE no participa en el flujo activo del diagrama.
 
+El [panel privado de administración](docs/admin.md) está preparado para un Worker
+independiente protegido por Cloudflare Access. Consulta la misma D1 de sugerencias,
+métricas agregadas y evidencias de publicación. Su activación y la verificación de
+la cuenta siguen pendientes.
+
 El frontend separa `app → components → data → domain`, con saltos hacia capas inferiores
 y fronteras comprobadas mediante ESLint. El dominio no depende de React ni de E/S;
 la capa de datos valida y adapta las fuentes. Los [contratos compartidos](contracts/README.md)

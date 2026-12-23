@@ -3,6 +3,12 @@
 Comprobado el 12 de diciembre de 2026 con las fuentes oficiales enlazadas. Esta
 referencia prepara la operación: no activa servicios ni aumenta límites aprobados.
 
+El [panel privado](admin.md) añade una única identidad a Cloudflare One Free y
+reutiliza Workers Free, la misma D1 y las API de lectura. Cada petición de sus
+activos también invoca el Worker por el orden de autenticación. Aforo del
+formulario y plazos de D1 se conservan. Tras el despliegue, comprueba el uso real
+frente a las cuotas compartidas.
+
 | Recurso Free                                                           | Cuota relevante                                                        | Alcance y efecto al agotarse                                                                                                           |
 | ---------------------------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | [Workers](https://developers.cloudflare.com/workers/platform/pricing/) | 100 000 peticiones/día; 10 ms CPU por invocación                       | Peticiones compartidas por cuenta: rutas, sugerencias y cualquier Worker nuevo compiten. Free rechaza excesos; no activar Paid.        |

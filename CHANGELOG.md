@@ -7,6 +7,12 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (administración)
+
+- Panel privado de FuelShift con resumen, gestión de sugerencias, analítica agregada y
+  comprobación de publicaciones. Incluye la migración compatible de sugerencias y el
+  [procedimiento de activación y rollback](docs/admin.md).
+
 ### Corregido (REVE desde la UE)
 
 - REVE rechazaba la clave (401) desde los runners de GitHub en EE. UU. Las peticiones salen
