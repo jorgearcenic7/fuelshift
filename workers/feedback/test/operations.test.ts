@@ -43,6 +43,8 @@ describe("operación privada de sugerencias", () => {
         sugerencias_conservadas: 2,
         nuevas: 1,
         revisadas: 1,
+        corregidas: 0,
+        denegadas: 0,
         reservas_ultimas_24h: 1,
       });
       expect(JSON.stringify(result)).not.toContain("persona@ejemplo.es");

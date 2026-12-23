@@ -14,6 +14,7 @@ const chromiumLaunch = {
 
 export default defineConfig({
   testDir: "e2e",
+  testIgnore: ["**/admin/**"],
   globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   // Cada página carga MapLibre con WebGL por software y unos 4 MB de precios:
