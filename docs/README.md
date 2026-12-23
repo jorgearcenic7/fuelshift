@@ -36,7 +36,8 @@ El [CHANGELOG](../CHANGELOG.md) describe cambios del código, no acredita despli
 | [Monitorización](monitoring.md)                                | Vigilancia, diagnóstico y recuperación                                  |
 | [Salida UE para MITECO](salida-ue.md)                          | Worker que descarga MITECO y RIPREE desde la UE                         |
 | [Sugerencias privadas](sugerencias-operacion.md)               | Configuración pendiente, consulta, estados y auditoría privada          |
-| [Analítica privada](analitica.md)                              | Web Analytics y eventos, preparados y desactivados                      |
+| [Analítica privada](analitica.md)                              | Web Analytics, eventos y condiciones de activación                      |
+| [Panel privado](admin.md)                                      | Access, operación, verificación y rollback del panel                    |
 | [Cuotas de servicios](cuotas-servicios.md)                     | Límites compartidos y riesgos de agotamiento                            |
 | [Versiones](release.md)                                        | Preparación, publicación y vuelta atrás bajo control humano             |
 

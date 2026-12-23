@@ -1,10 +1,12 @@
 # Operación de sugerencias
 
-El servicio permanece **desactivado**. Esta guía describe la operación del sistema
-de la [ADR 0013](decisions/0013-sugerencias.md) y no autoriza activarlo. No hay
-panel propio, lectura pública ni correo saliente.
+El fichero versionado declara `FEEDBACK_ENABLED=true`. El formulario público se
+incluye cuando el build recibe las variables correspondientes. El estado operativo
+de recepción y purga se verifica en la cuenta. El [panel privado](admin.md) se
+prepara para la consulta y el seguimiento por el propietario; su activación
+requiere Access y la migración 0002. La respuesta preparada es un borrador interno.
 
-**Estado (13-12-2026).** El propietario ha creado los recursos y desplegado el
+**Comprobación histórica (13-12-2026).** El propietario había creado los recursos y desplegado el
 Worker apagado:
 
 | Recurso                    | Estado                                                                                                                  |
@@ -165,7 +167,9 @@ La conclusión se limita a ese navegador, versión y fecha.
 Usar la consola D1 del panel o Wrangler con la sesión del propietario. Las
 consultas no se ejecutan desde Actions ni generan archivos. Las de estado y
 purga devuelven únicamente agregados; la bandeja devuelve hasta 50 mensajes,
-incluido su estado `nueva` o `revisada`, sin correo ni contexto por defecto.
+incluido su estado, con correo y contexto reservados para la consulta por UUID.
+Con la migración 0002, `revisada` pasa a `en_revision`; las consultas de agregados
+siguen siendo compatibles con ambas versiones.
 
 ```powershell
 $cfg = "workers/feedback/wrangler.toml"
@@ -182,8 +186,6 @@ GUID evita interpolar entrada libre en SQL. Ejecutar solo la operación necesari
 $suggestionId = [guid]::ParseExact("SUSTITUIR_UUID", "D").ToString("D")
 # Leer correo/contexto únicamente si son necesarios para atender la sugerencia.
 npx wrangler d1 execute $db --remote --config $cfg --command "SELECT email, context FROM suggestions WHERE id = '$suggestionId'"
-# Marcar revisada; esta operación no prolonga la conservación.
-npx wrangler d1 execute $db --remote --config $cfg --command "UPDATE suggestions SET status = 'revisada' WHERE id = '$suggestionId'"
 # Retirar solo el correo, o borrar la sugerencia completa, a petición.
 npx wrangler d1 execute $db --remote --config $cfg --command "UPDATE suggestions SET email = NULL WHERE id = '$suggestionId'"
 npx wrangler d1 execute $db --remote --config $cfg --command "DELETE FROM suggestions WHERE id = '$suggestionId'"
@@ -193,6 +195,11 @@ No interpolar correos libres ni exportar D1 salvo necesidad justificada. Los
 mensajes también pueden contener datos personales: no copiarlos a issues,
 commits, capturas públicas ni registros de CI. Sin correo, localizar la sugerencia
 por texto/fecha aportados; el registro seudónimo no permite enlazarla a nadie.
+
+Para cambiar de estado, gestionar notas o preparar una respuesta usa el panel,
+que aplica las validaciones y detecta ediciones concurrentes. El plazo siempre
+parte de la fecha de recepción. Mantén el correo en su campo específico y evita
+copiarlo al motivo, las notas o el borrador.
 
 ## Purga, errores y cuotas
 

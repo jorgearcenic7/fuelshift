@@ -54,8 +54,9 @@ fallar la conexión, abrir primero `/sonda` del Worker de salida.
 
 ## Servicios opcionales
 
-Sugerencias conserva su interruptor desactivado. La vigilancia tampoco consulta
-su Worker por defecto. Tras autorizar y activar el servicio, el propietario podrá
+El repositorio declara habilitado el Worker de sugerencias. La vigilancia consulta
+su preflight según la configuración del workflow, independiente del valor versionado
+del interruptor. El propietario puede configurar
 añadir estas variables del repositorio a la vigilancia existente:
 
 - `FEEDBACK_MONITOR_ENABLED=true`.

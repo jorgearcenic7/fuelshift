@@ -1,7 +1,18 @@
 # Analítica privada: preparación y activación
 
-**Todo desactivado.** La [ADR 0014](decisions/0014-analitica-privada.md) es una
-propuesta; este documento no autoriza recursos, secretos, activación ni despliegue.
+La [ADR 0014](decisions/0014-analitica-privada.md) está aceptada parcialmente.
+El fichero versionado del colector declara `ANALYTICS_ENABLED=true`. La analítica
+del frontend depende de las variables del build de Pages y de la elección de cada
+visitante. La configuración privada y la recepción efectiva requieren comprobarse
+en la cuenta.
+
+El [panel privado](admin.md) consulta el dataset RUM por sitio y hostname, y lee
+`fuelshift_events` con el catálogo de `src/domain/analytics.ts`. Presenta vistas,
+visitas y percentiles RUM con el muestreo de Cloudflare. La visita de Web Analytics
+es una página iniciada desde fuera del hostname según el referente. Analytics
+Engine estima recuentos con `_sample_interval * double1`. Los periodos son de
+24 horas, 7 y 30 días. Los datos pueden ser parciales por consentimiento,
+DNT/GPC, retención, muestreo o por disponibilidad de cada consulta.
 
 **Consentimiento previo.** Con cualquiera de los dos servicios configurados, la web
 muestra el aviso propio «Analítica opcional» y no carga Web Analytics ni envía

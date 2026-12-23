@@ -14,6 +14,8 @@
     "data:seed-published": "node scripts/fetch-published-manifest.mjs",
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
+    "build:admin": "node workers/admin/build.mjs",
+    "test:e2e:admin": "playwright test --config e2e/admin/playwright.config.ts",
     "postbuild": "node scripts/prepare-service-headers.mjs && node scripts/local-pages.mjs out",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
@@ -32,6 +34,7 @@
     }
   },
   "dependencies": {
+    "jose": "6.3.1",
     "maplibre-gl": "6.14.0",
     "next": "16.4.6",
     "react": "19.3.0",

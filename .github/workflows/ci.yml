@@ -192,6 +192,16 @@ jobs:
           NEXT_PUBLIC_ROUTING_URL: https://fuelshift-rutas.jorgearcenic7.workers.dev
         run: npm run build
 
+      - name: Compilar el panel privado
+        run: npm run build:admin
+
+      - name: Instalar Chromium para las pruebas del panel
+        run: npx playwright install --with-deps chromium
+
+      - name: Probar el panel con datos sintéticos
+        shell: bash
+        run: npm run test:e2e:admin -- --output "$RUNNER_TEMP/admin-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
   python:
     name: python
     runs-on: ubuntu-latest

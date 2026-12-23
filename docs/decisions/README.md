@@ -25,6 +25,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0017](0017-rediseno-formato-app.md)             | Rediseño con formato de aplicación y logotipo con «Shift» en verde      | Propuesta             |
 | [0018](0018-paginas-municipios.md)               | Páginas estáticas por provincia y municipio                             | Propuesta             |
 | [0019](0019-historico-por-estacion.md)           | Histórico de 90 días por gasolinera                                     | Aceptada              |
+| [0020](0020-panel-administracion.md)             | Panel privado de administración, Access y operación de sugerencias      | Propuesta             |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
 registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)

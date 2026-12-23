@@ -315,6 +315,12 @@ export default function PrivacidadPage() {
               una supresión solicitada. Puedes pedir acceso, corrección o
               borrado en el contacto indicado arriba.
             </p>
+            <p>
+              El responsable puede añadir notas, un estado y un borrador de
+              respuesta al tramitar la sugerencia en un panel de acceso privado.
+              Ese seguimiento se elimina junto con la sugerencia y guarda su
+              fecha original de conservación.
+            </p>
           </Section>
         ) : null}
 
