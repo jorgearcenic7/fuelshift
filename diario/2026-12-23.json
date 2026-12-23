@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0.0",
   "date": "2026-12-23",
-  "retrieved_at": "2026-12-23T00:26:46.464063Z",
-  "reported_at": "23/12/2026 1:26:38",
+  "retrieved_at": "2026-12-23T00:36:08.761130Z",
+  "reported_at": "23/12/2026 1:36:01",
   "source": {
     "attribution": "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)",
     "catalog": "https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/902a266d-5ba2-4735-a378-45818ba5a4f4",
@@ -33,11 +33,11 @@
           "count": 189
         },
         "13": {
-          "mean": 1.4148,
+          "mean": 1.4149,
           "count": 194
         },
         "14": {
-          "mean": 1.4181,
+          "mean": 1.4182,
           "count": 207
         },
         "15": {
@@ -113,7 +113,7 @@
           "count": 90
         },
         "33": {
-          "mean": 1.4913,
+          "mean": 1.4914,
           "count": 225
         },
         "34": {
@@ -125,7 +125,7 @@
           "count": 258
         },
         "36": {
-          "mean": 1.4276,
+          "mean": 1.4278,
           "count": 225
         },
         "37": {
@@ -225,7 +225,7 @@
           "count": 772
         },
         "09": {
-          "mean": 1.4311,
+          "mean": 1.4312,
           "count": 133
         }
       }
@@ -547,7 +547,7 @@
           "count": 90
         },
         "33": {
-          "mean": 1.6713,
+          "mean": 1.6714,
           "count": 240
         },
         "34": {
@@ -559,7 +559,7 @@
           "count": 258
         },
         "36": {
-          "mean": 1.6193,
+          "mean": 1.6194,
           "count": 226
         },
         "37": {
@@ -591,7 +591,7 @@
           "count": 225
         },
         "44": {
-          "mean": 1.5966,
+          "mean": 1.5972,
           "count": 70
         },
         "45": {
