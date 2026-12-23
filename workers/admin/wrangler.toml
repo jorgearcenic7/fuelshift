@@ -1,0 +1,22 @@
+# Instalar la política Access exclusiva de este Worker antes de autorizar su despliegue.
+name = "fuelshift-admin"
+main = "src/index.ts"
+compatibility_date = "2026-10-13"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+not_found_handling = "none"
+
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "FEEDBACK_DB"
+database_name = "fuelshift-sugerencias"
+database_id = "da5234b7-c9e2-45d6-ac0c-d207308216f1"
+migrations_dir = "../feedback/migrations"

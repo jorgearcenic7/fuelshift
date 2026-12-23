@@ -85,6 +85,14 @@ export default defineConfig([
   ...nextTypeScript,
   ...layerBoundaries,
   libBoundary,
+  {
+    // El panel se compila con esbuild y se sirve desde Workers Static Assets.
+    files: ["workers/admin/ui/**/*.tsx"],
+    rules: {
+      "@next/next/no-html-link-for-pages": "off",
+      "@next/next/no-img-element": "off",
+    },
+  },
   globalIgnores([
     "data/**",
     ".pytest_cache/**",
@@ -93,6 +101,8 @@ export default defineConfig([
     "public/data/**",
     ".next/**",
     ".wrangler/**",
+    "workers/admin/.wrangler/**",
+    "workers/admin/dist/**",
     "out/**",
     "coverage/**",
     ".edge-profile*/**",
