@@ -2,8 +2,11 @@
 name = "fuelshift-admin"
 main = "src/index.ts"
 compatibility_date = "2026-10-13"
-# La descarga de JWKS requiere redirect: "error" antes del 22/12/2026.
-compatibility_flags = ["fetch_redirect_error"]
+# Rechazo de redirecciones y acceso público entre Workers.
+compatibility_flags = [
+  "fetch_redirect_error",
+  "global_fetch_strictly_public"
+]
 workers_dev = true
 preview_urls = false
 
