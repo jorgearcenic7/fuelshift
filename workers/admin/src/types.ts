@@ -21,6 +21,7 @@ export interface Env {
   RUM_SITE_TAG?: string;
   RUM_READ_TOKEN?: string;
   EVENTS_READ_TOKEN?: string;
+  GITHUB_ACTIONS_READ_TOKEN?: string;
   FEEDBACK_DB?: AdminDB;
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }

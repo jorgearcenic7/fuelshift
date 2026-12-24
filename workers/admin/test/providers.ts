@@ -85,6 +85,15 @@ export async function providers(now: number) {
     }
     if (url.hostname === "raw.githubusercontent.com")
       return Response.json({ name: "fuelshift", version: "1.2.0" });
+    if (init?.method === "OPTIONS" && url.hostname.endsWith(".workers.dev"))
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "https://fuelshift.pages.dev",
+          "Access-Control-Allow-Methods": "POST, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type",
+        },
+      });
     if (url.hostname === "api.github.com")
       return Response.json({
         workflow_runs: [

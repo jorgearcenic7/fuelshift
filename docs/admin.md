@@ -46,6 +46,36 @@ npx wrangler d1 migrations apply fuelshift-sugerencias --remote --config workers
 
 Los cuatro ajustes de Access son obligatorios. Los de analítica son independientes y su ausencia produce mensajes de fuente sin configurar. No habilites integración automática en Pages ni cambies el colector. Comprueba en el GraphQL Explorer que la cuenta permite leer `rumPageloadEventsAdaptiveGroups` y `rumWebVitalsEventsAdaptiveGroups` filtrados por `siteTag` y `requestHost=fuelshift.pages.dev`. Valida 24 h, 7 d y 30 d por separado. [Tokens de Analytics](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token/) · [SQL API de Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/).
 
+## Monitorización de Sistema
+
+El panel consulta la última ejecución terminada en `main` de cada workflow. Sin `GITHUB_ACTIONS_READ_TOKEN` la consulta es anónima. Con el secreto configurado, solo las tres lecturas de `api.github.com/repos/jorgearcenic7/fuelshift/actions/workflows/{archivo}/runs` llevan autorización. El Worker rechaza redirecciones y mantiene separadas las consultas a Pages, `raw.githubusercontent.com`, los servicios y la analítica. [Permisos del endpoint](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow).
+
+### Configuración y rotación
+
+1. Con autorización del propietario, crea un **personal access token fine-grained** en GitHub con caducidad, propietario `jorgearcenic7`, acceso a **Only select repositories** y selección exclusiva de `fuelshift`. Concede **Actions · Read-only** y conserva **Metadata · Read-only** obligatorio. El panel exige el prefijo `github_pat_`. [Gestión de tokens](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens).
+2. Desde una terminal privada, introduce el valor en el aviso interactivo de Wrangler. La operación crea y despliega una nueva versión de `fuelshift-admin` y requiere autorización de producción. [Secretos de Workers](https://developers.cloudflare.com/workers/configuration/secrets/).
+
+   ```powershell
+   npx wrangler secret put GITHUB_ACTIONS_READ_TOKEN --config workers/admin/wrangler.toml
+   ```
+
+3. Contrasta las tres ejecuciones de Sistema con GitHub. Ante un rechazo de autenticación, revisa caducidad y revocación. En caso de denegación, revisa repositorio y permisos. Ante un límite, espera al siguiente ciclo. Evita copiar credenciales en argumentos, archivos, capturas o registros.
+4. Antes de caducar, crea otro token con el mismo alcance, sustituye el secreto y comprueba la nueva versión antes de revocar el anterior. Si hay exposición, revoca el token afectado de inmediato. Retirar el secreto recupera el acceso anónimo. Un secreto presente con formato incorrecto bloquea las consultas a Actions.
+
+### Indicadores y evidencia
+
+| Indicador       | Alcance                                                                                                                           |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Operativo       | Manifiesto vigente y coherente con el recibo, o última ejecución terminada con éxito dentro de su umbral.                         |
+| CORS verificado | El Worker respondió 204 a OPTIONS y permite el origen de Pages, POST y Content-Type. Queda pendiente comprobar el funcionamiento. |
+| Degradado       | Evidencia antigua, última descarga válida retenida tras un fallo o actualización desactivada según el recibo.                     |
+| Error           | Incoherencia de datos, fallo registrado del workflow o respuesta HTTP o CORS incompatible con el preflight.                       |
+| Desconocido     | Falta evidencia concluyente, por ejemplo por permisos, cuota, red, formato inválido o ejecución cancelada.                        |
+
+Los umbrales de ejecución son 14 h para `deploy-cloudflare.yml`, 72 h para `update-ripree.yml` y 4 h para `vigilancia-produccion.yml`. El panel usa la fecha `updated_at` de GitHub. La sección de incidencias enumera por separado los fallos, las fuentes desconocidas y las comprobaciones parciales.
+
+La [vigilancia horaria](monitoring.md) comprueba la página de rutas y puede consultar los preflights de sugerencias y analítica. Su resultado global no acredita que esos controles opcionales se hayan ejecutado. El panel reutiliza la misma comprobación CORS bajo demanda, con un OPTIONS sin cuerpo por destino. Los destinos son `fuelshift-rutas` en `/v1/route`, `fuelshift-sugerencias` en `/sugerencias` y `fuelshift-analitica` en `/eventos`, bajo `jorgearcenic7.workers.dev`. Contrasta los hostnames con los publicados antes del despliegue. El preflight de rutas se responde antes de validar la ruta y los interruptores del proveedor. Los otros dos preflights tampoco acreditan Turnstile, almacenamiento, cuotas ni escritura de eventos. Los datos reales de Analytics Engine se consultan en Analítica.
+
 ## Diagnóstico de Access
 
 Si Access autoriza al propietario y el panel devuelve `403 {"error":"Acceso denegado."}`, revisa la fecha de compatibilidad y las opciones de la versión activa. Con `2026-10-13`, el Worker necesita `fetch_redirect_error` para usar `redirect: "error"`. Sin esa opción, el runtime rechaza la petición antes de consultar las claves públicas y el guard devuelve el 403 genérico. El panel también exige el rechazo de redirecciones en las consultas de sistema y analítica. Cloudflare habilita esta opción por defecto desde el 22 de diciembre de 2026. [Compatibilidad de Request](https://developers.cloudflare.com/workers/runtime-apis/request/#requestinit).
@@ -59,9 +89,13 @@ Tras una publicación autorizada, comprueba el inicio de sesión del propietario
 - Sin sesión y con otra identidad, cada documento, archivo, endpoint y host alternativo debe mostrar el control de Access, 403 o ausencia de ruta. Confirma que las URL de versión están deshabilitadas. Con el propietario, comprueba los cuatro módulos, cierre de sesión y reautenticación; no uses registros reales en capturas o CI.
 - Verifica la purga, los conteos de estados tras 0002 y la compatibilidad de las consultas de operación. La edición o purga de un correo nuevo no debe extender su plazo. Prueba las escrituras únicamente con una sugerencia sintética creada y retirada en una comprobación expresamente autorizada.
 - Contrasta las métricas con el Dashboard antes de interpretarlas. Distingue vistas y visitas de Web Analytics y eventos de producto estimados. El panel guarda agregados en memoria del Worker durante 5 minutos para analítica y 10 para sistema, por periodo y configuración. Las respuestas HTTP y la bandeja usan `no-store`. El refresco de interfaz consulta de nuevo al Worker dentro de esas ventanas.
-- Sistema comprueba los manifiestos con el SHA-256 del recibo, distingue publicación de descarga, y obtiene la versión desde `package.json` del SHA publicado. Un workflow exitoso solo acredita esa ejecución. Un servicio sin comprobación funcional figura como desconocido. La publicación puede mantener el último conjunto válido aunque falle una ingesta.
+- Sistema comprueba los manifiestos con el SHA-256 del recibo, distingue publicación de descarga y obtiene la versión desde `package.json` del SHA publicado. La publicación puede mantener el último conjunto válido aunque falle una ingesta.
 - Para retirar el panel, conserva Access y retira el origen del panel o vuelve a la versión anterior del **Worker de administración**. La migración se deja aplicada: el Worker público sigue enviando y purgando con el mismo contrato. No restaures D1 por un fallo del panel. Si hay corrupción confirmada, valora Time Travel con el propietario, reconcilia primero las entradas posteriores al bookmark y documenta qué se perdería al restaurar la base completa. [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/).
 
 ## Límites operativos
 
-Un usuario, ningún cron nuevo, ninguna base nueva. Cloudflare limita solicitudes, las conexiones externas y lecturas D1 por cuenta. El panel usa una consulta SQL de Analytics Engine por periodo consultado y ciclo de caché, y siete consultas GraphQL acotadas por ciclo. El diagnóstico de GitHub usa endpoints públicos sujetos a rate limit; si devuelven un error aparece como evidencia no disponible. El plan Free y el margen real requieren comprobación privada antes de activar. [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) · [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/pricing/) · [GraphQL](https://developers.cloudflare.com/analytics/graphql-api/limits/).
+Un usuario, ningún cron nuevo, ninguna base nueva. Cloudflare limita solicitudes, conexiones externas y lecturas D1 por cuenta. El panel usa una consulta SQL de Analytics Engine por periodo consultado y ciclo de caché, y siete consultas GraphQL acotadas por ciclo. El plan Free y el margen real requieren comprobación privada antes de activar. [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/billing-and-limitations/) · [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/pricing/) · [GraphQL](https://developers.cloudflare.com/analytics/graphql-api/limits/).
+
+Cada actualización de Sistema hace hasta tres consultas de Actions en serie, tres preflights y cuatro lecturas de publicación. La caché de 10 minutos permite hasta 18 consultas de Actions y 18 preflights por hora con uso continuo y una sola instancia. Las solicitudes simultáneas y las instancias nuevas pueden aumentar el total. Los OPTIONS consumen cuota de Workers. GitHub limita normalmente las consultas anónimas a 60 por hora por IP y las autenticadas a 5000 por hora por usuario, compartidas con otros clientes. [Límites de GitHub](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+
+Ante un límite, el panel detiene el lote y aplaza las consultas al menos un minuto, respetando `Retry-After` y, con cuota agotada, `X-RateLimit-Reset`. Se aplica el plazo más largo. La pausa se conserva en memoria por configuración y puede superar la caché de Sistema. La siguiente lectura depende de una nueva visita y de la caducidad de la caché. Los reinicios y otros aislamientos de Workers tienen cachés independientes.

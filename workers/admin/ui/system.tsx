@@ -89,6 +89,14 @@ export function SystemPage() {
           const incidents = checks.filter(
             (check) => check.state === "degradado" || check.state === "error",
           );
+          const unknown = checks
+            .filter((check) => check.state === "desconocido")
+            .map((check) => check.name);
+          if (!data.release.ok || !data.release.data.version)
+            unknown.push("Versión publicada");
+          const partial = checks
+            .filter((check) => check.state === "preflight")
+            .map((check) => check.name);
           return (
             <>
               <div className="panel-grid">
@@ -155,8 +163,8 @@ export function SystemPage() {
                   <Empty>Sin comprobaciones de servicios disponibles.</Empty>
                 )}
               </Panel>
-              <Panel title="Incidencias de actualización">
-                {incidents.length ? (
+              <Panel title="Incidencias y comprobaciones pendientes">
+                {incidents.length > 0 && (
                   <ul className="incidents">
                     {incidents.map((item) => (
                       <li key={item.name}>
@@ -165,11 +173,22 @@ export function SystemPage() {
                       </li>
                     ))}
                   </ul>
-                ) : (
+                )}
+                {unknown.length > 0 && (
+                  <p className="source">
+                    <strong>Sin evidencia concluyente</strong> ·{" "}
+                    {unknown.join(", ")}
+                  </p>
+                )}
+                {partial.length > 0 && (
+                  <p className="source">
+                    <strong>Funcionamiento sin verificar</strong> ·{" "}
+                    {partial.join(", ")}
+                  </p>
+                )}
+                {!incidents.length && !unknown.length && !partial.length && (
                   <Empty>
-                    {checks.every((check) => check.state === "desconocido")
-                      ? "Todavía no hay comprobaciones concluyentes."
-                      : "Las comprobaciones disponibles no comunican incidencias."}
+                    Las comprobaciones disponibles no comunican incidencias.
                   </Empty>
                 )}
               </Panel>

@@ -1,5 +1,6 @@
 import type { Analytics, Period, System } from "../contract";
 import { accessGuard } from "./access";
+import type { ActionsPause } from "./actions";
 import { analytics, periodDays } from "./analytics";
 import { HttpError, readJson } from "./http";
 import { detail, inbox, remove, reveal, search, update } from "./suggestions";
@@ -49,6 +50,7 @@ interface Cached<T> {
 interface Aggregates {
   analytics: Partial<Record<Period, Cached<Analytics>>>;
   system?: Cached<System>;
+  actions: ActionsPause;
 }
 export function createAdmin(
   network: Fetcher = fetch,
@@ -71,14 +73,19 @@ export function createAdmin(
         if (req.method !== "GET") method();
         let cache = scopes.get(env);
         if (!cache) {
-          cache = { analytics: {} };
+          cache = { analytics: {}, actions: { until: 0, reason: "" } };
           scopes.set(env, cache);
         }
         if (path === "/api/system") {
           if (url.search) throw new HttpError(400, "Parámetros no válidos.");
           if (!cache.system || cache.system.until <= now)
             cache.system = {
-              value: await system(now, network),
+              value: await system(
+                now,
+                network,
+                env.GITHUB_ACTIONS_READ_TOKEN,
+                cache.actions,
+              ),
               until: now + 600000,
             };
           return Response.json(cache.system.value);

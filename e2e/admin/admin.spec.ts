@@ -85,6 +85,8 @@ const test = base.extend<{
       async (url, init) => {
         if (broken && String(init?.body).includes("userAgentBrowser"))
           return new Response(null, { status: 429 });
+        if (broken && String(url).includes("update-ripree.yml"))
+          return new Response(null, { status: 403 });
         return fixture.network(url, init);
       },
       () => now,
@@ -267,10 +269,18 @@ test("analítica con cambio de periodo, fallo parcial y evidencias de sistema", 
   ).toBeFocused();
   await expect(page.getByText("1.2.0", { exact: true })).toBeVisible();
   await expect(
-    page
-      .getByText("Sin comprobación funcional directa desde el panel.")
-      .first(),
+    page.getByText("Sin evidencia concluyente", { exact: true }),
   ).toBeVisible();
+  await expect(page.getByText(/GitHub Actions denegó el acceso/)).toBeVisible();
+  await expect(page.getByText("CORS verificado", { exact: true })).toHaveCount(
+    3,
+  );
+  await expect(
+    page.getByText("Funcionamiento sin verificar", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Las comprobaciones disponibles no comunican incidencias."),
+  ).toHaveCount(0);
   await capture(page, info, "sistema");
 });
 test("sin Access se deniega el documento, JS y API; una sesión perdida se retira de la interfaz", async ({

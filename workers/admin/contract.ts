@@ -76,7 +76,12 @@ export interface Analytics {
     { event: string; page: string; detail: string; count: number }[]
   >;
 }
-export type Health = "operativo" | "degradado" | "error" | "desconocido";
+export type Health =
+  | "operativo"
+  | "preflight"
+  | "degradado"
+  | "error"
+  | "desconocido";
 export interface Service {
   name: string;
   state: Health;
