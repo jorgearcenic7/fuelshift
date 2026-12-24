@@ -76,6 +76,16 @@ Los umbrales de ejecución son 14 h para `deploy-cloudflare.yml`, 72 h para `upd
 
 La [vigilancia horaria](monitoring.md) comprueba la página de rutas y puede consultar los preflights de sugerencias y analítica. Su resultado global no acredita que esos controles opcionales se hayan ejecutado. El panel reutiliza la misma comprobación CORS bajo demanda, con un OPTIONS sin cuerpo por destino. Los destinos son `fuelshift-rutas` en `/v1/route`, `fuelshift-sugerencias` en `/sugerencias` y `fuelshift-analitica` en `/eventos`, bajo `jorgearcenic7.workers.dev`. Contrasta los hostnames con los publicados antes del despliegue. El preflight de rutas se responde antes de validar la ruta y los interruptores del proveedor. Los otros dos preflights tampoco acreditan Turnstile, almacenamiento, cuotas ni escritura de eventos. Los datos reales de Analytics Engine se consultan en Analítica.
 
+## Diagnóstico de preflights entre Workers
+
+Si los preflights de rutas, sugerencias y analítica responden HTTP 204 desde un cliente externo, pero el panel obtiene HTTP 404, revisa la opción de compatibilidad `global_fetch_strictly_public` en `workers/admin/wrangler.toml`.
+
+Esta opción permite que las peticiones del Worker de administración a otros Workers de la misma cuenta mediante `workers.dev` utilicen el enrutamiento público de Cloudflare.
+
+Debe mantenerse junto a `fetch_redirect_error`. Las comprobaciones locales no reproducen necesariamente el enrutamiento de producción, por lo que es necesario verificar el resultado tras un despliegue autorizado.
+
+[Documentación de opciones de compatibilidad de Cloudflare](https://developers.cloudflare.com/workers/configuration/compatibility-flags/).
+
 ## Diagnóstico de Access
 
 Si Access autoriza al propietario y el panel devuelve `403 {"error":"Acceso denegado."}`, revisa la fecha de compatibilidad y las opciones de la versión activa. Con `2026-10-13`, el Worker necesita `fetch_redirect_error` para usar `redirect: "error"`. Sin esa opción, el runtime rechaza la petición antes de consultar las claves públicas y el guard devuelve el 403 genérico. El panel también exige el rechazo de redirecciones en las consultas de sistema y analítica. Cloudflare habilita esta opción por defecto desde el 22 de diciembre de 2026. [Compatibilidad de Request](https://developers.cloudflare.com/workers/runtime-apis/request/#requestinit).

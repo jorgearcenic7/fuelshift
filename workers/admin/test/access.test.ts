@@ -23,9 +23,11 @@ describe("frontera privada que precede a todas las rutas", () => {
       new URL("../wrangler.toml", import.meta.url),
       "utf8",
     );
-    expect(config).toMatch(
-      /^compatibility_flags = \["fetch_redirect_error"\]$/m,
-    );
+    const flags = config.match(/^compatibility_flags\s*=\s*\[([^\]]*)\]/m)?.[1];
+
+    expect(flags).toBeDefined();
+    expect(flags).toMatch(/"fetch_redirect_error"/);
+    expect(flags).toMatch(/"global_fetch_strictly_public"/);
   });
   it("acepta la audiencia de Access en una lista y reutiliza las claves del equipo", async () => {
     const token = await sources.issuer.token({ aud: [testEnv.ACCESS_AUD!] });
