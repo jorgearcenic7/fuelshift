@@ -46,6 +46,14 @@ npx wrangler d1 migrations apply fuelshift-sugerencias --remote --config workers
 
 Los cuatro ajustes de Access son obligatorios. Los de analítica son independientes y su ausencia produce mensajes de fuente sin configurar. No habilites integración automática en Pages ni cambies el colector. Comprueba en el GraphQL Explorer que la cuenta permite leer `rumPageloadEventsAdaptiveGroups` y `rumWebVitalsEventsAdaptiveGroups` filtrados por `siteTag` y `requestHost=fuelshift.pages.dev`. Valida 24 h, 7 d y 30 d por separado. [Tokens de Analytics](https://developers.cloudflare.com/analytics/graphql-api/getting-started/authentication/api-token/) · [SQL API de Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/sql-api/).
 
+## Diagnóstico de Access
+
+Si Access autoriza al propietario y el panel devuelve `403 {"error":"Acceso denegado."}`, revisa la fecha de compatibilidad y las opciones de la versión activa. Con `2026-10-13`, el Worker necesita `fetch_redirect_error` para usar `redirect: "error"`. Sin esa opción, el runtime rechaza la petición antes de consultar las claves públicas y el guard devuelve el 403 genérico. El panel también exige el rechazo de redirecciones en las consultas de sistema y analítica. Cloudflare habilita esta opción por defecto desde el 22 de diciembre de 2026. [Compatibilidad de Request](https://developers.cloudflare.com/workers/runtime-apis/request/#requestinit).
+
+La comprobación local con `workerd`, una aserción firmada y dos claves públicas simuladas reprodujo el 403 sin llamadas a JWKS. Al activar la opción, el mismo token permitió servir el HTML. Una respuesta 302 del proveedor mantuvo el 403 sin contactar con el destino de la redirección.
+
+Tras una publicación autorizada, comprueba el inicio de sesión del propietario en una ventana privada. En la pestaña Red, verifica el estado de `GET /` y de los recursos de la interfaz. Comprueba el cierre de sesión y la nueva autenticación. La autorización precede a las consultas de D1 y analítica, por lo que la carga del documento permite verificar Access por separado. Si persiste el 403, contrasta la versión activa y los cuatro ajustes de Access. Usa `npx wrangler tail fuelshift-admin --format pretty` en una terminal privada para observar las invocaciones y termina con Ctrl+C. Evita exportar solicitudes, cabeceras, cookies o tokens. [Registros en tiempo real](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/).
+
 ## Verificación y rollback
 
 - Sin sesión y con otra identidad, cada documento, archivo, endpoint y host alternativo debe mostrar el control de Access, 403 o ausencia de ruta. Confirma que las URL de versión están deshabilitadas. Con el propietario, comprueba los cuatro módulos, cierre de sesión y reautenticación; no uses registros reales en capturas o CI.
