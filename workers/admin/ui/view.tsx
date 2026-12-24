@@ -13,6 +13,7 @@ export const categoryLabels: Record<Category, string> =
   FEEDBACK_CATEGORY_LABELS;
 const healthLabels: Record<Health, string> = {
   operativo: "Operativo",
+  preflight: "CORS verificado",
   degradado: "Degradado",
   error: "Error",
   desconocido: "Desconocido",

@@ -5,11 +5,188 @@ import type { Fetcher } from "../src/types";
 import { providers, testEnv } from "./providers";
 
 const now = Date.now();
+const token = "github_pat_synthetic_actions";
+const github =
+  "https://api.github.com/repos/jorgearcenic7/fuelshift/actions/workflows/";
 let fixtures: Awaited<ReturnType<typeof providers>>;
 beforeAll(async () => {
   fixtures = await providers(now);
 });
 describe("fuentes verificables del panel", () => {
+  it.each([undefined, token])(
+    "aísla la autorización de Actions en las tres consultas previstas",
+    async (secret) => {
+      const network = vi.fn(fixtures.network);
+      const result = await system(now, network, secret);
+      const calls = network.mock.calls.filter(([url]) =>
+        String(url).startsWith(github),
+      );
+      expect(calls.map(([url]) => url)).toEqual(
+        [
+          "deploy-cloudflare.yml",
+          "update-ripree.yml",
+          "vigilancia-produccion.yml",
+        ].map(
+          (file) =>
+            github + file + "/runs?branch=main&status=completed&per_page=1",
+        ),
+      );
+      for (const [url, init] of network.mock.calls) {
+        const headers = new Headers(init?.headers);
+        expect(init?.redirect).toBe("error");
+        expect(headers.get("Authorization")).toBe(
+          secret && String(url).startsWith(github) ? "Bearer " + secret : null,
+        );
+        expect(headers.has("Cookie")).toBe(false);
+      }
+      expect(JSON.stringify(result)).not.toContain(token);
+    },
+  );
+  it.each(["", "ghp_synthetic", "github_pat_synthetic\r\n"])(
+    "rechaza un secreto incompatible sin recurrir al acceso anónimo",
+    async (secret) => {
+      const network = vi.fn(fixtures.network);
+      const result = await system(now, network, secret);
+      expect(
+        network.mock.calls.some(([url]) => String(url).startsWith(github)),
+      ).toBe(false);
+      expect(result.services[0].detail).toContain("fine-grained");
+    },
+  );
+  it.each([
+    [401, "autenticación"],
+    [403, "permisos"],
+    [429, "límite"],
+    [503, "disponible"],
+    [302, "no válida"],
+  ] as const)(
+    "clasifica HTTP %i de GitHub y descarta el contenido del error",
+    async (status, message) => {
+      const network: Fetcher = async (url, init) =>
+        String(url).startsWith(github)
+          ? Response.json({ message: token }, { status })
+          : fixtures.network(url, init);
+      const result = await system(now, network, token);
+      expect(result.services[0]).toMatchObject({
+        state: "desconocido",
+        detail: expect.stringContaining(message),
+      });
+      expect(JSON.stringify(result)).not.toContain(token);
+      expect(result.fuels.state).toBe("operativo");
+      expect(result.services[3].state).toBe("preflight");
+    },
+  );
+  it("reconoce el límite secundario de un 403 sin cabeceras y detiene el lote", async () => {
+    const network = vi.fn<Fetcher>(async (url, init) =>
+      String(url).startsWith(github)
+        ? Response.json(
+            { message: "You have exceeded a secondary rate limit." },
+            { status: 403 },
+          )
+        : fixtures.network(url, init),
+    );
+    const result = await system(now, network, token);
+    expect(result.services[0].detail).toContain("límite");
+    expect(
+      network.mock.calls.filter(([url]) => String(url).startsWith(github)),
+    ).toHaveLength(1);
+  });
+  it.each([
+    { "Retry-After": "1800" },
+    { "Retry-After": new Date(now + 1800_000).toUTCString() },
+    {
+      "X-RateLimit-Remaining": "0",
+      "X-RateLimit-Reset": String(Math.ceil(now / 1000) + 1800),
+      "Retry-After": "90",
+    },
+  ])(
+    "conserva la pausa de GitHub y permite una consulta posterior",
+    async (headers) => {
+      const pause = { until: 0, reason: "" };
+      const network = vi.fn<Fetcher>(async (url, init) =>
+        String(url).startsWith(github)
+          ? new Response(null, {
+              status: 403,
+              headers: new Headers(headers as Record<string, string>),
+            })
+          : fixtures.network(url, init),
+      );
+      await system(now, network, token, pause);
+      await system(now + 600_001, network, token, pause);
+      expect(
+        network.mock.calls.filter(([url]) => String(url).startsWith(github)),
+      ).toHaveLength(1);
+      await system(now + 1801_000, network, token, pause);
+      expect(
+        network.mock.calls.filter(([url]) => String(url).startsWith(github)),
+      ).toHaveLength(2);
+    },
+  );
+  it("conserva la última respuesta válida cuando se agota la cuota", async () => {
+    const result = await system(now, async (url, init) => {
+      const response = await fixtures.network(url, init);
+      if (String(url).startsWith(github))
+        response.headers.set("X-RateLimit-Remaining", "0");
+      return response;
+    });
+    expect(result.services.slice(0, 3).map((s) => s.state)).toEqual([
+      "operativo",
+      "desconocido",
+      "desconocido",
+    ]);
+  });
+  it.each([
+    "html",
+    "{}",
+    '{"workflow_runs":[null]}',
+    '{"workflow_runs":[{"head_branch":"other"}]}',
+    "x".repeat(128 * 1024 + 1),
+  ])("descarta respuestas inválidas de Actions", async (body) => {
+    const result = await system(now, async (url, init) =>
+      String(url).startsWith(github)
+        ? new Response(body)
+        : fixtures.network(url, init),
+    );
+    expect(result.services[0].state).toBe("desconocido");
+    expect(result.services[0].detail).toMatch(/válida|contrato/);
+  });
+  it("distingue el fallo CORS, la respuesta HTTP y la ausencia de respuesta sin transmitir credenciales", async () => {
+    const network = vi.fn<Fetcher>(async (url, init) => {
+      if (init?.method !== "OPTIONS") return fixtures.network(url, init);
+      if (String(url).endsWith("/v1/route"))
+        return new Response(null, { status: 204 });
+      if (String(url).endsWith("/sugerencias"))
+        return new Response(null, { status: 503 });
+      throw new Error(token);
+    });
+    const result = await system(now, network, token);
+    const probes = network.mock.calls.filter(
+      ([, init]) => init?.method === "OPTIONS",
+    );
+    expect(probes.map(([url]) => String(url))).toEqual([
+      "https://fuelshift-rutas.jorgearcenic7.workers.dev/v1/route",
+      "https://fuelshift-sugerencias.jorgearcenic7.workers.dev/sugerencias",
+      "https://fuelshift-analitica.jorgearcenic7.workers.dev/eventos",
+    ]);
+    for (const [, init] of probes) {
+      expect(init?.body).toBeUndefined();
+      expect(init?.headers).toMatchObject({
+        Origin: "https://fuelshift.pages.dev",
+        "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "Content-Type",
+      });
+      expect(new Headers(init?.headers).has("Authorization")).toBe(false);
+    }
+    expect(result.services.slice(3)).toMatchObject([
+      { state: "error", detail: expect.stringContaining("CORS") },
+      { state: "error", detail: expect.stringContaining("503") },
+      {
+        state: "desconocido",
+        detail: expect.stringContaining("Sin respuesta"),
+      },
+    ]);
+    expect(JSON.stringify(result)).not.toContain(token);
+  });
   it.each([
     ["24h", 1],
     ["7d", 7],
@@ -129,9 +306,9 @@ describe("fuentes verificables del panel", () => {
       "operativo",
       "operativo",
       "operativo",
-      "desconocido",
-      "desconocido",
-      "desconocido",
+      "preflight",
+      "preflight",
+      "preflight",
     ]);
   });
   it("detecta contenido incoherente aun con HTTP correcto y conserva las otras fuentes", async () => {
@@ -200,6 +377,13 @@ describe("fuentes verificables del panel", () => {
       now,
       async () => new Response(null, { status: 503 }),
     );
-    expect(offline.services.every((s) => s.state === "desconocido")).toBe(true);
+    expect(offline.services.map((s) => s.state)).toEqual([
+      "desconocido",
+      "desconocido",
+      "desconocido",
+      "error",
+      "error",
+      "error",
+    ]);
   });
 });

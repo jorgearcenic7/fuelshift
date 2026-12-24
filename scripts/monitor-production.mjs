@@ -18,6 +18,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { validatePublishedManifest } from "./fetch-published-manifest.mjs";
+import { servicePreflight } from "./service-preflight.ts";
 
 // Igual que CHARGING_SCHEMA_VERSIONS de charging-dataset.mjs (lo comprueba una
 // prueba). Se repite porque la vigilancia solo descarga scripts/, sin
@@ -436,31 +437,16 @@ async function checkServiceAccess({
       `La URL debe ser HTTPS y terminar en ${pathname}, sin parámetros.`,
     );
   const origin = new URL(siteUrl).origin;
-  const response = await fetchImpl(url, {
-    method: "OPTIONS",
-    redirect: "error",
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      Origin: origin,
-      "Access-Control-Request-Method": "POST",
-      "Access-Control-Request-Headers": "Content-Type",
-      "User-Agent": "fuelshift-vigilancia",
-    },
-  });
-  if (response.status !== 204)
-    return fail(
-      name,
-      `Preflight HTTP ${response.status}; revisar el servicio.`,
-    );
-  const allows = (header, expected) =>
-    (response.headers.get(header) ?? "")
-      .split(",")
-      .some((value) => value.trim().toLowerCase() === expected);
-  if (
-    response.headers.get("Access-Control-Allow-Origin") !== origin ||
-    !allows("Access-Control-Allow-Methods", "post") ||
-    !allows("Access-Control-Allow-Headers", "content-type")
-  )
+  const result = await servicePreflight(
+    fetchImpl,
+    url,
+    origin,
+    timeoutMs,
+    "fuelshift-vigilancia",
+  );
+  if (typeof result === "number")
+    return fail(name, `Preflight HTTP ${result}; revisar el servicio.`);
+  if (result === "cors")
     return fail(
       name,
       "El servicio no admite el origen, método o cabecera del formulario.",

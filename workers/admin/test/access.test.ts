@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createAdmin } from "../src/index";
 import { identity, providers, testEnv, testOrigin } from "./providers";
 import { localDb } from "./db";
-import type { Env } from "../src/types";
+import type { Env, Fetcher } from "../src/types";
 
 const now = Date.now();
 let sources: Awaited<ReturnType<typeof providers>>;
@@ -253,6 +253,40 @@ describe("frontera privada que precede a todas las rutas", () => {
     const fail = await run("/api/inbox");
     expect(fail.status).toBe(503);
     expect(await fail.text()).not.toContain("SQLite");
+  });
+  it("mantiene la pausa de Actions al caducar Sistema y separa la caché por configuración", async () => {
+    let time = now;
+    const secret = "github_pat_synthetic_actions";
+    const env = { ...testEnv, GITHUB_ACTIONS_READ_TOKEN: secret };
+    const network = vi.fn<Fetcher>(async (url, init) => {
+      if (String(url).startsWith("https://api.github.com/"))
+        return new Response(secret, {
+          status: 429,
+          headers: { "Retry-After": "1800" },
+        });
+      return sources.network(url, init);
+    });
+    const worker = createAdmin(network, () => time);
+    const run = (config: Env = env) =>
+      worker.fetch(req("/api/system", valid), config);
+    const count = (prefix: string) =>
+      network.mock.calls.filter(([url]) => String(url).startsWith(prefix))
+        .length;
+    const first = await run();
+    expect(first.status).toBe(200);
+    expect(await first.text()).not.toContain(secret);
+    const calls = network.mock.calls.length;
+    await run();
+    expect(network.mock.calls).toHaveLength(calls);
+    time += 600_001;
+    await run();
+    expect(count("https://api.github.com/")).toBe(1);
+    expect(count("https://fuelshift.pages.dev/data/publication.json")).toBe(2);
+    await run({ ...testEnv });
+    expect(count("https://api.github.com/")).toBe(2);
+    time = now + 1800_001;
+    await run();
+    expect(count("https://api.github.com/")).toBe(3);
   });
   it("caduca agregados por periodo y vuelve a autorizar incluso en aciertos de caché", async () => {
     let time = now;

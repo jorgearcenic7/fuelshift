@@ -1,4 +1,6 @@
 import type { Dataset, Service, Source, System } from "../contract";
+import { servicePreflight } from "../../../scripts/service-preflight";
+import { workflowRuns, type ActionsPause, type Workflow } from "./actions";
 import {
   available,
   boundedBytes,
@@ -175,41 +177,38 @@ async function dataset(
   }
 }
 async function workflow(
-  file: string,
+  file: Workflow,
   name: string,
   maxHours: number,
   now: number,
   network: Fetcher,
+  token: string | undefined,
+  pause: ActionsPause,
 ): Promise<Service> {
   const url = github + "/actions/workflows/" + file;
   try {
-    const res = await request(
-      network,
-      "https://api.github.com/repos/" +
-        repo +
-        "/actions/workflows/" +
-        file +
-        "/runs?branch=main&status=completed&per_page=1",
-    );
-    const result = await readJson(res, 128 * 1024);
+    const result = await workflowRuns(file, now, network, token, pause);
     if (!record(result) || !Array.isArray(result.workflow_runs)) invalidData();
     const run: unknown = result.workflow_runs[0];
-    if (
-      !record(run) ||
-      run.head_branch !== "main" ||
-      run.status !== "completed"
-    )
+    if (result.workflow_runs.length === 0)
       return {
         name,
         url,
         state: "desconocido",
         detail: "Sin ejecución terminada verificable en main.",
       };
-    const at = timestamp(run.updated_at, now);
+    if (
+      !record(run) ||
+      run.head_branch !== "main" ||
+      run.status !== "completed" ||
+      typeof run.conclusion !== "string"
+    )
+      invalidData();
+    const at = new Date(timestamp(run.updated_at, now)).toISOString();
     const suffix = " Última ejecución terminada el " + at + ".";
     if (
       ["failure", "timed_out", "startup_failure", "action_required"].includes(
-        String(run.conclusion),
+        run.conclusion,
       )
     )
       return {
@@ -250,7 +249,68 @@ async function workflow(
     };
   }
 }
-export async function system(now: number, network: Fetcher): Promise<System> {
+const endpoints = [
+  [
+    "Servicio de rutas",
+    "https://fuelshift-rutas.jorgearcenic7.workers.dev/v1/route",
+  ],
+  [
+    "Recepción de sugerencias",
+    "https://fuelshift-sugerencias.jorgearcenic7.workers.dev/sugerencias",
+  ],
+  [
+    "Colector de eventos",
+    "https://fuelshift-analitica.jorgearcenic7.workers.dev/eventos",
+  ],
+] as const;
+
+async function probe(
+  name: string,
+  endpoint: string,
+  network: Fetcher,
+): Promise<Service> {
+  const url = github + "/blob/main/docs/monitoring.md";
+  try {
+    const result = await servicePreflight(
+      network,
+      new URL(endpoint),
+      site,
+      6000,
+      "FuelShift-Admin",
+    );
+    if (result === "ok")
+      return {
+        name,
+        url,
+        state: "preflight",
+        detail:
+          "El Worker respondió HTTP 204 y admite el origen, POST y Content-Type. Funcionamiento sin verificar.",
+      };
+    return {
+      name,
+      url,
+      state: "error",
+      detail:
+        result === "cors"
+          ? "El Worker respondió, pero el preflight CORS no permite la solicitud."
+          : "El preflight devolvió HTTP " + result + " en lugar de 204.",
+    };
+  } catch {
+    return {
+      name,
+      url,
+      state: "desconocido",
+      detail: "Sin respuesta verificable del Worker.",
+    };
+  }
+}
+
+export async function system(
+  now: number,
+  network: Fetcher,
+  token?: string,
+  pause: ActionsPause = { until: 0, reason: "" },
+): Promise<System> {
   const receipt = await source(async () =>
     receiptOf(
       await readJson(
@@ -290,46 +350,33 @@ export async function system(now: number, network: Fetcher): Promise<System> {
       version: pkg.ok ? pkg.data : null,
     });
   };
-  const [fuels, charging, build, publish, ripree, monitor] = await Promise.all([
+  const workflows = async () => {
+    const results: Service[] = [];
+    // En serie para detener el lote si GitHub pide una pausa.
+    for (const [file, name, hours] of [
+      ["deploy-cloudflare.yml", "Ingesta y publicación", 14],
+      ["update-ripree.yml", "Ingesta RIPREE", 72],
+      ["vigilancia-produccion.yml", "Vigilancia de producción", 4],
+    ] as const)
+      results.push(
+        await workflow(file, name, hours, now, network, token, pause),
+      );
+    return results;
+  };
+  const [fuels, charging, build, runs, probes] = await Promise.all([
     dataset("miteco", receipt, now, network),
     dataset("recarga", receipt, now, network),
     release(),
-    workflow(
-      "deploy-cloudflare.yml",
-      "Ingesta y publicación",
-      14,
-      now,
-      network,
-    ),
-    workflow("update-ripree.yml", "Ingesta RIPREE", 72, now, network),
-    workflow(
-      "vigilancia-produccion.yml",
-      "Vigilancia de producción",
-      4,
-      now,
-      network,
+    workflows(),
+    Promise.all(
+      endpoints.map(([name, endpoint]) => probe(name, endpoint, network)),
     ),
   ]);
-  const services: Service[] = [
-    publish,
-    ripree,
-    monitor,
-    ...[
-      "Servicio de rutas",
-      "Recepción de sugerencias",
-      "Colector de eventos",
-    ].map((name) => ({
-      name,
-      state: "desconocido" as const,
-      detail: "Sin comprobación funcional directa desde el panel.",
-      url: github + "/blob/main/docs/monitoring.md",
-    })),
-  ];
   return {
     checkedAt: new Date(now).toISOString(),
     fuels,
     charging,
     release: build,
-    services,
+    services: [...runs, ...probes],
   };
 }
