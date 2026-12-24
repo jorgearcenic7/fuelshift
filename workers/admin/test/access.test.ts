@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createAdmin } from "../src/index";
 import { identity, providers, testEnv, testOrigin } from "./providers";
@@ -17,6 +18,50 @@ function req(path: string, token?: string, options: RequestInit = {}) {
   return new Request(new URL(path, testOrigin), { ...options, headers });
 }
 describe("frontera privada que precede a todas las rutas", () => {
+  it("habilita el rechazo de redirecciones en Workers con la fecha de compatibilidad del panel", async () => {
+    const config = await readFile(
+      new URL("../wrangler.toml", import.meta.url),
+      "utf8",
+    );
+    expect(config).toMatch(
+      /^compatibility_flags = \["fetch_redirect_error"\]$/m,
+    );
+  });
+  it("acepta la audiencia de Access en una lista y reutiliza las claves del equipo", async () => {
+    const token = await sources.issuer.token({ aud: [testEnv.ACCESS_AUD!] });
+    const network = vi.fn(sources.network);
+    const worker = createAdmin(network);
+    for (const path of ["/", "/index.html"]) {
+      const res = await worker.fetch(req(path, token), {
+        ...testEnv,
+        ASSETS: { fetch: async () => new Response("ok") },
+      });
+      expect(res.status).toBe(200);
+    }
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(network).toHaveBeenCalledWith(
+      testEnv.ACCESS_TEAM_DOMAIN + "/cdn-cgi/access/certs",
+      expect.objectContaining({ method: "GET", redirect: "error" }),
+    );
+    const headers = new Headers(network.mock.calls[0][1]?.headers);
+    expect(headers.has("Cookie")).toBe(false);
+    expect(headers.has("Cf-Access-Jwt-Assertion")).toBe(false);
+  });
+  it("deniega una redirección de JWKS sin exponer la sesión ni el error de red", async () => {
+    const assets = { fetch: vi.fn() };
+    const network = vi.fn(async () => {
+      throw new TypeError("Redirección rechazada: " + valid);
+    });
+    const res = await createAdmin(network).fetch(
+      req("/", valid, { headers: { Cookie: "CF_Authorization=synthetic" } }),
+      { ...testEnv, ASSETS: assets },
+    );
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(assets.fetch).not.toHaveBeenCalled();
+    expect(res.status).toBe(403);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    expect(await res.json()).toEqual({ error: "Acceso denegado." });
+  });
   it("deniega documentos, recursos y API, también navegaciones, previews y cabeceras de usuario sin aserción", async () => {
     const assets = { fetch: vi.fn() };
     const network = vi.fn(sources.network);
