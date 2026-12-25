@@ -141,6 +141,90 @@ async function capture(page: Page, info: TestInfo, name: string) {
       animations: "disabled",
     });
 }
+test("el acceso privado verifica la sesión antes de mostrar Administración", async ({
+  page,
+  local,
+}, info) => {
+  await page.goto(testOrigin + "/acceso");
+  const admin = page.getByRole("link", { name: "Administración", exact: true });
+  await expect(admin).toBeVisible();
+  await expect(page.locator("[data-theme]")).toHaveAttribute(
+    "data-theme",
+    info.project.name === "movil" ? "dark" : "light",
+  );
+  expect(local.calls.filter((path) => path.startsWith("/api/"))).toEqual([]);
+  await expect(
+    page.getByRole("link", { name: "Cerrar sesión" }),
+  ).toHaveAttribute("href", "/cdn-cgi/access/logout");
+  await expect(page.getByRole("link", { name: "Mapa" })).toHaveAttribute(
+    "href",
+    "https://fuelshift.pages.dev/",
+  );
+  await page.reload();
+  await expect(admin).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(
+    page.getByRole("link", { name: "Volver a FuelShift" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(admin).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Resumen", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Volver a FuelShift" }),
+  ).toHaveAttribute("href", "https://fuelshift.pages.dev/");
+  await page.goto(testOrigin + "/acceso");
+  await expect(admin).toBeVisible();
+  await page.route(testOrigin + "/cdn-cgi/access/logout", async (route) => {
+    local.authorized(false);
+    await route.fulfill({
+      contentType: "text/plain; charset=utf-8",
+      body: "Sesión cerrada",
+    });
+  });
+  await page.getByRole("link", { name: "Cerrar sesión" }).click();
+  await expect(page.getByText("Sesión cerrada")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Acceso denegado.")).toBeVisible();
+  await expect(admin).toHaveCount(0);
+  expect((await page.goto(testOrigin + "/"))?.status()).toBe(403);
+});
+test("oculta el enlace si falla la comprobación o caduca la sesión", async ({
+  page,
+  local,
+}) => {
+  const admin = page.getByRole("link", { name: "Administración", exact: true });
+  await page.route(testOrigin + "/acceso", async (route) => {
+    if (route.request().method() === "HEAD") await route.abort();
+    else await route.fallback();
+  });
+  await page.goto(testOrigin + "/acceso");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(admin).toHaveCount(0);
+  await page.unroute(testOrigin + "/acceso");
+  await page.route(testOrigin + "/acceso", async (route) => {
+    if (route.request().method() === "HEAD")
+      await route.fulfill({
+        status: 204,
+        headers: { "X-FuelShift-Session-Ttl": "2" },
+      });
+    else await route.fallback();
+  });
+  await page.reload();
+  await expect(admin).toBeVisible();
+  await expect(admin).toHaveCount(0);
+  local.authorized(false);
+  await page.evaluate(() => {
+    const fake = document.createElement("a");
+    fake.href = "/";
+    fake.textContent = "Administración";
+    document.body.append(fake);
+  });
+  await admin.click();
+  await expect(page.getByText("Acceso denegado.")).toBeVisible();
+});
 test("resumen, teclado, tema y diseño adaptable", async ({
   page,
   local,

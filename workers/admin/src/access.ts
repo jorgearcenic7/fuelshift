@@ -50,6 +50,8 @@ export function accessGuard(network: Fetcher) {
         requiredClaims: ["exp", "iat", "sub", "email", "type"],
       });
       if (
+        typeof payload.exp !== "number" ||
+        !Number.isFinite(payload.exp) ||
         payload.type !== "app" ||
         typeof payload.sub !== "string" ||
         !payload.sub.trim() ||
@@ -59,6 +61,7 @@ export function accessGuard(network: Fetcher) {
         payload.email.toLowerCase() !== owner.toLowerCase()
       )
         deny();
+      return payload.exp;
     } catch {
       deny();
     }

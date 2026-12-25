@@ -2,6 +2,23 @@
 
 Panel privado del propietario en el Worker `fuelshift-admin`. El cliente React y la API comparten origen. La [ADR 0020](decisions/0020-panel-administracion.md) recoge el modelo de amenazas, las fronteras y la decisión de despliegue. El panel lee la D1 de sugerencias, Cloudflare Analytics y fuentes operativas. La exportación pública de Pages mantiene su arquitectura.
 
+## Entrada desde FuelShift
+
+La cabecera pública incluye el enlace **Acceso privado** con un candado y nombre accesible. La navegación a `https://fuelshift-admin.jorgearcenic7.workers.dev/acceso` se inicia al elegirlo. Pages sigue sirviendo la exportación estática sin consultar la sesión. La navegación privada muestra **Administración** en el origen protegido, con enlaces a las cuatro secciones públicas. El panel existente sigue en `/` y ofrece **Volver a FuelShift** y **Cerrar sesión**.
+
+Pages y el Worker son sitios diferentes. Access asocia `CF_Authorization` al dominio protegido. Una petición desde Pages necesitaría abrir la CSP y admitir credenciales por CORS. La configuración de privacidad puede bloquear esa cookie y los preflights carecen de ella. La política de aislamiento de ventanas de Pages limita la comunicación con una ventana emergente. La navegación de primer nivel permite a Access autenticar al propietario en su propio sitio. [Cookies de Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/) · [CORS](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/cors/)
+
+El guard valida la aserción en cada documento, recurso y operación. `GET /acceso` sirve el mismo cliente del panel. Una petición `HEAD /acceso` del mismo origen confirma la sesión con HTTP 204 y los segundos restantes de validez. El enlace solo aparece tras esa confirmación. Se oculta al vencer el plazo, ante fallos de red o al ocultar la pestaña. Al volver a ella se verifica de nuevo. La revocación en otra pestaña se detecta en la siguiente petición. La confirmación es local al documento y nunca sustituye a la autorización del servidor. El cierre usa `/cdn-cgi/access/logout`.
+
+El flujo añade un documento y una comprobación al abrir la entrada, además de los recursos del cliente. Cada retorno a la pestaña puede generar otra comprobación. La navegación pública habitual añade cero peticiones al Worker. El consumo comparte las 100 000 solicitudes diarias de Workers Free. [Precios de Workers](https://developers.cloudflare.com/workers/platform/pricing/)
+
+### Publicación y recuperación
+
+1. El propietario revisa el cambio y verifica el hostname, la política Access para todo el Worker, las variables y los secretos existentes. Mantén ambas opciones de compatibilidad y las cabeceras públicas vigentes.
+2. Con autorización, compila y publica primero el Worker con `--keep-vars`. Prueba la entrada directa, el acceso denegado sin sesión y con otra identidad, el inicio de sesión del propietario y el retorno a la web. Comprueba el funcionamiento con cookies de terceros bloqueadas, la recarga, el cierre y el historial del navegador.
+3. Publica el enlace mediante el procedimiento habitual de Pages. Comprueba en una ventana anónima que la página sigue disponible y que no hay peticiones al Worker antes de elegir el candado. Contrasta los cuatro módulos con la sesión del propietario.
+4. Para retirar la integración, recupera primero la versión pública anterior y después la versión del Worker anterior al cambio. Conserva Access y comprueba la entrada directa al panel. La recuperación de Pages debe respetar la vigencia de los datos publicados.
+
 ## Desarrollo y comprobación
 
 ```powershell

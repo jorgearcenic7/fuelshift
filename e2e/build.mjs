@@ -25,6 +25,7 @@ if (mode && !["on", "off"].includes(mode)) {
 const env = {
   ...process.env,
   NEXT_PUBLIC_ROUTING_URL: E2E_ROUTING_URL,
+  NEXT_PUBLIC_ADMIN_E2E: "true",
   NEXT_PUBLIC_ENABLE_DGT_DISCOVERY: "true",
   NEXT_PUBLIC_FEEDBACK_URL: mode === "off" ? "" : E2E_FEEDBACK_URL,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: mode === "off" ? "" : E2E_TURNSTILE_SITE_KEY,
