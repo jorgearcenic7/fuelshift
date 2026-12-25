@@ -202,16 +202,25 @@ describe("salida UE: reenvío", () => {
     expect(response.status).toBe(503);
   });
 
-  it("responde 502 si MITECO tampoco acepta la conexión desde la UE", async () => {
-    const { env } = setup(async () => {
-      throw new Error("connection timed out");
-    });
-    const response = await worker.fetch(authorized(STATIONS), env);
-    expect(response.status).toBe(502);
-    expect(await response.json()).toEqual({
-      error: "MITECO no respondió desde la UE: Error: connection timed out",
-    });
-  });
+  it.each([
+    [STATIONS, "GET", "MITECO"],
+    [RIPREE, "POST", "MITECO"],
+    ["/reve/locations", "GET", "REVE"],
+  ])(
+    "responde 502 sin filtrar la excepción de %s",
+    async (path, method, provider) => {
+      const { env } = setup(async () => {
+        throw new Error(
+          "https://internal.invalid/?key=synthetic-secret Bearer synthetic-token",
+        );
+      });
+      const response = await worker.fetch(authorized(path, { method }), env);
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({
+        error: `${provider} no respondió desde la UE.`,
+      });
+    },
+  );
 });
 
 describe("salida UE: accesos rechazados", () => {
@@ -311,18 +320,29 @@ describe("salida UE: sonda", () => {
   });
 
   it("informa del fallo de conexión y de estados distintos de 200", async () => {
-    const failing = setup(async () => {
-      throw new Error("timeout");
+    const upstream = vi.fn<Fetcher>(async () => {
+      throw new Error("x-api-key: synthetic-secret\n at internal.invalid");
     });
+    const failing = setup(upstream);
     const failed = await worker.fetch(
       new Request(`${BASE}/sonda`),
       failing.env,
     );
     expect(failed.status).toBe(502);
-    expect(await failed.json()).toMatchObject({
+    const result = await failed.json();
+    expect(result).toEqual({
       ok: false,
-      error: "Error: timeout",
+      milliseconds: 0,
+      checkedAt: new Date(1_000_000).toISOString(),
+      error: "No se pudo comprobar la conexión con MITECO desde la UE.",
     });
+    const cached = await worker.fetch(
+      new Request(`${BASE}/sonda`),
+      failing.env,
+    );
+    expect(cached.status).toBe(502);
+    expect(await cached.json()).toEqual(result);
+    expect(upstream).toHaveBeenCalledTimes(1);
 
     const forbidden = setup(async () => new Response(null, { status: 403 }));
     const response = await worker.fetch(

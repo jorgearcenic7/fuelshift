@@ -121,7 +121,12 @@ export async function selectArtifact({
     .filter(
       (a) =>
         a.name === name &&
-        !a.expired &&
+        a.expired === false &&
+        Number.isSafeInteger(a.id) &&
+        a.id > 0 &&
+        /^sha256:[a-f0-9]{64}$/.test(a.digest) &&
+        Number.isSafeInteger(a.size_in_bytes) &&
+        a.size_in_bytes > 0 &&
         Date.parse(a.expires_at) > +now &&
         a.size_in_bytes <= ARTIFACT_LIMITS[name],
     )
@@ -150,6 +155,24 @@ export async function selectArtifact({
       },
     );
     const run = JSON.parse(bytes);
+    const link = artifact.workflow_run;
+    if (
+      run.id !== id ||
+      !Number.isSafeInteger(run.repository?.id) ||
+      run.repository.id <= 0 ||
+      run.repository.id !== run.head_repository?.id ||
+      link.repository_id !== run.repository.id ||
+      link.head_repository_id !== run.repository.id ||
+      link.head_branch !== "main" ||
+      !/^[a-f0-9]{40}$/.test(run.head_sha) ||
+      link.head_sha !== run.head_sha
+    )
+      continue;
+    const selected = {
+      runId: id,
+      artifactId: artifact.id,
+      digest: artifact.digest,
+    };
     // Un fallo de ingesta se comunica después de publicar. Su snapshot sigue
     // siendo utilizable si GitHub acredita despliegue, verificación y entrega.
     // Esto no relaja la confianza del productor RIPREE ni admite cancelaciones.
@@ -199,7 +222,7 @@ export async function selectArtifact({
             ),
         )
       )
-        return { runId: id, artifactId: artifact.id };
+        return selected;
     }
     // Los snapshots también proceden de workflow_run protegido por el publicador.
     const approvedSnapshot =
@@ -207,7 +230,7 @@ export async function selectArtifact({
       run.event === "workflow_run" &&
       trustedRun({ ...run, event: "schedule" }, repository, WORKFLOWS[name]);
     if (trustedRun(run, repository, WORKFLOWS[name]) || approvedSnapshot)
-      return { runId: id, artifactId: artifact.id };
+      return selected;
   }
   return null;
 }

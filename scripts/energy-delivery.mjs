@@ -91,21 +91,17 @@ export function createDelivery({
         fetchImpl,
       });
       if (!selected) return false;
-      // gh extrae solo datos de ejecuciones confiables. La carpeta se vuelve a
-      // validar (incluidos enlaces/rutas y hashes) antes de utilizar su contenido.
+      // La descarga por ID comprueba la huella antes de abrir el ZIP.
       try {
         await rm(destination, { recursive: true, force: true });
         await execFile(
-          "gh",
+          "python",
           [
-            "run",
-            "download",
-            String(selected.runId),
-            "--repo",
-            env.GITHUB_REPOSITORY,
-            "--name",
+            "-m",
+            "fuelshift_data.github_artifacts",
             name,
-            "--dir",
+            String(selected.artifactId),
+            selected.digest,
             destination,
           ],
           { stdio: "pipe" },

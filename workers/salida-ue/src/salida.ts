@@ -191,9 +191,9 @@ export class SalidaUE {
           redirect: reve ? "manual" : "follow",
         },
       );
-    } catch (error) {
+    } catch {
       return json(502, {
-        error: `${reve ? "REVE" : "MITECO"} no respondió desde la UE: ${String(error)}`,
+        error: `${reve ? "REVE" : "MITECO"} no respondió desde la UE.`,
       });
     }
     if (reve && upstream.status >= 300 && upstream.status < 400) {
@@ -224,11 +224,11 @@ export class SalidaUE {
         milliseconds: this.now() - started,
         checkedAt: new Date(started).toISOString(),
       };
-    } catch (error) {
+    } catch {
       result = {
         ok: false,
         milliseconds: this.now() - started,
-        error: String(error),
+        error: "No se pudo comprobar la conexión con MITECO desde la UE.",
         checkedAt: new Date(started).toISOString(),
       };
     }

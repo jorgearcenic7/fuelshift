@@ -6,17 +6,21 @@ import json
 import os
 import re
 import sys
+import zlib
 from datetime import UTC, date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
+from zipfile import BadZipFile
 
+from fuelshift_data import github_artifacts
 from fuelshift_data.monthly_history import (
     DEFAULT_USER_AGENT,
     atomic_write,
     encode,
+    month_dates,
     publish,
     validate_sample,
 )
@@ -53,6 +57,10 @@ def check(root: Path) -> tuple[dict, list[dict]]:
     manifest = json.loads((root / "manifest.json").read_bytes())
     generation = _generation(manifest)
     samples = json.loads((root / "sets" / generation / "provenance.json").read_bytes())
+    if not isinstance(samples, list) or not 0 < len(samples) <= len(
+        month_dates(datetime.now(UTC).date())
+    ):
+        raise ValueError("Número de muestras mensuales inválido")
     _validate(manifest, samples)
     with TemporaryDirectory() as temporary:
         expected = Path(temporary)
@@ -148,18 +156,46 @@ def recover(
     return published is None or manifest["generation"] != published["generation"]
 
 
+def recover_from_actions(root: Path, cache: Path, site_url: str, *, fetch=fetch_json) -> bool:
+    """Un respaldo opcional nunca sustituye la validación independiente de Pages."""
+    failures = (OSError, ValueError, KeyError, TypeError, BadZipFile, RuntimeError, zlib.error)
+    with TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as temporary:
+        artifact = None
+        try:
+            for attempt, (artifact_id, digest) in enumerate(github_artifacts.monthly_candidates()):
+                candidate = Path(temporary) / str(attempt)
+                try:
+                    github_artifacts.download(
+                        github_artifacts.MONTHLY, artifact_id, digest, candidate
+                    )
+                    check(candidate)
+                except failures:
+                    print("::warning::Respaldo mensual rechazado; se comprueba el anterior.")
+                    continue
+                artifact = candidate
+                break
+        except failures:
+            print("::warning::Actions no disponible; se comprueba la copia publicada.")
+        return recover(root, cache, site_url, artifact, fetch=fetch)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["recover", "check"])
     parser.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     parser.add_argument("--cache", type=Path, default=Path("data/cache/miteco-monthly"))
     parser.add_argument("--site-url")
-    parser.add_argument("--artifact", type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--artifact", type=Path)
+    source.add_argument("--github", action="store_true")
     parser.add_argument("--against", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.command == "recover":
-            changed = recover(args.root, args.cache, args.site_url or "", args.artifact)
+            if args.github:
+                changed = recover_from_actions(args.root, args.cache, args.site_url or "")
+            else:
+                changed = recover(args.root, args.cache, args.site_url or "", args.artifact)
             if os.environ.get("GITHUB_OUTPUT"):
                 with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
                     output.write(f"changed={str(changed).lower()}\n")
@@ -170,9 +206,9 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError("El build no incluye la generación mensual seleccionada")
             print(f"Histórico mensual validado: {manifest['sample_count']} muestras, 159 series")
         return 0
-    except (ValueError, KeyError, TypeError, OSError, URLError) as error:
+    except (ValueError, KeyError, TypeError, OSError, URLError):
         print(
-            f"Entrega mensual bloqueada; se conserva la última publicación: {error}",
+            "Entrega mensual bloqueada; se conserva la última publicación.",
             file=sys.stderr,
         )
         return 1

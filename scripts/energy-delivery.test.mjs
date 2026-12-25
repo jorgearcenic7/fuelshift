@@ -655,12 +655,21 @@ describe("cuotas, confianza y seguridad de workflows", () => {
     expires_at: at(71),
     expired: false,
     size_in_bytes: 10_000_000,
-    workflow_run: { id: 123 },
+    digest: "sha256:" + "a".repeat(64),
+    workflow_run: {
+      id: 123,
+      repository_id: 7,
+      head_repository_id: 7,
+      head_branch: "main",
+      head_sha: "b".repeat(40),
+    },
     ...extra,
   });
   const run = (extra = {}) => ({
-    repository: { full_name: REPO },
-    head_repository: { full_name: REPO },
+    id: 123,
+    head_sha: "b".repeat(40),
+    repository: { full_name: REPO, id: 7 },
+    head_repository: { full_name: REPO, id: 7 },
     head_branch: "main",
     path: ".github/workflows/update-ripree.yml",
     event: "schedule",
@@ -697,7 +706,7 @@ describe("cuotas, confianza y seguridad de workflows", () => {
         fetchImpl: mock.fetchImpl,
         now: NOW,
       }),
-    ).toEqual({ runId: 123, artifactId: 1 });
+    ).toEqual({ runId: 123, artifactId: 1, digest: artifact().digest });
     expect(mock.fetchImpl).toHaveBeenCalledTimes(1);
   });
   it("un artefacto caducado nunca se descarga", async () => {
@@ -837,11 +846,19 @@ describe("comandos de entrega sin servicios reales", () => {
     expires_at: at(71),
     expired: false,
     size_in_bytes: 1000,
-    workflow_run: { id },
+    digest: "sha256:" + "a".repeat(64),
+    workflow_run: {
+      id,
+      repository_id: 7,
+      head_repository_id: 7,
+      head_branch: "main",
+      head_sha: "b".repeat(40),
+    },
   });
   const run = (name) => ({
-    repository: { full_name: REPO },
-    head_repository: { full_name: REPO },
+    head_sha: "b".repeat(40),
+    repository: { full_name: REPO, id: 7 },
+    head_repository: { full_name: REPO, id: 7 },
     head_branch: "main",
     path:
       name === "energy-snapshot"
@@ -856,7 +873,7 @@ describe("comandos de entrega sin servicios reales", () => {
     for (const a of artifacts)
       files.set(
         `/repos/owner/fuelshift/actions/runs/${a.workflow_run.id}`,
-        bytes(run(a.name)),
+        bytes({ ...run(a.name), id: a.workflow_run.id }),
       );
     return service(files).fetchImpl;
   }
@@ -1406,7 +1423,7 @@ describe("desactivación voluntaria sin ocultar integridad", () => {
         for (const step of job.steps) {
           if (step.env?.GH_TOKEN)
             expect(step.run).toMatch(
-              /gh |energy-delivery.mjs (guard|recover|select|storage)/,
+              /gh |energy-delivery.mjs (guard|recover|select|storage)|monthly_delivery recover --github/,
             );
         }
       }
@@ -1505,11 +1522,20 @@ describe("snapshots publicados con alerta posterior", () => {
         expires_at: at(71),
         expired: false,
         size_in_bytes: 1000,
-        workflow_run: { id: 123 },
+        digest: "sha256:" + "a".repeat(64),
+        workflow_run: {
+          id: 123,
+          repository_id: 7,
+          head_repository_id: 7,
+          head_branch: "main",
+          head_sha: "b".repeat(40),
+        },
       };
       const run = {
-        repository: { full_name: REPO },
-        head_repository: { full_name: REPO },
+        id: 123,
+        head_sha: "b".repeat(40),
+        repository: { full_name: REPO, id: 7 },
+        head_repository: { full_name: REPO, id: 7 },
         head_branch: kind === "untrusted" ? "evil" : "main",
         path:
           name === "energy-snapshot"
@@ -1547,7 +1573,11 @@ describe("snapshots publicados con alerta posterior", () => {
           fetchImpl: service(files).fetchImpl,
           now: NOW,
         }),
-      ).toEqual(kind === "valid" ? { runId: 123, artifactId: 1 } : null);
+      ).toEqual(
+        kind === "valid"
+          ? { runId: 123, artifactId: 1, digest: artifact.digest }
+          : null,
+      );
     },
   );
 });

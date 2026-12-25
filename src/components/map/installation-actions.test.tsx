@@ -132,10 +132,15 @@ describe("InstallationActionsView", () => {
 
   it("muestra el mensaje y el enlace seleccionable si no hay portapapeles", () => {
     const html = view({
-      feedback: { text: "Copia este enlace:", manualUrl: data.url },
+      feedback: {
+        text: "Copia este enlace:",
+        manualUrl: "https://f.example/?gasolinera=520&lat=40&lng=-3",
+      },
     });
     expect(html).toContain("Copia este enlace:");
-    expect(html).toContain(`value="${data.url.replace("&", "&amp;")}"`);
+    expect(html).toContain(
+      'value="https://f.example/?gasolinera=520&amp;lat=40&amp;lng=-3"',
+    );
     expect(html).toMatch(/readonly=""/i);
     expect(html).toContain('aria-label="Enlace para compartir"');
   });
