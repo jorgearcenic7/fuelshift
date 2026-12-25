@@ -111,19 +111,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          artifact_args=()
-          run_ids=$(gh run list --workflow update-miteco-history.yml --branch main --limit 20 --json databaseId --jq '.[].databaseId')
-          for run_id in $run_ids; do
-            if gh run download "$run_id" --name miteco-monthly --dir "$RUNNER_TEMP/monthly-$run_id"; then
-              artifact_args=(--artifact "$RUNNER_TEMP/monthly-$run_id")
-              break
-            fi
-          done
-          python -m fuelshift_data.monthly_delivery recover --site-url "$CLOUDFLARE_PAGES_URL" "${artifact_args[@]}"
+        run: python -m fuelshift_data.monthly_delivery recover --github --site-url "$CLOUDFLARE_PAGES_URL"
 
       - name: Recuperar el mensual del respaldo ante un fallo temporal
         if: steps.monthly_delivery.outcome == 'failure'

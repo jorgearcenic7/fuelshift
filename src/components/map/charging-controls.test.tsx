@@ -66,12 +66,12 @@ describe("InstallationToggles", () => {
   it("el nombre accesible empieza por el tipo de instalación", () => {
     const html = render({ fuelTotal: 11495 });
     const fuelButton = html.slice(0, html.indexOf("</button>"));
-    const text = fuelButton
-      .replace(
-        /<span class="num type-toggle-count" aria-hidden="true">.*?<\/span><\/span>|<span class="num type-toggle-count" aria-hidden="true">[^<]*<\/span>/g,
-        "",
-      )
-      .replace(/<[^>]+>/g, "");
-    expect(text).toBe("Gasolineras, 1234 de 11.495");
+    expect(fuelButton).toContain('aria-hidden="true"');
+    expect(fuelButton).toContain(
+      '<span class="type-toggle-text"><span class="optical">Gasolineras</span>' +
+        '<span class="num type-toggle-count" aria-hidden="true">1234' +
+        '<span class="type-toggle-total"> de 11.495</span></span>' +
+        '<span class="sr-only">, 1234 de 11.495</span></span>',
+    );
   });
 });

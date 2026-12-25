@@ -20,7 +20,6 @@ jobs:
     timeout-minutes: 10
     env:
       PYTHONPATH: pipeline/src
-      GH_REPO: ${{ github.repository }}
       CLOUDFLARE_PAGES_URL: ${{ vars.CLOUDFLARE_PAGES_URL || 'https://fuelshift.pages.dev' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -34,18 +33,7 @@ jobs:
       - name: Recuperar el último artefacto válido, si existe
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          artifact_args=()
-          run_ids=$(gh run list --workflow update-miteco-history.yml --branch main --limit 20 --json databaseId --jq '.[].databaseId')
-          for run_id in $run_ids; do
-            if gh run download "$run_id" --name miteco-monthly --dir "$RUNNER_TEMP/monthly-$run_id"; then
-              artifact_args=(--artifact "$RUNNER_TEMP/monthly-$run_id")
-              break
-            fi
-          done
-          python -m fuelshift_data.monthly_delivery recover --site-url "$CLOUDFLARE_PAGES_URL" "${artifact_args[@]}"
+        run: python -m fuelshift_data.monthly_delivery recover --github --site-url "$CLOUDFLARE_PAGES_URL"
       - name: Descargar solo los meses pendientes y validar la nueva generación
         env:
           # Salida UE para MITECO (docs/salida-ue.md). Sin la variable, la petición va directa.

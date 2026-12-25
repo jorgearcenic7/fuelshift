@@ -105,14 +105,28 @@ retroceder su fecha final. No se revisan automáticamente meses ya recuperados.
 [update-miteco-history.yml](../.github/workflows/update-miteco-history.yml) define
 una ejecución mensual, el día 3, y manual. Solo se ejecuta desde `main`, con permisos
 de lectura y `MITECO_MONTHLY_ENABLED=true`. Recupera la base versionada, la última
-copia publicada en Pages y el artefacto más reciente disponible entre las últimas
-20 ejecuciones del mismo workflow en `main`. También permite recuperar el artefacto
-de un intento anterior de la propia ejecución al reintentar un job. Valida manifiesto,
-procedencia, fechas, recuentos, medias y los
+copia publicada en Pages y el primer artefacto válido entre las últimas 20 ejecuciones
+correctas del mismo workflow en `main`. Solo se admiten ejecuciones terminadas con éxito
+por calendario o lanzamiento manual. Un reintento en curso usa la última ejecución correcta.
+Valida manifiesto, procedencia, fechas, recuentos, medias y los
 159 JSON antes de combinarlos. Los meses coincidentes deben ser idénticos; un conflicto
 bloquea la entrega. Descarga solo los meses pendientes (máximo tres) y conserva el resultado
 validado como artefacto `miteco-monthly` durante 90 días. Un fallo no reemplaza el último válido.
 Si faltan más de tres meses, se requiere una reconstrucción manual con un límite explícito.
+
+El productor y el publicador consultan la API de Actions con el token de lectura del paso.
+Comprueban el repositorio de origen y destino, el identificador y la ruta del workflow,
+la rama, el evento, el resultado y la correspondencia del artefacto con la ejecución y su SHA.
+Se descarga por ID y se verifica el SHA-256 del ZIP que proporciona GitHub antes de abrirlo.
+La petición a la URL temporal de almacenamiento se hace sin el token. Se rechazan entradas
+duplicadas, enlaces, rutas ajenas al contrato y archivos que superen 25 MiB. El mensual
+admite hasta 64 MiB comprimidos y 64 MiB expandidos. Se trabaja en un directorio temporal
+fuera del código. Solo se combinan muestras validadas, con regeneración de las series.
+
+RIPREE y el respaldo energético usan la misma descarga verificada, con sus límites de 64 y
+96 MiB. Para el respaldo energético se conserva la comprobación específica de los pasos
+de despliegue, verificación y entrega cuando una alerta posterior marca la ejecución como
+fallida. Los artefactos diarios entre jobs de la misma ejecución siguen su flujo propio.
 
 La ejecución mensual correcta activa mediante `workflow_run` el
 [despliegue existente de Cloudflare](../.github/workflows/deploy-cloudflare.yml).

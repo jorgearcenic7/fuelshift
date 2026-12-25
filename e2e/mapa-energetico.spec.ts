@@ -66,6 +66,12 @@ test.describe("mapa energético", () => {
     ).toBeVisible();
     await expect(fuelToggle(page)).toHaveAttribute("aria-pressed", "true");
     await expect(chargingToggle(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(chargingToggle(page)).toHaveAccessibleName(
+      /^Cargadores\s*, 4$/,
+    );
+    await expect(
+      chargingToggle(page).locator(".type-toggle-count"),
+    ).toHaveAttribute("aria-hidden", "true");
     // El ranking y el mapa de calor de carburantes siguen ahí.
     await expect(
       page.getByRole("heading", { name: "Ranking por precio" }),
