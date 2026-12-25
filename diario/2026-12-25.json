@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0.0",
   "date": "2026-12-25",
-  "retrieved_at": "2026-12-25T05:52:05.844781Z",
-  "reported_at": "25/12/2026 6:51:58",
+  "retrieved_at": "2026-12-25T06:21:36.547525Z",
+  "reported_at": "25/12/2026 7:21:29",
   "source": {
     "attribution": "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)",
     "catalog": "https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/902a266d-5ba2-4735-a378-45818ba5a4f4",
@@ -73,7 +73,7 @@
           "count": 112
         },
         "23": {
-          "mean": 1.4454,
+          "mean": 1.4455,
           "count": 205
         },
         "24": {
@@ -101,7 +101,7 @@
           "count": 305
         },
         "30": {
-          "mean": 1.4132,
+          "mean": 1.4133,
           "count": 439
         },
         "31": {
@@ -125,7 +125,7 @@
           "count": 259
         },
         "36": {
-          "mean": 1.4336,
+          "mean": 1.4337,
           "count": 225
         },
         "37": {
@@ -205,7 +205,7 @@
           "count": 474
         },
         "04": {
-          "mean": 1.4177,
+          "mean": 1.4178,
           "count": 221
         },
         "05": {
@@ -320,7 +320,7 @@
           "count": 166
         },
         "30": {
-          "mean": 1.5959,
+          "mean": 1.596,
           "count": 239
         },
         "31": {
@@ -344,7 +344,7 @@
           "count": 225
         },
         "36": {
-          "mean": 1.6183,
+          "mean": 1.6184,
           "count": 136
         },
         "37": {
@@ -507,7 +507,7 @@
           "count": 121
         },
         "23": {
-          "mean": 1.6468,
+          "mean": 1.6467,
           "count": 209
         },
         "24": {
@@ -559,7 +559,7 @@
           "count": 259
         },
         "36": {
-          "mean": 1.621,
+          "mean": 1.6211,
           "count": 227
         },
         "37": {
@@ -639,7 +639,7 @@
           "count": 477
         },
         "04": {
-          "mean": 1.5988,
+          "mean": 1.5989,
           "count": 232
         },
         "05": {
