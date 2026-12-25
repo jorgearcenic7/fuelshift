@@ -7,31 +7,54 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
-### Añadido (administración)
+## [1.3.0] — 2026-12-26
 
-- Panel privado de FuelShift con resumen, gestión de sugerencias, analítica agregada y
-  comprobación de publicaciones. Incluye la migración compatible de sugerencias y el
-  [procedimiento de activación y rollback](docs/admin.md).
+Reúne las PR #107–#143 desde la 1.2.0. Las [notas de la versión](docs/release-notes-v1.3.0.md)
+resumen los cambios para usuarios y responsables de operación.
 
-### Corregido (REVE desde la UE)
+### Añadido (administración, #138–#142)
 
-- REVE rechazaba la clave (401) desde los runners de GitHub en EE. UU. Las peticiones salen
-  ahora por la salida UE, como las de MITECO: rutas `/reve/...` en el Worker, con la clave
-  solo en ellas y sin seguir redirecciones.
+- [Panel privado](docs/admin.md) con Resumen, Sugerencias, Analítica y Sistema. El candado de
+  la cabecera abre el acceso de Cloudflare. El Worker comprueba la firma y las condiciones
+  del JWT y autoriza al propietario en cada petición. La entrada protegida muestra
+  «Administración» tras confirmar la sesión y permite volver a FuelShift o cerrarla.
+- Bandeja con filtros, búsqueda, detalle, estados, notas y borrado con confirmación.
+  La migración de D1 conserva los registros y amplía el esquema de sugerencias.
+- Tráfico y rendimiento de Web Analytics y recuentos estimados de funcionalidades de
+  Analytics Engine por periodos de 24 horas, 7 y 30 días.
+- Sistema contrasta la versión publicada, el recibo, los manifiestos y las ejecuciones de
+  GitHub Actions. Distingue fallos, fuentes desconocidas y comprobaciones CORS parciales
+  de rutas, sugerencias y eventos. Las consultas de Actions admiten un token de lectura
+  opcional y respetan las pausas de cuota.
 
-### Añadido (REVE, ADR 0009 aceptada)
+### Corregido (seguridad y recuperación, #143)
 
-- Workflow manual `sonda-reve.yml`: 2 peticiones a REVE (una página de puntos y otra de
-  tarifas) con el secreto `REVE_API_KEY`, sin publicar ni guardar nada, e informe en la
-  ejecución (`fuelshift_data.charging.reve_probe`).
-- La actualización de recarga pasa a cada 4 horas y sincroniza las tarifas de REVE, con el
-  avance en la caché de Actions. La ficha aún no las muestra.
+- El productor y el publicador del histórico mensual comprueban la identidad del repositorio,
+  el workflow, la rama, el evento, la conclusión y la correspondencia del artefacto con la
+  ejecución. La descarga por ID verifica el SHA-256 de GitHub antes de abrir el ZIP y limita
+  la extracción a archivos JSON previstos. RIPREE y el respaldo energético comparten el
+  mecanismo. Se conserva la recuperación desde Pages y el control de conflictos.
+- La salida UE devuelve mensajes controlados ante excepciones de conexión, incluida la
+  sonda pública. Conserva el HTTP 502 y la caché de la sonda.
+- Las pruebas de mapa comprueban el escape de enlaces con varios parámetros y el nombre
+  accesible de los botones de instalación sin eliminar etiquetas con expresiones regulares.
+
+### Cambiado (recarga y REVE, #126–#137)
+
+- La actualización de RIPREE se programa cada cuatro horas. El flujo de tarifas de REVE
+  utiliza la salida UE, guarda el avance en caché y puede entregar el catálogo sin tarifas
+  cuando falta una sincronización completa. Se retiró el workflow manual de la sonda REVE.
+- Se corrigieron la recuperación del avance, la pausa antes del límite de ejecución y
+  la asociación entre el conector y el identificador interno del punto de recarga.
+- La ficha admite precios y condiciones de REVE cuando la generación publicada aporta
+  tarifas atribuibles y vigentes. La cobertura depende del conjunto publicado.
+  La disponibilidad en tiempo real queda fuera del alcance.
 
 ### Cambiado (licencia)
 
-- El código propio pasa de MIT a la licencia de atribución de Jorge Arce Nicolás: permite usarlo,
-  modificarlo y venderlo, con crédito visible en aplicaciones y servicios. Las versiones
-  anteriores siguen bajo MIT. `/licencias` lo explica.
+- El código propio pasa de MIT a la [licencia de atribución de Jorge Arce Nicolás](LICENSE).
+  Se exige crédito visible en los usos indicados en su sección 4. Las licencias anteriores
+  conservan su vigencia. `/licencias/` explica las atribuciones.
 
 ### Cambiado (Rutas más sencilla)
 
@@ -56,10 +79,9 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ### Añadido (páginas por provincia y municipio, ADR 0018)
 
-- 3.321 páginas estáticas en `/gasolineras/` (España, 52 provincias y 3.268 municipios)
-  con los precios de hoy de cada gasolinera, la más barata, la media local y la de España,
-  y enlace al mapa. Se generan en cada despliegue como HTML simple, con su propio sitemap
-  declarado en `robots.txt`.
+- Páginas estáticas en `/gasolineras/` con los precios publicados de cada gasolinera,
+  la más barata, la media local y la de España, y enlace al mapa. Se generan en cada
+  despliegue según la cobertura del catálogo, con su propio sitemap declarado en `robots.txt`.
 
 ### Añadido («¿Lleno hoy o espero?»)
 
@@ -77,9 +99,8 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 ### Añadido (abiertas ahora)
 
 - Filtro «Abiertas ahora» en el mapa con el horario que cada gasolinera comunica a MITECO,
-  con su hora local (Canarias incluida) y sin festivos. Reconoce el 95,6 % de los horarios
-  publicados; el resto, y los que solo mencionan el lunes, se tratan como «horario no
-  reconocido» y nunca como abiertos. La ficha indica el estado actual.
+  con su hora local (Canarias incluida) y sin festivos. Los horarios que el lector no
+  interpreta se marcan como desconocidos. La ficha indica el estado según ese horario.
 
 ### Añadido (páginas legales y navegación)
 
@@ -133,7 +154,7 @@ Todos los cambios relevantes de FuelShift. El formato sigue
   (pasos del proveedor, sin coste) en lugar de suponer velocidad uniforme. `/v1/route`
   añade el campo opcional `timeline`; sin él se mantiene el cálculo anterior.
 - Cada repostaje dura 4 minutos más el llenado a 35 L/min (productos en litros); en
-  kilos sigue siendo de 5 minutos. El optimizador sigue siendo exacto.
+  kilos sigue siendo de 5 minutos.
 - Descansos recomendados por la DGT (cada 2 h o 200 km, 20 minutos), que aprovechan
   las paradas cuando conviene. Se muestran aparte, con la llegada estimada con
   descansos, y no cambian la elección de paradas.
@@ -151,7 +172,7 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Desde el 9-12-2026 `energia.serviciosmin.gob.es` solo acepta conexiones desde la
   UE y los runners de GitHub salen desde EE. UU. Nuevo Worker `fuelshift-salida-ue`
   (Workers Free) que delega la descarga en un Durable Object con jurisdicción UE.
-  Solo reenvía las rutas de carburantes y RIPREE, con token, y ofrece `/sonda`.
+  Reenvía las rutas autorizadas de carburantes, RIPREE y REVE con token, y ofrece `/sonda`.
 - El pipeline usa esa salida si existe `FUELSHIFT_EGRESS_URL`; la procedencia
   publicada sigue siendo la URL oficial. Activación en
   [`docs/salida-ue.md`](docs/salida-ue.md).
