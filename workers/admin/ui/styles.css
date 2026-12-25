@@ -965,6 +965,44 @@ dialog p {
   gap: 1rem;
   padding: 1.5rem max(calc((100vw - 33rem) / 2), 1.5rem);
 }
+.entry {
+  justify-items: center;
+  text-align: center;
+}
+.entry-brand {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  background: var(--night);
+  border-radius: 0.75rem;
+  padding: 0.7rem 1rem;
+}
+.entry-brand:focus-visible {
+  outline-color: var(--focus);
+}
+.entry-action {
+  min-height: 4.5rem;
+  display: grid;
+  place-items: center;
+}
+.entry-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+.entry-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.entry-links a:hover {
+  text-decoration: underline;
+}
 
 @media (max-width: 72rem) {
   .admin {
@@ -1135,13 +1173,14 @@ dialog p {
     column-gap: 1.35rem;
   }
 }
+@media (max-width: 27rem) {
+  .brand > span {
+    display: none;
+  }
+}
 @media (max-width: 23rem) {
   .search-box {
     grid-template-columns: 1fr;
-  }
-  .brand > span {
-    max-width: 5.3rem;
-    font-size: 0.72rem;
   }
   .brand img {
     width: 6rem;

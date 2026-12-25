@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { statuses, type Period, type Status } from "../contract";
 import { AnalyticsPage } from "./analytics";
+import { PrivateEntry, publicSite } from "./entry";
 import { InboxPage } from "./inbox";
 import { Overview } from "./overview";
 import { SystemPage } from "./system";
@@ -38,6 +39,7 @@ function route(hash: string) {
 }
 
 function Admin() {
+  const entry = window.location.pathname === "/acceso";
   const hash = useSyncExternalStore(subscribe, () => window.location.hash);
   const { section, id, status, period } = route(hash);
   const page = id ? "Detalle de la sugerencia" : sections[section];
@@ -53,13 +55,22 @@ function Admin() {
   }, []);
 
   useEffect(() => {
-    document.title = `${page} · Administración de FuelShift`;
+    document.title = entry
+      ? "Acceso privado · FuelShift"
+      : `${page} · Administración de FuelShift`;
     if (lastView.current.section !== section || lastView.current.id !== id) {
       document.getElementById("page-title")?.focus({ preventScroll: true });
       window.scrollTo({ top: 0 });
     }
     lastView.current = { section, id };
-  }, [page, section, id]);
+  }, [page, section, id, entry]);
+
+  if (entry)
+    return (
+      <div data-theme={dark ? "dark" : "light"}>
+        <PrivateEntry />
+      </div>
+    );
 
   if (denied)
     return (
@@ -71,6 +82,9 @@ function Admin() {
         </p>
         <a className="button primary" href="/">
           Abrir la sesión
+        </a>
+        <a className="text-action" href={publicSite}>
+          Volver a FuelShift
         </a>
       </main>
     );
@@ -112,6 +126,14 @@ function Admin() {
           ))}
         </nav>
         <div className="account">
+          <a
+            href={publicSite}
+            title="Volver a FuelShift"
+            aria-label="Volver a FuelShift"
+          >
+            <Icon name="back" />
+            <span>Volver a FuelShift</span>
+          </a>
           <button
             type="button"
             onClick={() => setDark(!dark)}

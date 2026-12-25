@@ -46,6 +46,7 @@ export function Time({ value }: { value: number | string | null }) {
 }
 
 const paths = {
+  shield: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6l-8-3Z M9 12l2 2 4-4",
   resumen: "M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z",
   sugerencias: "M4 4h16v13H9l-5 4z M8 8h8 M8 12h5",
   analitica: "M3 3v18h18 M7 16v-4 M12 16V6 M17 16V9",

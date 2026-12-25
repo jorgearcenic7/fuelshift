@@ -60,7 +60,7 @@ export function createAdmin(
   // Solo valores resueltos, sin tokens, contactos ni bandejas. Una configuración nueva tiene otra caché.
   const scopes = new WeakMap<Env, Aggregates>();
   async function route(req: Request, env: Env) {
-    await authorize(req, env);
+    const expires = await authorize(req, env);
     const url = new URL(req.url);
     const path = url.pathname;
     if (path === "/api" || path.startsWith("/api/")) {
@@ -149,8 +149,22 @@ export function createAdmin(
       method();
     }
     if (req.method !== "GET" && req.method !== "HEAD") method();
+    if (path === "/acceso") {
+      if (url.search) throw new HttpError(400, "Parámetros no válidos.");
+      if (req.method === "HEAD") {
+        if (req.headers.get("Sec-Fetch-Site") === "cross-site")
+          throw new HttpError(403, "Origen no permitido.");
+        const remaining = Math.floor(expires - Date.now() / 1000);
+        if (remaining <= 0) throw new HttpError(403, "Acceso denegado.");
+        return new Response(null, {
+          status: 204,
+          headers: { "X-FuelShift-Session-Ttl": String(remaining) },
+        });
+      }
+    }
     if (
       path !== "/" &&
+      path !== "/acceso" &&
       path !== "/index.html" &&
       !/^\/assets\/[a-zA-Z0-9_.-]+$/.test(path)
     )
@@ -159,9 +173,13 @@ export function createAdmin(
       throw new HttpError(503, "La interfaz no está disponible.");
     // El binding de archivos solo necesita el método y la ruta, nunca la aserción o la cookie.
     return env.ASSETS.fetch(
-      new Request(url.origin + (path === "/" ? "/index.html" : path), {
-        method: req.method,
-      }),
+      new Request(
+        url.origin +
+          (path === "/" || path === "/acceso" ? "/index.html" : path),
+        {
+          method: req.method,
+        },
+      ),
     );
   }
   return {

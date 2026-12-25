@@ -10,6 +10,12 @@ import logo from "../../../brand/fuelshift-logo-dark.svg";
 // resolver fragmentos RSC. El mapa y sus datos se cargan al visitar la ruta.
 const MAP_HREF = "/";
 
+// Solo la compilación E2E puede sustituir el destino y únicamente por el simulador.
+const PRIVATE_ACCESS =
+  process.env.NEXT_PUBLIC_ADMIN_E2E === "true"
+    ? "https://admin.e2e.test/acceso"
+    : "https://fuelshift-admin.jorgearcenic7.workers.dev/acceso";
+
 // Next tipa las importaciones .svg como `any`; se fija la forma que entrega.
 const LOGO: { src: string; width: number; height: number } = logo;
 
@@ -124,6 +130,18 @@ export function SiteHeader({
           </nav>
           <div className="flex items-center gap-2 justify-self-end">
             <FeedbackHeaderButton />
+            <a
+              href={PRIVATE_ACCESS}
+              rel="nofollow noreferrer"
+              aria-label="Acceso privado"
+              title="Acceso privado"
+              className="press text-night-muted hover-fine:text-white inline-flex size-11 items-center justify-center rounded-full"
+            >
+              <svg {...ICON_PROPS} className="size-5">
+                <rect x="5" y="10" width="14" height="11" rx="2" />
+                <path d="M8 10V7a4 4 0 0 1 8 0v3M12 15v2" />
+              </svg>
+            </a>
           </div>
         </div>
       </header>

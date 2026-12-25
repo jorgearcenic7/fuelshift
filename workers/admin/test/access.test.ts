@@ -70,6 +70,7 @@ describe("frontera privada que precede a todas las rutas", () => {
     const worker = createAdmin(network);
     for (const path of [
       "/",
+      "/acceso",
       "/index.html",
       "/assets/app.js",
       "/api/inbox",
@@ -146,6 +147,59 @@ describe("frontera privada que precede a todas las rutas", () => {
         ).fetch(req("/", valid), testEnv)
       ).status,
     ).toBe(403);
+  });
+  it("protege el acceso y la confirmación de sesión con el mismo guard que el panel", async () => {
+    const worker = createAdmin(sources.network);
+    const asset = vi.fn(
+      async (r: Request) => new Response(new URL(r.url).pathname),
+    );
+    const env = { ...testEnv, ASSETS: { fetch: asset } };
+    const invalid = [
+      undefined,
+      valid.slice(0, -8) + "AAAAAAAA",
+      await sources.issuer.token({ email: "other@example.invalid" }),
+      await sources.issuer.token({ exp: Math.floor(now / 1000) - 60 }),
+    ];
+    for (const token of invalid) {
+      for (const method of ["GET", "HEAD"]) {
+        const res = await worker.fetch(req("/acceso", token, { method }), env);
+        expect(res.status).toBe(403);
+        expect(res.headers.has("X-FuelShift-Session-Ttl")).toBe(false);
+      }
+      expect((await worker.fetch(req("/api/inbox", token), env)).status).toBe(
+        403,
+      );
+    }
+    expect(asset).not.toHaveBeenCalled();
+    const check = (options: RequestInit = {}) =>
+      worker.fetch(req("/acceso", valid, { method: "HEAD", ...options }), env);
+    const confirmation = await check();
+    expect(confirmation.status).toBe(204);
+    expect(confirmation.headers.get("cache-control")).toContain("no-store");
+    expect(confirmation.headers.has("access-control-allow-origin")).toBe(false);
+    expect(
+      Number(confirmation.headers.get("X-FuelShift-Session-Ttl")),
+    ).toBeGreaterThan(0);
+    expect(await confirmation.text()).toBe("");
+    expect(asset).not.toHaveBeenCalled();
+    expect(
+      (await check({ headers: { "Sec-Fetch-Site": "cross-site" } })).status,
+    ).toBe(403);
+    expect((await check({ method: "OPTIONS" })).status).toBe(405);
+    expect(
+      (
+        await worker.fetch(
+          req("/acceso?next=https://other.invalid", valid),
+          env,
+        )
+      ).status,
+    ).toBe(400);
+    const page = await worker.fetch(
+      req("/acceso", valid, { headers: { Cookie: "synthetic=1" } }),
+      env,
+    );
+    expect(await page.text()).toBe("/index.html");
+    expect([...asset.mock.calls[0][0].headers]).toEqual([]);
   });
   it("sirve recursos autenticados sin reenviar la sesión y respeta el cierre ante un fallo", async () => {
     const asset = vi.fn(
