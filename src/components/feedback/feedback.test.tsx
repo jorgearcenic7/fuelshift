@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { chargingKey } from "@/domain/charging";
 import { PRIVACY_CONTROLLER } from "@/domain/privacy-controller";
 
 import { describeContext, normalizeView, viewLabel } from "./feedback-context";
@@ -48,7 +49,7 @@ describe("FeedbackForm", () => {
       context={{
         view: "/",
         filters: ["Combustible: Gasóleo A"],
-        stationId: "4321",
+        stationId: null,
       }}
       initialCategory="data-error"
       turnstileSiteKey="k"
@@ -79,7 +80,6 @@ describe("FeedbackForm", () => {
     expect(html).toContain("Incluir el contexto de la página");
     expect(html).toMatch(/type="checkbox" checked=""/);
     expect(html).toContain("Combustible: Gasóleo A");
-    expect(html).toContain("4321");
     expect(html).toContain("Sin tu ubicación ni lo que hayas buscado.");
   });
 
@@ -107,6 +107,34 @@ describe("FeedbackForm", () => {
     const trap = html.match(/<input[^>]*name="website"[^>]*>/)?.[0] ?? "";
     expect(trap).toContain('tabindex="-1"');
     expect(trap).toContain('aria-hidden="true"');
+  });
+});
+
+describe("reporte de una instalación", () => {
+  const report = (stationId: string) =>
+    renderToStaticMarkup(
+      <FeedbackForm
+        context={{ view: "/", filters: ["Marca: Repsol"], stationId }}
+        initialCategory="data-error"
+        turnstileSiteKey="k"
+        submit={async () => undefined}
+        onDone={() => undefined}
+        titleId="t"
+      />,
+    );
+
+  it("incluye siempre el identificador y el motivo, sin los filtros", () => {
+    const html = report("4321");
+    expect(html).toContain("4321");
+    expect(html).toContain("Incidencia: Precio incorrecto");
+    expect(html).toContain("no modifica los datos oficiales");
+    expect(html).not.toContain("Marca: Repsol");
+    expect(html).not.toContain("Incluir el contexto de la página");
+  });
+
+  it("solo ofrece el problema de cargador en puntos de recarga", () => {
+    expect(report("4321")).not.toContain("Problema con un cargador");
+    expect(report(chargingKey("ES-1"))).toContain("Problema con un cargador");
   });
 });
 

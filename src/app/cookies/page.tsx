@@ -26,6 +26,10 @@ export default function CookiesPage() {
     >
       <LegalSection id="local" title="Qué se guarda en tu navegador">
         <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Hasta seis búsquedas geográficas seleccionadas, sin coordenadas.
+            Puedes borrarlas en el mapa.
+          </li>
           <li>Tus favoritos de gasolineras y puntos de recarga.</li>
           <li>Los perfiles de vehículo de Rutas y su perfil elegido.</li>
           <li>Los valores que cambias en el Comparador.</li>

@@ -91,6 +91,11 @@ const RETENTION: readonly (readonly [string, string, string])[] = [
     "Hasta que los elimines o borres los datos del sitio. No se envían a ningún servicio",
   ],
   [
+    "Hasta seis búsquedas geográficas seleccionadas, sin coordenadas",
+    "Tu navegador (almacenamiento local, «fuelshift:lugares:v1»)",
+    "Hasta que las borres en el mapa o se sustituyan. Solo al pedir una búsqueda externa se envía el texto al servicio de direcciones",
+  ],
+  [
     "Favoritos: identificadores públicos de las gasolineras y puntos de recarga que guardas, sin fechas ni identificador tuyo",
     "Tu navegador (almacenamiento local, «fuelshift.favoritos»)",
     "Hasta que los quites o borres los datos del sitio. No se envían a ningún servicio",
@@ -261,14 +266,16 @@ export default function PrivacidadPage() {
             <p>
               El formulario envía el tipo, mensaje y contexto que muestra antes
               de enviar. No incluyas datos personales innecesarios. No enviamos
-              tu ubicación ni el texto buscado como contexto. La finalidad es
-              revisar tu sugerencia, con base en el interés legítimo en mejorar
-              el servicio (art. 6.1.f RGPD). El correo es opcional: solo lo
-              guardamos si marcas la casilla que autoriza a usarlo para
-              responderte (consentimiento, art. 6.1.a RGPD), y puedes enviar la
-              sugerencia sin él. Puedes retirar ese consentimiento escribiendo
-              al responsable. El seudónimo de red se basa en el interés legítimo
-              en proteger el formulario frente a abusos (art. 6.1.f RGPD).
+              tu ubicación ni el texto buscado como contexto. Un reporte desde
+              una ficha incluye siempre el motivo y el identificador público de
+              esa instalación. La finalidad es revisar tu sugerencia, con base
+              en el interés legítimo en mejorar el servicio (art. 6.1.f RGPD).
+              El correo es opcional: solo lo guardamos si marcas la casilla que
+              autoriza a usarlo para responderte (consentimiento, art. 6.1.a
+              RGPD), y puedes enviar la sugerencia sin él. Puedes retirar ese
+              consentimiento escribiendo al responsable. El seudónimo de red se
+              basa en el interés legítimo en proteger el formulario frente a
+              abusos (art. 6.1.f RGPD).
             </p>
             <p>
               Cloudflare aloja el Worker y D1 como encargado del tratamiento. La

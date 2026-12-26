@@ -12,6 +12,10 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Analítica voluntaria sin aviso flotante: apagada por defecto y activable en Privacidad. Las
   elecciones anteriores se conservan ([ADR 0021](docs/decisions/0021-analitica-voluntaria.md)).
 - Pictogramas propios a color para Google Maps, Waze y Apple Maps, sin usar sus logotipos.
+- Búsquedas recientes guardadas solo en el navegador, sin coordenadas, con borrado individual y total.
+- «Reportar un problema» en las fichas de gasolineras y cargadores, con motivo e identificador.
+- Las fichas distinguen comunicación a MITECO, consulta y publicación. El histórico por estación
+  permite ver 7, 14, 21, 28 y 90 días sin rellenar huecos.
 
 ### Rendimiento (apertura y paso entre pantallas)
 

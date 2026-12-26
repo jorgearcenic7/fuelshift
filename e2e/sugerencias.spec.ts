@@ -228,20 +228,21 @@ test("la ficha de una gasolinera rellena su identificador", async ({
   }
   const row = page.locator("[data-station-row]").first();
   await row.click();
-  await page
-    .getByRole("button", { name: "¿Precio incorrecto? Avísanos" })
-    .click();
+  await page.getByRole("button", { name: "Reportar un problema" }).click();
   const form = dialog(page);
   await acceptVerification(form);
-  await expect(
-    form.getByRole("radio", { name: "Error en los datos" }),
-  ).toBeChecked();
-  await expect(form.getByText("Instalación")).toBeVisible();
-  await form.getByLabel("Mensaje").fill("El precio del surtidor es distinto.");
+  await form
+    .getByLabel("Problema en la instalación")
+    .selectOption("Horario incorrecto");
+  await expect(form.getByText("Instalación", { exact: true })).toBeVisible();
+  await form.getByLabel("Mensaje").fill("El horario del cartel es distinto.");
   await form.getByRole("button", { name: "Enviar" }).click();
   await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
   const context = log.bodies[0]!.context as { stationId: string };
   expect(context.stationId).toMatch(/^\d+$/);
+  expect(context).toMatchObject({
+    filters: ["Incidencia: Horario incorrecto"],
+  });
 });
 
 for (const [turnstile, alert] of [
