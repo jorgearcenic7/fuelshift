@@ -173,7 +173,7 @@ describe("motor de FuelShift a través del Worker", () => {
   it("informa del límite por visitante sin reintentar desde el navegador", async () => {
     const harness = createHarness();
     const client = clientFor(harness);
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 5; index += 1) {
       await findNearbyRefuel(client, {
         ...search,
         assumptions: { ...search.assumptions, quantity: 40 },

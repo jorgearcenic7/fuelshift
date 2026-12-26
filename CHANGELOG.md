@@ -20,6 +20,9 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 - Invitación discreta a aceptar Cloudflare Web Analytics en el mapa y al pie de las páginas.
 
+- Rutas admite 5 consultas por minuto y 15 al día por persona, antes 3 y 10
+  ([ADR 0022](docs/decisions/0022-limites-por-visitante-rutas.md)). El presupuesto total no cambia.
+
 ### Rendimiento (apertura y paso entre pantallas)
 
 - El mapa se abre antes: los datos se piden desde el HTML, las provincias se descargan a la vez

@@ -514,38 +514,39 @@ describe("errores del proveedor", () => {
 });
 
 describe("límites por visitante y duplicados", () => {
-  it("permite tres búsquedas por minuto y diez al día por visitante", async () => {
+  it("permite cinco búsquedas por minuto y quince al día por visitante", async () => {
     const harness = createHarness();
     const search = (offset: number) =>
       harness.send(post("/v1/legs", nearbyBody(3, offset), "198.51.100.7"));
 
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 5; index += 1) {
       expect((await search(index)).status).toBe(200);
       harness.advance(1001);
     }
-    expect((await search(3)).status).toBe(429);
+    expect((await search(5)).status).toBe(429);
     // Otro visitante no se ve afectado.
     expect(
       (await harness.send(post("/v1/legs", nearbyBody(3), "198.51.100.8")))
         .status,
     ).toBe(200);
 
-    for (let index = 3; index < 10; index += 1) {
+    for (let index = 5; index < 15; index += 1) {
       harness.advance(MINUTE);
       expect((await search(index)).status).toBe(200);
     }
     harness.advance(MINUTE);
-    const eleventh = await search(10);
-    expect(eleventh.status).toBe(429);
-    expect(eleventh.headers.get("Retry-After")).toBe("60");
+    const sixteenth = await search(15);
+    expect(sixteenth.status).toBe(429);
+    expect(sixteenth.headers.get("Retry-After")).toBe("60");
   });
 
   it("agrupa las IPv6 de una misma red /64", async () => {
     const harness = createHarness();
-    for (let index = 1; index <= 3; index += 1) {
+    for (let index = 1; index <= 5; index += 1) {
       await harness.send(
         post("/v1/legs", nearbyBody(3, index), `2001:db8:1:2::${index}`),
       );
+      harness.advance(1001);
     }
     const sameNetwork = await harness.send(
       post("/v1/legs", nearbyBody(3, 9), "2001:db8:1:2:ffff::1"),
@@ -590,6 +591,18 @@ describe("límites por visitante y duplicados", () => {
     expect(body.fromStation[0].distanceMeters).toBeGreaterThan(0);
     harness.advance(1001);
     // Una matriz distinta no exige repetir la ruta; sí consume su propio límite.
+    const other = {
+      ...legs,
+      locations: [{ latitude: 40.65, longitude: -3.7 }],
+    };
+    expect((await harness.send(post("/v1/legs", other))).status).toBe(200);
+    harness.advance(1001);
+    const third = {
+      ...legs,
+      locations: [{ latitude: 40.75, longitude: -3.7 }],
+    };
+    expect((await harness.send(post("/v1/legs", third))).status).toBe(200);
+    harness.advance(1001);
     const again = { ...legs, locations: [{ latitude: 40.7, longitude: -3.7 }] };
     expect((await harness.send(post("/v1/legs", again))).status).toBe(429);
     harness.advance(MINUTE);
