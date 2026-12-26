@@ -131,6 +131,12 @@ export default function PrivacidadPage() {
       "Tu navegador (almacenamiento local, «fuelshift.analitica»)",
       "24 meses como máximo; después se vuelve a preguntar. Puedes cambiarla cuando quieras",
     ]);
+  if (webAnalyticsEnabled)
+    retention.push([
+      "Que pulsaste «No, gracias» en la invitación a Cloudflare Web Analytics y el día, sin identificador",
+      "Tu navegador (almacenamiento local, «fuelshift.analitica.invitacion»)",
+      "24 meses como máximo; después puede volver a aparecer",
+    ]);
   if (feedbackEnabled)
     retention.push(
       [
@@ -259,9 +265,10 @@ export default function PrivacidadPage() {
             ) : null}
             {webAnalyticsEnabled ? (
               <p>
-                Cloudflare Web Analytics solo se carga si pulsas «Aceptar». Su
-                base jurídica es tu consentimiento (art. 22.2 LSSI y art. 6.1.a
-                RGPD) y puedes retirarlo con la misma facilidad.
+                Cloudflare Web Analytics solo se carga si pulsas «Aceptar», aquí
+                o en la invitación que aparece en el mapa y al pie de las
+                páginas. Su base jurídica es tu consentimiento (art. 22.2 LSSI y
+                art. 6.1.a RGPD) y puedes retirarlo con la misma facilidad.
               </p>
             ) : null}
             <p>
