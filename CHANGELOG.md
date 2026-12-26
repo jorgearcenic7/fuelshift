@@ -7,6 +7,18 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Rendimiento (apertura y paso entre pantallas)
+
+- El mapa se abre antes: los datos se piden desde el HTML, las provincias se descargan a la vez
+  y se muestran en una sola actualización en lugar de 52. Los pines aparecen con el estilo del
+  mapa base, sin esperar a todas las teselas.
+- Escribir en el buscador y cambiar de combustible responden al momento; lista, ranking y mapa
+  se actualizan a continuación. Los desplegables con más de 3.000 marcas solo se crean al abrirlos.
+- Los archivos de `/_next/static/` se guardan un año en el navegador. En Chrome y Edge, apuntar
+  o tocar una sección del menú la prepara antes de entrar; la analítica solo la cuenta si se visita.
+- Pruebas: sin una espera real de 16 s y sin ejecutar dos veces las de `scripts/` en CI.
+- Medidas y método en [`docs/rendimiento.md`](docs/rendimiento.md).
+
 ## [1.3.0] — 2026-12-26
 
 Reúne las PR #107–#143 desde la 1.2.0. Las [notas de la versión](docs/release-notes-v1.3.0.md)

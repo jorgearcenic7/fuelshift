@@ -117,6 +117,9 @@ export function RouteMap({
       bounds: SPAIN_INITIAL_BOUNDS,
       fitBoundsOptions: { padding: 24 },
       ...MAP_ZOOM_LIMITS,
+      // El estilo es de un proveedor fijo y las capas propias tienen pruebas:
+      // comprobarlos contra la especificación en cada visita no aporta nada.
+      validateStyle: false,
       attributionControl: { compact: true },
     });
     map.setStyle(BASE_STYLE_URL, { transformStyle: customizeBaseStyle });
@@ -148,9 +151,13 @@ export function RouteMap({
     }, 12_000);
 
     map.once("load", () => {
-      styleLoaded = true;
       window.clearTimeout(timeout);
       setProviderError(false);
+    });
+
+    // Las capas del viaje no esperan a las teselas (véase station-map.tsx).
+    map.once("style.load", () => {
+      styleLoaded = true;
       addTripLayers(
         map,
         latest.current.collection ?? EMPTY,

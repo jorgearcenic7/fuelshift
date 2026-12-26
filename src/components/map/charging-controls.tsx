@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 
 import {
   chargingOperators,
@@ -13,6 +13,7 @@ import {
   type ChargingResult,
   type ChargingSiteSummary,
 } from "@/domain/charging";
+import { formatCount } from "@/lib/format";
 
 import { AlertIcon, BoltIcon, FuelPumpIcon } from "./icons";
 
@@ -30,9 +31,9 @@ export function installationCount(
   total: number | null,
 ): { shown: string; total: string | null } | null {
   if (count === null) return null;
-  const shown = count.toLocaleString("es-ES");
+  const shown = formatCount(count);
   return total !== null && total !== count
-    ? { shown, total: total.toLocaleString("es-ES") }
+    ? { shown, total: formatCount(total) }
     : { shown, total: null };
 }
 
@@ -138,6 +139,19 @@ const CURRENTS: readonly [ChargingFilters["current"], string][] = [
   ["DC", "DC"],
 ];
 
+/** Cientos de operadores: no se recrean al escribir ni al filtrar. */
+const OperatorOptions = memo(function OperatorOptions({
+  operators,
+}: {
+  operators: ReturnType<typeof chargingOperators>;
+}) {
+  return operators.map(({ name, count }) => (
+    <option key={name} value={name}>
+      {name} ({formatCount(count)})
+    </option>
+  ));
+});
+
 /** Operador, conector, corriente y potencia mínima. */
 export function ChargingFilterFields({
   sites,
@@ -172,11 +186,7 @@ export function ChargingFilterFields({
           className="control"
         >
           <option value="">Todos</option>
-          {operators.map(({ name, count }) => (
-            <option key={name} value={name}>
-              {name} ({count.toLocaleString("es-ES")})
-            </option>
-          ))}
+          <OperatorOptions operators={operators} />
         </select>
       </div>
       <div>
@@ -355,9 +365,9 @@ export function ChargingResultsList({
       {results.length > visibleCount ? (
         <div className="flex flex-col items-center gap-2 px-2.5 pt-3 pb-1">
           <p className="num text-muted self-stretch text-[0.8125rem] leading-[1.15rem]">
-            Se muestran {visibleCount.toLocaleString("es-ES")} de{" "}
-            {results.length.toLocaleString("es-ES")}; afina la búsqueda para
-            reducir la lista.
+            Se muestran {formatCount(visibleCount)} de{" "}
+            {formatCount(results.length)}; afina la búsqueda para reducir la
+            lista.
           </p>
           <button type="button" className="btn btn-soft" onClick={onShowMore}>
             <span className="optical">

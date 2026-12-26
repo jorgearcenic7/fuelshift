@@ -4,6 +4,7 @@
 // conservadores, porque cada consulta gasta del presupuesto diario compartido
 // (ADR 0007: 300 consultas de autocompletado cada 24 h para todo el sitio).
 
+import { compareSpanish } from "@/domain/collation";
 import { parseAutocompleteText } from "@/domain/refuel/routing-api";
 import type { Coordinates, Station } from "@/domain/stations";
 import {
@@ -57,11 +58,18 @@ export function buildLocalPlaces(stations: readonly Station[]): LocalPlace[] {
     string,
     { name: string; province: string; members: Coordinates[] }
   >();
+  // Cada municipio se repite en todas sus gasolineras: se normaliza una vez.
+  const keys = new Map<string, string>();
   for (const station of stations) {
     const name = station.municipality?.trim();
     if (!name || !station.location) continue;
     const province = provinceLabel(station.provinceName);
-    const key = `${normalizeQuery(name)}|${normalizeQuery(province)}`;
+    const raw = `${name}|${province}`;
+    let key = keys.get(raw);
+    if (key === undefined) {
+      key = `${normalizeQuery(name)}|${normalizeQuery(province)}`;
+      keys.set(raw, key);
+    }
     const group = groups.get(key);
     if (group) group.members.push(station.location);
     else groups.set(key, { name, province, members: [station.location] });
@@ -137,7 +145,7 @@ export function searchLocalPlaces(
       (left, right) =>
         left.rank - right.rank ||
         right.place.count - left.place.count ||
-        left.place.label.localeCompare(right.place.label, "es"),
+        compareSpanish(left.place.label, right.place.label),
     )
     .slice(0, limit)
     .map(({ place }) => place);

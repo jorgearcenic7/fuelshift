@@ -51,13 +51,15 @@ describe("createSplashController", () => {
     expect(phase(controller)).toBe("done");
   });
 
-  it("una vez visible se mantiene al menos 700 ms", () => {
+  it("una vez visible se mantiene el mínimo", () => {
     const controller = start();
     vi.advanceTimersByTime(400);
     controller.ready();
-    // Visible desde los 300 ms: debe seguir hasta los 1.000 ms.
+    // Visible desde `showAfterMs`: debe seguir hasta cumplir `minVisibleMs`.
     expect(phase(controller)).toBe("waiting");
-    vi.advanceTimersByTime(599);
+    vi.advanceTimersByTime(
+      SPLASH_TIMING.showAfterMs + SPLASH_TIMING.minVisibleMs - 401,
+    );
     expect(phase(controller)).toBe("waiting");
     vi.advanceTimersByTime(1);
     expect(phase(controller)).toBe("leaving");
@@ -139,7 +141,7 @@ describe("createSplashController", () => {
     expect(phase(controller)).toBe("leaving");
   });
 
-  it("con todo listo, muestra el cierre 400 ms y después funde", () => {
+  it("con todo listo, muestra el cierre y después funde", () => {
     const controller = start();
     vi.advanceTimersByTime(2_000);
     controller.ready({ celebrate: true });
@@ -162,8 +164,10 @@ describe("createSplashController", () => {
     vi.advanceTimersByTime(400);
     controller.ready({ celebrate: true });
     expect(phase(controller)).toBe("complete");
-    // Visible desde 300 ms: el mínimo acaba a los 1.000 ms, después del cierre.
-    vi.advanceTimersByTime(599);
+    // El mínimo visible acaba después del cierre.
+    vi.advanceTimersByTime(
+      SPLASH_TIMING.showAfterMs + SPLASH_TIMING.minVisibleMs - 401,
+    );
     expect(phase(controller)).toBe("complete");
     vi.advanceTimersByTime(1);
     expect(phase(controller)).toBe("leaving");

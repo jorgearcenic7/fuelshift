@@ -7,7 +7,8 @@
 // animación y el contenido parpadearía.
 // Sin JavaScript, <noscript> la oculta para no tapar la página. Con
 // JavaScript que no llega a hidratar (script bloqueado o con error), una
-// animación CSS la retira al cumplirse `maxWaitMs` desde que se pinta, la misma
+// animación CSS (oculta desde el 99 %: un redondeo no debe dejar la capa
+// transparente tapando la página) la retira al cumplirse `maxWaitMs` desde que se pinta, la misma
 // espera máxima del controlador; al hidratar, el modo deja de ser
 // indeterminado y manda el controlador. Solo la usa MapBoot.
 //
@@ -40,7 +41,7 @@ const ROUTE = "M12 40.5H21C28 40.5 30 24.5 37 24.5H40";
 // Wordmark: se recorta el logotipo oficial (viewBox 247,92 × 64) desde x = 80,
 // a la derecha del icono, para no duplicar los trazados de las letras.
 const SPLASH_CSS = `
-.boot-splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem 1.5rem calc(3.5rem + env(safe-area-inset-bottom));background:#0b1f3a;color:#fff;text-align:center;transition:opacity 280ms ease-out}
+.boot-splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:1.5rem 1.5rem calc(3.5rem + env(safe-area-inset-bottom));background:#0b1f3a;color:#fff;text-align:center;transition:opacity ${SPLASH_TIMING.exitMs}ms ease-out}
 .boot-splash[data-phase=leaving]{opacity:0;pointer-events:none}
 .boot-splash[data-mode=indeterminate]{animation:boot-splash-escape ${SPLASH_TIMING.exitMs}ms ease-out ${SPLASH_TIMING.maxWaitMs}ms forwards}
 .boot-splash__content{display:flex;flex-direction:column;align-items:center;gap:1.25rem;opacity:0;animation:boot-splash-in 200ms ease-out 300ms forwards}
@@ -71,7 +72,7 @@ const SPLASH_CSS = `
 .boot-splash__actions{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem;margin-top:1rem}
 .boot-splash__foot{position:absolute;left:1.5rem;right:1.5rem;bottom:calc(1.25rem + env(safe-area-inset-bottom));margin:0;font-size:12px;line-height:1.4;color:#9fb3c8;opacity:0;animation:boot-splash-in 200ms ease-out 300ms forwards}
 @keyframes boot-splash-in{to{opacity:1}}
-@keyframes boot-splash-escape{to{opacity:0;visibility:hidden}}
+@keyframes boot-splash-escape{99%,to{opacity:0;visibility:hidden}}
 @keyframes boot-splash-run{from{stroke-dashoffset:36}to{stroke-dashoffset:-110}}
 @keyframes boot-splash-beat{0%,100%{opacity:.3}50%{opacity:.95}}
 @keyframes boot-splash-bounce{0%{transform:scale(0)}60%{transform:scale(1.35)}100%{transform:scale(1)}}

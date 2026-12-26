@@ -2,11 +2,23 @@
 // y sugerencias ordenadas por relevancia. Todo ocurre en el navegador sobre los
 // datos ya cargados; nunca consulta el servicio externo de direcciones.
 
+import { compareSpanish } from "./collation";
+
+/** Algún carácter fuera del ASCII imprimible: puede llevar tildes. */
+const NOT_PLAIN_ASCII = /[^ -~]/;
+
 /**
  * Minúsculas, sin tildes, con la puntuación convertida en espacios y los
  * espacios repetidos reducidos a uno: «C/ Mayor,  3» y «c mayor 3» coinciden.
  */
 export function normalizeQuery(value: string): string {
+  // Casi todos los rótulos y direcciones son ASCII: sin tildes que separar, el
+  // resultado es el mismo y se evitan Unicode NFD y las clases \p{…}.
+  if (!NOT_PLAIN_ASCII.test(value))
+    return value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -119,7 +131,7 @@ export function suggest(
         left.rank - right.rank ||
         KIND_ORDER[left.source.kind] - KIND_ORDER[right.source.kind] ||
         right.source.count - left.source.count ||
-        left.source.label.localeCompare(right.source.label, "es"),
+        compareSpanish(left.source.label, right.source.label),
     )
     .slice(0, limit)
     .map(({ source: { kind, label, detail, count, bounds } }) => ({
@@ -138,6 +150,17 @@ interface Located {
 /** Acumula recuento y encuadre de un lugar, marca u operador. */
 export class SuggestionCollector {
   private readonly entries = new Map<string, SuggestionSource>();
+  /** Miles de instalaciones repiten municipio, marca u operador. */
+  private readonly normalizedLabels = new Map<string, string>();
+
+  private normalize(label: string): string {
+    let normalized = this.normalizedLabels.get(label);
+    if (normalized === undefined) {
+      normalized = normalizeQuery(label);
+      this.normalizedLabels.set(label, normalized);
+    }
+    return normalized;
+  }
 
   add(
     kind: SuggestionKind,
@@ -146,7 +169,7 @@ export class SuggestionCollector {
     item: Located,
   ): void {
     if (!label || !label.trim()) return;
-    const normalized = normalizeQuery(label);
+    const normalized = this.normalize(label);
     // Marcas y operadores se agrupan por su valor exacto, que es el que compara
     // el filtro; los lugares, por su forma normalizada.
     const place = kind === "municipality" || kind === "province";
@@ -185,8 +208,21 @@ export class SuggestionCollector {
   }
 }
 
+// Se pide para cada estación, pero solo hay 52 provincias (y unos miles de
+// municipios en Rutas): cada nombre se calcula una vez.
+const provinceLabels = new Map<string, string>();
+
 /** Nombre de provincia legible: «MADRID» → «Madrid», «PALMAS (LAS)» → «Las Palmas». */
 export function provinceLabel(raw: string): string {
+  let label = provinceLabels.get(raw);
+  if (label === undefined) {
+    label = computeProvinceLabel(raw);
+    provinceLabels.set(raw, label);
+  }
+  return label;
+}
+
+function computeProvinceLabel(raw: string): string {
   const reordered = raw.replace(/^(.+?)\s*\(([^)]+)\)$/, "$2 $1");
   return reordered
     .toLocaleLowerCase("es")

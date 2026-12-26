@@ -8,6 +8,7 @@ import {
   type MapLayerMouseEvent,
   Marker,
   Popup,
+  prewarm,
   ScaleControl,
   setWorkerUrl,
 } from "maplibre-gl";
@@ -125,6 +126,8 @@ setWorkerUrl(
     import.meta.url,
   ).toString(),
 );
+// Los workers se descargan y arrancan mientras React hidrata, no después.
+if (typeof window !== "undefined") prewarm();
 const EMPTY_COLLECTION: GeoJSON.FeatureCollection<GeoJSON.Point> = {
   type: "FeatureCollection",
   features: [],
@@ -251,7 +254,7 @@ interface StationMapProps {
   refuelFocusId?: string | null;
   onRefuelSelect?: (stationId: string) => void;
   /**
-   * Primer desenlace del mapa base: "ready" al terminar la primera carga o
+   * Primer desenlace del mapa base: "ready" con el estilo listo para pintar o
    * "failed" si el estilo del proveedor no llega. Lo usa la pantalla de carga.
    */
   onBaseMapStatus?: (status: "ready" | "failed") => void;
@@ -505,8 +508,9 @@ export function StationMap({
       const diff = sent ? energyDiff(sent, next) : null;
       // Un filtro suele quitar o añadir un subconjunto: enviar la diferencia
       // evita serializar 24 000 puntos. Si cambia casi todo (otro
-      // combustible), se sustituye entero.
-      if (diff && diff.remove.length + diff.add.length < next.size / 2) {
+      // combustible), se sustituye entero. Bajas y altas cuestan distinto: lo
+      // que se serializa son las altas (p. ej. los cargadores al llegar).
+      if (diff && diff.add.length < next.size * 0.75) {
         void source.updateData(diff);
       } else {
         source.setData(geoJson);
@@ -530,6 +534,9 @@ export function StationMap({
       // España es el encuadre inicial, no un límite: sin `maxBounds`, para
       // poder seguir un viaje hacia Francia o Portugal y llegar a Canarias.
       ...MAP_ZOOM_LIMITS,
+      // El estilo es de un proveedor fijo y las capas propias tienen pruebas:
+      // comprobarlos contra la especificación en cada visita no aporta nada.
+      validateStyle: false,
       // Con 24 000 puntos, la aparición de recuentos y etiquetas tras filtrar
       // se nota lenta con los 300 ms por defecto.
       fadeDuration: 120,
@@ -619,10 +626,17 @@ export function StationMap({
       onHoverChangeRef.current?.(stationId);
     }
 
+    // Primera vista completa: el proveedor responde.
     map.once("load", () => {
-      styleLoaded = true;
       window.clearTimeout(timeout);
       setProviderError(false);
+    });
+
+    // Con el estilo basta para pintar gasolineras y cargadores: esperar a
+    // `load` (todas las teselas, fuentes y etiquetas) dejaba la pantalla de
+    // carga varios segundos más en un móvil. Las teselas entran debajo.
+    map.once("style.load", () => {
+      styleLoaded = true;
       emitBounds();
       onBaseMapStatusRef.current?.("ready");
       // El mapa de calor queda bajo las etiquetas del mapa base para no tapar

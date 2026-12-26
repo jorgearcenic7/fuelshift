@@ -1,3 +1,4 @@
+import { compareSpanish, createRankCache } from "./collation";
 import {
   cachedOpeningHours,
   openStateAt,
@@ -127,6 +128,29 @@ function stationSearchText(station: Station): string {
   return text;
 }
 
+/** Prepara el texto de búsqueda de un tramo antes de que haga falta. */
+export function warmSearchText(
+  stations: readonly Station[],
+  start: number,
+  end: number,
+): void {
+  for (let index = start; index < end; index++)
+    stationSearchText(stations[index]!);
+}
+
+// Sin ubicación, cada resultado es siempre el mismo objeto por estación: filtrar
+// no copia 11 000 objetos ni obliga al mapa a rehacer sus entidades.
+const noDistance = new WeakMap<Station, StationResult>();
+
+function withoutDistance(station: Station): StationResult {
+  let result = noDistance.get(station);
+  if (!result) {
+    result = { ...station, distanceKm: null };
+    noDistance.set(station, result);
+  }
+  return result;
+}
+
 /** Distancia en línea recta (fórmula del haversine), suficiente para ordenar. */
 export function distanceInKm(a: Coordinates, b: Coordinates): number {
   const earthRadiusKm = 6371;
@@ -149,6 +173,10 @@ export function distanceInKm(a: Coordinates, b: Coordinates): number {
   );
 }
 
+const municipalityRanks = createRankCache<Station>(
+  (station) => station.municipality,
+);
+
 /**
  * Aplica búsqueda, marca y rango de precio, y ordena por precio o por distancia.
  * Las estaciones sin precio válido para el combustible elegido no aparecen. La
@@ -161,6 +189,7 @@ export function filterAndSortStations(
   userLocation: Coordinates | null,
 ): StationResult[] {
   const tokens = queryTokens(filters.search);
+  const townRank = municipalityRanks(stations);
 
   const filtered = stations.flatMap((station) => {
     const price = getStationPrice(station, filters.fuel);
@@ -184,12 +213,13 @@ export function filterAndSortStations(
     return [
       {
         price,
-        station: {
-          ...station,
-          distanceKm: userLocation
-            ? distanceInKm(userLocation, station.location)
-            : null,
-        },
+        town: townRank(station),
+        station: userLocation
+          ? {
+              ...station,
+              distanceKm: distanceInKm(userLocation, station.location),
+            }
+          : withoutDistance(station),
       },
     ];
   });
@@ -204,10 +234,7 @@ export function filterAndSortStations(
       );
     }
 
-    return (
-      left.price - right.price ||
-      left.station.municipality.localeCompare(right.station.municipality, "es")
-    );
+    return left.price - right.price || left.town - right.town;
   });
   return filtered.map(({ station }) => station);
 }
@@ -253,26 +280,41 @@ export function rankByPrice<T extends Station>(
   limit: number,
   bounds: MapBounds | null = null,
 ): PriceRanking<T> {
-  const priced = stations.flatMap((station) => {
-    if (bounds && !isWithinBounds(station.location, bounds)) return [];
-    const price = getStationPrice(station, fuel);
-    return price === null ? [] : [{ station, price }];
-  });
   const distance = (station: T) =>
     "distanceKm" in station && typeof station.distanceKm === "number"
       ? station.distanceKm
       : Infinity;
-  priced.sort(
-    (left, right) =>
-      left.price - right.price ||
-      (distance(left.station) === distance(right.station)
-        ? 0
-        : distance(left.station) - distance(right.station)) ||
-      left.station.municipality.localeCompare(right.station.municipality, "es"),
-  );
+  const compare = (
+    left: { station: T; price: number },
+    right: { station: T; price: number },
+  ) =>
+    left.price - right.price ||
+    (distance(left.station) === distance(right.station)
+      ? 0
+      : distance(left.station) - distance(right.station)) ||
+    compareSpanish(left.station.municipality, right.station.municipality);
+
+  // Solo hacen falta las primeras: se mantienen ordenadas al recorrer la lista
+  // en vez de ordenar miles de estaciones con cada movimiento del mapa.
+  const best: { station: T; price: number }[] = [];
+  let total = 0;
+  for (const station of stations) {
+    if (bounds && !isWithinBounds(station.location, bounds)) continue;
+    const price = getStationPrice(station, fuel);
+    if (price === null) continue;
+    total += 1;
+    const item = { station, price };
+    if (best.length >= limit && !(limit > 0 && compare(item, best.at(-1)!) < 0))
+      continue;
+    // Tras las iguales: a igualdad completa se conserva el orden recibido.
+    let index = best.length;
+    while (index > 0 && compare(item, best[index - 1]!) < 0) index -= 1;
+    best.splice(index, 0, item);
+    if (best.length > limit) best.pop();
+  }
 
   const entries: RankedStation<T>[] = [];
-  for (const [index, item] of priced.slice(0, limit).entries()) {
+  for (const [index, item] of best.entries()) {
     const previous = entries[index - 1];
     entries.push({
       ...item,
@@ -282,7 +324,7 @@ export function rankByPrice<T extends Station>(
           : index + 1,
     });
   }
-  return { entries, total: priced.length };
+  return { entries, total };
 }
 
 /** Marcas que venden el combustible elegido, ordenadas para el desplegable. */
@@ -297,7 +339,7 @@ export function getBrands(
         .map((station) => station.brand)
         .filter((brand): brand is string => Boolean(brand)),
     ),
-  ).sort((left, right) => left.localeCompare(right, "es"));
+  ).sort(compareSpanish);
 }
 
 /** Provincias distintas de las estaciones dentro del ámbito (todas si no hay zona). */
@@ -310,9 +352,7 @@ export function provincesInScope(
     if (bounds && !isWithinBounds(station.location, bounds)) continue;
     names.add(station.provinceName);
   }
-  return Array.from(names).sort((left, right) =>
-    left.localeCompare(right, "es"),
-  );
+  return Array.from(names).sort(compareSpanish);
 }
 
 /**

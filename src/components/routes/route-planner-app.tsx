@@ -20,11 +20,7 @@ import {
 
 import { AlertIcon } from "@/components/map/icons";
 import { MapCredits } from "@/components/map/map-credits";
-import {
-  loadMitecoManifest,
-  loadMitecoStations,
-  type MitecoManifest,
-} from "@/data/miteco";
+import { useFuelData } from "@/components/map/use-fuel-data";
 import { SERVICE_DISABLED_NOTICE } from "@/domain/refuel/outcome";
 import { coarsenCoordinates } from "@/domain/refuel/road-routing";
 import { energyVocabulary } from "@/domain/routes/energy";
@@ -69,7 +65,7 @@ import {
   type TripSelection,
 } from "@/domain/routes/trip-view";
 import { SMALL_STOP_THRESHOLD } from "@/domain/routes/vehicle";
-import { FUEL_LABELS, type Coordinates, type Station } from "@/domain/stations";
+import { FUEL_LABELS, type Coordinates } from "@/domain/stations";
 import { DEFAULT_BALANCED_EXTRA_SECONDS } from "@/domain/trip-plan/vehicle";
 import {
   departureLevel,
@@ -124,44 +120,16 @@ function useIsMobile(): boolean {
 
 export function RoutePlannerApp() {
   // --- Datos oficiales ---
-  const [manifest, setManifest] = useState<MitecoManifest | null>(null);
-  const [stations, setStations] = useState<Station[]>([]);
-  const [loadedProvinces, setLoadedProvinces] = useState(0);
-  const [dataLoading, setDataLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [failedProvinces, setFailedProvinces] = useState<string[]>([]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    async function load() {
-      try {
-        const nextManifest = await loadMitecoManifest(controller.signal);
-        if (controller.signal.aborted) return;
-        setManifest(nextManifest);
-        const { failed } = await loadMitecoStations({
-          manifest: nextManifest,
-          signal: controller.signal,
-          onProvince: (province, completed) => {
-            setStations((current) => [...current, ...province.stations]);
-            setLoadedProvinces(completed);
-          },
-        });
-        if (!controller.signal.aborted) setFailedProvinces(failed);
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : "No se pudieron cargar los precios oficiales.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) setDataLoading(false);
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, []);
+  const {
+    manifest,
+    stations,
+    loadedProvinces,
+    failedProvinces,
+    loadError,
+    loading: dataLoading,
+  } = useFuelData({
+    errorMessage: "No se pudieron cargar los precios oficiales.",
+  });
 
   // --- Viaje y vehículo ---
   const vehicles = useVehicleProfiles();

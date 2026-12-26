@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { pageMetadata } from "@/app/site-metadata";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SkipLink } from "@/components/layout/skip-link";
+import { MapResourceHints } from "@/components/map/map-resource-hints";
 import { RoutePlannerApp } from "@/components/routes/route-planner-app";
 
 export const metadata: Metadata = pageMetadata({
@@ -18,6 +19,7 @@ export const metadata: Metadata = pageMetadata({
 export default function RutasPage() {
   return (
     <div>
+      <MapResourceHints />
       <SkipLink />
       <SiteHeader active="rutas" />
       <RoutePlannerApp />

@@ -12,7 +12,8 @@ import {
   formatRevePriceComponent,
   reveTariffTiming,
   simpleReveEnergyPrice,
-  filterChargingSites,
+  matchChargingSites,
+  sortChargingResults,
   chargerTooltip,
   isChargingKey,
   latestUpdate,
@@ -27,6 +28,15 @@ import {
   type ChargingSiteSummary,
   type ConnectorGroup,
 } from "./charging";
+
+/** Como los muestra la lista: filtrados y ordenados. */
+const filterChargingSites = (
+  ...[sites, filters, userLocation]: Parameters<typeof matchChargingSites>
+) =>
+  sortChargingResults(
+    matchChargingSites(sites, filters, userLocation),
+    userLocation,
+  );
 
 function site(
   id: string,

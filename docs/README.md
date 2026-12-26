@@ -48,6 +48,7 @@ existencia del workflow o del código no acredita una ejecución. REVE sigue des
 
 ## Seguridad, atribución e historial
 
+- [Rendimiento](rendimiento.md): medidas, método y límites.
 - [Cabeceras de seguridad](security-headers.md), [marcas](brand-logos.md) y
   [fuente de interfaz](../src/app/fonts/README.md): políticas y atribuciones vigentes.
 - [Auditoría de seguridad](security-audit.md): informe histórico conservado con sus
