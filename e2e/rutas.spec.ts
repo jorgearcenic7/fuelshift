@@ -37,6 +37,11 @@ async function expandPanel(page: Page, mobile: boolean) {
   await expect(panel(page)).toHaveAttribute("data-snap", "full");
 }
 
+/** Abre un desplegable del viaje: nacen cerrados para no saturar el panel. */
+async function openSection(page: Page, title: RegExp) {
+  await panel(page).locator("summary").filter({ hasText: title }).click();
+}
+
 /** Pulsa en el mapa la parada indicada, centrándola antes en el lienzo. */
 async function clickStopOnMap(page: Page, stationId: string) {
   await expect(page.locator("[data-map-ready=true]")).toBeAttached();
@@ -297,6 +302,7 @@ test.describe("planificador de rutas", () => {
     await expect(stops(page)).toHaveCount(1);
     await expect(panel(page)).toContainText("Itinerario");
     await expect(panel(page)).toContainText("Powered by");
+    await openSection(page, /Depósito y descansos/);
     await expect(
       panel(page).getByRole("img", { name: /Nivel del depósito/ }),
     ).toBeVisible();
@@ -324,6 +330,7 @@ test.describe("planificador de rutas", () => {
     expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
 
     await expandPanel(page, mobile);
+    await openSection(page, /Otras opciones/);
     // Equilibrada por defecto, entre las tres estrategias.
     const strategies = panel(page).getByRole("radio");
     await expect(strategies).toHaveCount(3);
@@ -675,7 +682,14 @@ test.describe("hallazgos de la revisión", () => {
   }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
     await openPlanner(page);
-    await setVehicle(page, SMALL_TANK);
+    // Entre depósito y reserva solo caben 9 L: toda parada baja del umbral de
+    // 10 L y el aviso no depende de los precios del día.
+    await setVehicle(page, {
+      tank: "13",
+      consumption: "4",
+      reserve: "4",
+      percent: "100",
+    });
     await planMadridBarcelona(page);
     await expandPanel(page, mobile);
     const advice = panel(page).locator("[data-small-stop-advice]");
@@ -909,6 +923,7 @@ test.describe("escritorio", () => {
         ).__fuelshiftRouteMap.getCenter(),
       );
     const before = await centre();
+    await openSection(page, /Otras opciones/);
     await panel(page).getByText("Más económica", { exact: true }).click();
     const slider = panel(page).getByRole("slider", {
       name: /Tiempo extra que aceptas/,
@@ -1006,6 +1021,7 @@ test.describe("móvil", () => {
     const handle = page.getByRole("button", { name: /Panel del viaje/ });
     expect((await stableBox(handle)).height).toBeGreaterThanOrEqual(44);
     await expandPanel(page, true);
+    await openSection(page, /Depósito y descansos/);
     const chart = panel(page).getByRole("img", { name: /Nivel del depósito/ });
     await expect(chart).toBeVisible();
     const sizes = await chart.evaluate((svg) =>
