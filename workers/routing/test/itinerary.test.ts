@@ -256,7 +256,11 @@ describe("protección de cuotas con itinerarios", () => {
   }, 30_000);
 
   it("un timeout conserva la reserva completa y el reintento se reserva aparte", async () => {
-    const harness = createHarness({ mode: "hang" });
+    // Plazo corto: se prueba la reserva, no la duración (dos esperas de 8 s).
+    const harness = createHarness({
+      mode: "hang",
+      limits: { providerTimeoutMs: 10 },
+    });
     const response = await harness.send(post("/v1/route", itinerary));
     expect(response.status).toBe(503);
     // Dos intentos (el original y un reintento), cada uno con su reserva de 6.
