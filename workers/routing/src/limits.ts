@@ -76,8 +76,9 @@ export const DEFAULT_LIMITS: RoutingLimits = {
   endpointCredits: { matrix: 1650, routing: 450, autocomplete: 300 },
   maxCreditsPerReservation: 120,
   visitor: {
-    searchesPerMinute: 3,
-    searchesPerDay: 10,
+    // ADR 0022: una planificación con sus dos confirmaciones usa cuatro.
+    searchesPerMinute: 5,
+    searchesPerDay: 15,
     autocompletePerMinute: 20,
     autocompletePerDay: 100,
   },

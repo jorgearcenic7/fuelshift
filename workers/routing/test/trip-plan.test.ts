@@ -1,3 +1,4 @@
+import { DEFAULT_LIMITS } from "../src/limits";
 import { describe, expect, it } from "vitest";
 
 import { withRoutingCache } from "@/data/road-routing/cache";
@@ -92,7 +93,7 @@ describe("planificación de varias paradas a través del Worker", () => {
     });
     expect(validated.geometry!.length).toBeGreaterThan(1);
 
-    // Tres operaciones del visitante: dentro de 3 por minuto y 10 al día.
+    // Tres operaciones del visitante: dentro de 5 por minuto y 15 al día.
     const requests = harness.provider.stats().requests;
     expect(requests.filter((r) => r.startsWith("/v1/routing?"))).toHaveLength(
       2,
@@ -117,8 +118,11 @@ describe("planificación de varias paradas a través del Worker", () => {
     expect(harness.provider.stats().requests).toHaveLength(requests.length);
   });
 
-  it("una validación encadenada en el mismo minuto se rechaza sin coste y se puede repetir después", async () => {
-    const harness = createHarness();
+  it("una validación por encima del límite por minuto se rechaza sin coste y se puede repetir después", async () => {
+    // Límite reducido: con el real caben las dos validaciones del plan.
+    const harness = createHarness({
+      limits: { visitor: { ...DEFAULT_LIMITS.visitor, searchesPerMinute: 3 } },
+    });
     const planner = createTripPlanner(clientFor(harness, "198.51.100.21"));
     const result = await planner.plan(request);
     if (result.status !== "ok") throw new Error(result.status);

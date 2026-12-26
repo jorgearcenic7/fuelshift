@@ -278,7 +278,7 @@ describe("protección de cuotas con itinerarios", () => {
     expect(harness.provider.stats().calls).toBe(1);
   });
 
-  it("los límites actuales por visitante permiten un itinerario completo con su validación", async () => {
+  it("los límites actuales por visitante permiten un itinerario completo con sus dos validaciones", async () => {
     const harness = createHarness();
     const ip = "198.51.100.7";
     const legs = {
@@ -298,26 +298,22 @@ describe("protección de cuotas con itinerarios", () => {
     expect((await harness.send(post("/v1/route", itinerary, ip))).status).toBe(
       200,
     );
-    // Una segunda validación en el mismo minuto supera las 3 operaciones/min.
-    const second = await harness.send(
-      post("/v1/route", { ...itinerary, vias: [zaragoza, lleida] }, ip),
-    );
-    expect(second.status).toBe(429);
+    // Las dos validaciones caben en el mismo minuto; la sexta operación, no.
+    const validate = (vias: (typeof zaragoza)[]) =>
+      harness.send(post("/v1/route", { ...itinerary, vias }, ip));
+    harness.advance(1001);
+    expect((await validate([zaragoza, lleida])).status).toBe(200);
+    expect((await validate([calatayud, lleida])).status).toBe(200);
+    expect((await validate([guadalajara, lleida])).status).toBe(429);
     harness.advance(MINUTE + 1);
-    expect(
-      (
-        await harness.send(
-          post("/v1/route", { ...itinerary, vias: [zaragoza, lleida] }, ip),
-        )
-      ).status,
-    ).toBe(200);
+    expect((await validate([guadalajara, lleida])).status).toBe(200);
   });
 
-  it("10 operaciones al día por visitante: tres planificaciones completas y una validación más", async () => {
+  it("15 operaciones al día por visitante: cinco planificaciones completas", async () => {
     const harness = createHarness();
     const ip = "198.51.100.8";
     let accepted = 0;
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 17; i += 1) {
       const end = {
         latitude: barcelona.latitude,
         longitude: barcelona.longitude - i * 0.01,
@@ -328,7 +324,7 @@ describe("protección de cuotas con itinerarios", () => {
       if (response.status === 200) accepted += 1;
       harness.advance(MINUTE + 1);
     }
-    expect(accepted).toBe(10);
+    expect(accepted).toBe(15);
   });
 });
 
