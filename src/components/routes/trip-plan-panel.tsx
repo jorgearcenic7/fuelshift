@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { BrandMark } from "@/components/map/brand-mark";
 import { AlertIcon, ClockIcon, RouteIcon } from "@/components/map/icons";
-import { APP_ICONS, AppIcon } from "@/components/map/navigation-links";
+import { AppIcon } from "@/components/map/navigation-links";
 import { GeoapifyAttribution } from "@/components/refuel/geoapify-attribution";
 import {
   energyVocabulary,
@@ -1466,8 +1466,8 @@ function NavigationLinks({
   const handoff = describeNavigationHandoff(stops.length);
   const first = stops[0] ?? destination;
   const others = [
-    ["Waze", wazeUrl(first), APP_ICONS.waze],
-    ["Apple Maps", appleMapsDestinationUrl(first), APP_ICONS.apple],
+    ["Waze", wazeUrl(first), "waze"],
+    ["Apple Maps", appleMapsDestinationUrl(first), "apple"],
   ] as const;
   return (
     <section aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
@@ -1486,11 +1486,7 @@ function NavigationLinks({
           handoff.limit ? `${id}-google ${id}-limit` : `${id}-google`
         }
       >
-        {APP_ICONS.google ? (
-          <AppIcon src={APP_ICONS.google} />
-        ) : (
-          <RouteIcon className="size-4" />
-        )}
+        <AppIcon app="google" />
         <span className="optical">Ir con Google Maps</span>
         <span className="sr-only">
           {" "}
@@ -1498,7 +1494,7 @@ function NavigationLinks({
         </span>
       </a>
       <div className="flex gap-2">
-        {others.map(([label, href, icon]) => (
+        {others.map(([label, href, app]) => (
           <a
             key={label}
             className={NAV_SECONDARY}
@@ -1507,7 +1503,7 @@ function NavigationLinks({
             rel="noopener noreferrer"
             aria-describedby={`${id}-waze`}
           >
-            <AppIcon src={icon} />
+            <AppIcon app={app} />
             <span className="optical">{label}</span>
             <span className="sr-only">
               {" "}

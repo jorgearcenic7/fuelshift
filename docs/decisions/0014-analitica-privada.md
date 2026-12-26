@@ -8,6 +8,9 @@ colector y de las variables del build sigue requiriendo autorización expresa; e
 Worker continúa con `ANALYTICS_ENABLED=false`. No amplía la excepción D1 de la ADR
 0013 y no cambia el contrato ni el presupuesto del Worker de rutas (ADR 0007).
 
+La [ADR 0021](0021-medicion-agregada.md) sustituye el aviso y el consentimiento previo del
+colector propio; el de Web Analytics se mantiene.
+
 ## Decisión propuesta
 
 - **Cloudflare Web Analytics (CWA)** para páginas, visitas y rendimiento real.

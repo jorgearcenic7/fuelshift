@@ -72,6 +72,8 @@ export interface Analytics {
     inpMs: number | null;
     cls: number | null;
   }>;
+  /** País de cada visita según el colector propio, sin aceptación previa. */
+  visitCountries: Source<Ranked[]>;
   events: Source<
     { event: string; page: string; detail: string; count: number }[]
   >;

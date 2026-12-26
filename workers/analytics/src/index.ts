@@ -136,13 +136,29 @@ export async function handle(
   if (!events) return reply(400, cors);
   try {
     // Tres etiquetas enumeradas y el recuento. Nunca se leen IP, UA, cookies ni
-    // Referer. Máximo 30 puntos, por debajo de los 250 por invocación. La API
+    // Referer. Máximo 31 puntos, por debajo de los 250 por invocación. La API
     // confirma la aceptación local; Analytics Engine persiste en segundo plano.
     for (const item of events)
       env.ANALYTICS.writeDataPoint({
         blobs: [item.event, item.page, item.detail],
         doubles: [item.count],
       });
+    // El país lo deduce Cloudflare. Va en un punto aparte y solo una vez por
+    // visita, sin página ni relación con el resto del lote.
+    if (events.some(({ event }) => event === "visit_source")) {
+      const { cf } = request as Request & { cf?: { country?: unknown } };
+      const country = cf?.country;
+      env.ANALYTICS.writeDataPoint({
+        blobs: [
+          "visit_country",
+          "otra",
+          typeof country === "string" && /^[A-Z]{2}$/.test(country)
+            ? country
+            : "XX",
+        ],
+        doubles: [1],
+      });
+    }
   } catch {
     return reply(503, cors);
   }

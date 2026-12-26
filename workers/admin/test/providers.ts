@@ -139,9 +139,21 @@ export async function providers(now: number) {
       }
       return Response.json({ data: { viewer: { accounts: [{ rows }] } } });
     }
+    if (
+      url.pathname.endsWith("/analytics_engine/sql") &&
+      String(init?.body).includes("blob3 AS country")
+    )
+      return Response.json({
+        data: [
+          { country: "ES", count: "90" },
+          { country: "XX", count: 3 },
+        ],
+      });
     if (url.pathname.endsWith("/analytics_engine/sql"))
       return Response.json({
         data: [
+          { event: "visit_source", page: "mapa", detail: "google", count: 40 },
+          { event: "visit_device", page: "mapa", detail: "mobile", count: 70 },
           { event: "filter_used", page: "mapa", detail: "fuel", count: "68" },
           {
             event: "plan_completed",

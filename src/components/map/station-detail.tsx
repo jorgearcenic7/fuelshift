@@ -26,6 +26,8 @@ import { InstallationActions } from "./installation-actions";
 import { NavigationLinks } from "./navigation-links";
 import { OpenNowBadge } from "./open-now-badge";
 import { HEAT_GRADIENT_CSS } from "./price-heatmap-layer";
+import { PriceDates } from "./price-dates";
+import type { MitecoManifest } from "@/data/miteco";
 import { StationPriceChart } from "./station-price-chart";
 
 // Ficha de una estación: tótem con todos sus precios, posición en la escala
@@ -74,6 +76,7 @@ function describeScalePosition(
 
 export function StationDetail({
   station,
+  manifest,
   fuel,
   userLocation,
   rankPosition,
@@ -84,6 +87,7 @@ export function StationDetail({
   onClose,
 }: {
   station: Station;
+  manifest?: MitecoManifest | null;
   fuel: FuelCode;
   userLocation: Coordinates | null;
   rankPosition: number | null;
@@ -337,15 +341,12 @@ export function StationDetail({
         </div>
       </dl>
 
-      <p className="text-muted text-[0.75rem] leading-[1.125rem]">
-        MITECO comunica una fecha global del conjunto, no una fecha individual
-        para esta estación o cada precio.
-      </p>
+      {manifest && <PriceDates manifest={manifest} />}
       <FeedbackLink
         className="self-start"
         options={{ category: "data-error", stationId: station.id }}
       >
-        ¿Precio incorrecto? Avísanos
+        Reportar un problema
       </FeedbackLink>
     </div>
   );

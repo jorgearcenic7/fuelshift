@@ -26,6 +26,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0018](0018-paginas-municipios.md)               | Páginas estáticas por provincia y municipio                             | Propuesta             |
 | [0019](0019-historico-por-estacion.md)           | Histórico de 90 días por gasolinera                                     | Aceptada              |
 | [0020](0020-panel-administracion.md)             | Panel privado de administración, Access y operación de sugerencias      | Propuesta             |
+| [0021](0021-medicion-agregada.md)                | Recuento propio por defecto, sin aviso, y rechazo desde Privacidad      | Propuesta             |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
 registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)

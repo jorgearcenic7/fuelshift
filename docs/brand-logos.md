@@ -103,3 +103,22 @@ marca y la autorización de uso.
 
 Las pruebas de `src/domain/brands.test.ts` fallan si un logotipo registrado no existe, si hay
 archivos en `public/brands/` sin registrar o si un archivo no figura en este documento.
+
+## Aplicaciones de navegación
+
+Las fichas y el planificador enlazan a las aplicaciones por su nombre y usan pictogramas propios (ubicación, coche y mapa). Los logotipos
+requieren una autorización específica. Revisión de las condiciones oficiales el
+26 de diciembre de 2026.
+
+- **Google Maps.** [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)
+  permite enlaces de texto y botones. Para el [icono de producto](https://about.google/brand-resource-center/brand-elements/#product-icons)
+  Google remite a Partner Marketing Hub para obtener el recurso vigente y solicitar permiso.
+- **Waze.** La [documentación de enlaces](https://developers.google.com/waze/deeplinks)
+  explica cómo abrir un destino. El [formulario de marca](https://support.google.com/waze/contact/waze_brand_requests)
+  contempla por separado el logotipo y el icono. Se requiere aprobación del uso previsto.
+- **Apple Maps.** Las [directrices de Apple](https://www.apple.com/legal/intellectual-property/guidelinesfor3rdparties.html)
+  exigen una licencia expresa por escrito para usar sus símbolos, logotipos e iconos en sitios web.
+
+Antes de incorporar un recurso, registrar aquí la fuente, la autorización, el alcance,
+los tamaños permitidos y las condiciones de presentación. Conservar el original en
+`public/brands/navegacion/` y vincularlo desde `src/components/map/navigation-links.tsx`.

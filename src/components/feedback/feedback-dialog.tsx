@@ -34,6 +34,7 @@ import {
   type FeedbackContext,
   type FeedbackSubmission,
 } from "@/domain/feedback";
+import { isChargingKey } from "@/domain/charging";
 import { PRIVACY_CONTROLLER } from "@/domain/privacy-controller";
 import { CloseIcon } from "@/components/map/icons";
 import { FeedbackSendError } from "@/data/feedback-client";
@@ -79,6 +80,16 @@ function trapFocus(event: KeyboardEvent<HTMLDialogElement>) {
   }
 }
 
+/** «Problema con un cargador» solo tiene sentido en puntos de recarga. */
+const reportReasons = (stationId: string | null) => [
+  "Precio incorrecto",
+  "Horario incorrecto",
+  "Instalación cerrada",
+  "Ubicación incorrecta",
+  ...(isChargingKey(stationId) ? ["Problema con un cargador"] : []),
+  "Otros",
+];
+
 export function FeedbackForm({
   context,
   initialCategory = "idea",
@@ -96,6 +107,8 @@ export function FeedbackForm({
   titleId: string;
 }) {
   const id = useId();
+  const report = initialCategory === "data-error" && context.stationId !== null;
+  const [reason, setReason] = useState("Precio incorrecto");
   const [category, setCategory] = useState<FeedbackCategory>(initialCategory);
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
@@ -184,7 +197,11 @@ export function FeedbackForm({
           message,
           email,
           emailConsent,
-          context: includeContext ? context : null,
+          context: report
+            ? { ...context, filters: ["Incidencia: " + reason] }
+            : includeContext
+              ? context
+              : null,
           turnstileToken,
         }),
         website: honeypotRef.current?.value ?? "",
@@ -235,26 +252,45 @@ export function FeedbackForm({
       aria-labelledby={titleId}
       aria-busy={sending}
     >
-      <fieldset className="flex flex-col gap-2">
-        <legend className="text-muted mb-1.5 text-[0.75rem] font-bold">
-          Tipo
-        </legend>
-        <div className="flex flex-wrap gap-2">
-          {FEEDBACK_CATEGORIES.map((value) => (
-            <label key={value} className="chip-option">
-              <input
-                type="radio"
-                name={`${id}-category`}
-                value={value}
-                checked={category === value}
-                onChange={() => setCategory(value)}
-                className="sr-only"
-              />
-              <span>{FEEDBACK_CATEGORY_LABELS[value]}</span>
-            </label>
-          ))}
+      {report ? (
+        <div>
+          <label className="text-sm font-bold" htmlFor={id + "-reason"}>
+            Problema en la instalación
+          </label>
+          <select
+            className="control mt-1"
+            id={id + "-reason"}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            disabled={sending}
+          >
+            {reportReasons(context.stationId).map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </select>
         </div>
-      </fieldset>
+      ) : (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-muted mb-1.5 text-[0.75rem] font-bold">
+            Tipo
+          </legend>
+          <div className="flex flex-wrap gap-2">
+            {FEEDBACK_CATEGORIES.map((value) => (
+              <label key={value} className="chip-option">
+                <input
+                  type="radio"
+                  name={`${id}-category`}
+                  value={value}
+                  checked={category === value}
+                  onChange={() => setCategory(value)}
+                  className="sr-only"
+                />
+                <span>{FEEDBACK_CATEGORY_LABELS[value]}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
 
       <div>
         <label
@@ -328,18 +364,29 @@ export function FeedbackForm({
       </div>
 
       <div className="bg-mist rounded-xl px-3.5 py-3">
-        <label className="text-ink flex items-center gap-2 text-[0.875rem] font-bold">
-          <input
-            type="checkbox"
-            checked={includeContext}
-            onChange={(event) => setIncludeContext(event.target.checked)}
-          />
-          Incluir el contexto de la página
-        </label>
+        {report ? (
+          <p className="text-sm font-bold">
+            El reporte incluye el identificador de la instalación. Lo revisamos
+            a mano y no modifica los datos oficiales.
+          </p>
+        ) : (
+          <label className="text-ink flex items-center gap-2 text-[0.875rem] font-bold">
+            <input
+              type="checkbox"
+              checked={includeContext}
+              onChange={(event) => setIncludeContext(event.target.checked)}
+            />
+            Incluir el contexto de la página
+          </label>
+        )}
         <dl
           className={`mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.8125rem] ${includeContext ? "text-ink-2" : "text-muted line-through"}`}
         >
-          {describeContext(context).map(({ label, value }) => (
+          {describeContext(
+            report
+              ? { ...context, filters: ["Incidencia: " + reason] }
+              : context,
+          ).map(({ label, value }) => (
             <div key={label} className="contents">
               <dt className="font-bold">{label}</dt>
               <dd className="break-words">{value}</dd>

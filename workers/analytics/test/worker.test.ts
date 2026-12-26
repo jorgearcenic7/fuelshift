@@ -156,6 +156,28 @@ describe("Contrato y privacidad de eventos", () => {
   });
 
   it.each([
+    ["ES", "ES"],
+    ["Madrid", "XX"],
+    [undefined, "XX"],
+  ])(
+    "anota el país %s aparte y solo en visitas nuevas",
+    async (country, code) => {
+      const { env, writeDataPoint } = configured();
+      const visit = { event: "visit_source", page: "rutas", detail: "google" };
+      const input = request(batchOf({ ...visit, count: 1 }));
+      Object.defineProperty(input, "cf", {
+        value: { country, city: "Privada" },
+      });
+      expect((await handle(input, env)).status).toBe(204);
+      expect(writeDataPoint.mock.calls.map(([point]) => point.blobs)).toEqual([
+        ["visit_source", "rutas", "google"],
+        ["visit_country", "otra", code],
+      ]);
+    },
+  );
+
+  it.each([
+    batchOf({ ...EVENT, count: 1, event: "visit_country", detail: "ES" }),
     batchOf({ ...EVENT, count: 1, address: "una dirección" }),
     batchOf({ ...EVENT, count: 1, coordinates: [40, -3] }),
     batchOf({ ...EVENT, count: 1, timestamp: Date.now() }),

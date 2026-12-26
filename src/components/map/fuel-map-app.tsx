@@ -123,6 +123,7 @@ import { PriceHeatmapLegend } from "./price-heatmap-legend";
 import { StationColorLegend } from "./station-color-legend";
 import { StationDetail } from "./station-detail";
 import { OverlapChooser, type OverlapItem } from "./overlap-chooser";
+import { RecentSearches, useRecentSearches } from "./recent-searches";
 import { SearchSuggestions } from "./search-suggestions";
 import { StationMap } from "./station-map";
 import { useChargingData } from "./use-charging-data";
@@ -299,6 +300,7 @@ export function FuelMapApp({
   // El botón pulsado responde al momento; lista, ranking y mapa cambian juntos
   // en una transición, sin bloquear la pulsación.
   const [fuelChoice, setFuelChoice] = useState<FuelCode>(fuel);
+  const recent = useRecentSearches();
   const [search, setSearch] = useState("");
   // Escribir no espera al filtrado: resultados, mapa y ranking siguen al texto
   // en un render diferido que cada nueva letra sustituye.
@@ -794,6 +796,7 @@ export function FuelMapApp({
       setPlaceStatus(`Filtro aplicado: operador ${suggestion.label}.`);
       return;
     }
+    recent.remember(suggestion.label);
     const bounds = suggestion.bounds!;
     setFlyTo((previous) => ({
       location: {
@@ -1013,6 +1016,7 @@ export function FuelMapApp({
   }
 
   function goToPlace(place: AddressSuggestion) {
+    recent.remember(search);
     setFlyTo((previous) => ({
       location: place.location,
       nonce: (previous?.nonce ?? 0) + 1,
@@ -1494,6 +1498,15 @@ export function FuelMapApp({
                   {placeStatus ??
                     "Filtra al escribir por marca, dirección, municipio, provincia o código postal. Intro o «Buscar» consulta además direcciones en un servicio externo."}
                 </p>
+                {!search.trim() && (
+                  <RecentSearches
+                    recent={recent}
+                    onRepeat={(value) => {
+                      invalidatePlaces();
+                      setSearch(value);
+                    }}
+                  />
+                )}
                 <SearchSuggestions
                   suggestions={
                     search.trim().length >= 2 && deferredSearch === search
@@ -2193,6 +2206,7 @@ export function FuelMapApp({
               ) : detailStation ? (
                 <StationDetail
                   station={detailStation}
+                  manifest={manifest}
                   fuel={fuel}
                   userLocation={userLocation}
                   rankPosition={rankPositions.get(detailStation.id) ?? null}

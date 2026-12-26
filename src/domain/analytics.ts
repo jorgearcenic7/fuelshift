@@ -8,6 +8,9 @@ const ANALYTICS_PAGES = [
 ] as const;
 export const ANALYTICS_DETAILS = {
   page_view: ["shown"],
+  // Una vez por visita y por separado: nunca se cruzan entre sí (ADR 0021).
+  visit_source: ["direct", "google", "search", "social", "other"],
+  visit_device: ["mobile", "tablet", "desktop"],
   filter_used: [
     "fuel",
     "brand",

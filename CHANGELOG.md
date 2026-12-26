@@ -7,6 +7,17 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (privacidad y mapa)
+
+- Sin aviso flotante de analítica: el recuento propio, agregado y sin identificadores, funciona
+  por defecto y se puede rechazar en Privacidad. Incluye país, tipo de dispositivo y procedencia. Cloudflare Web Analytics sigue requiriendo
+  aceptación. Los rechazos anteriores se conservan ([ADR 0021](docs/decisions/0021-medicion-agregada.md)).
+- Pictogramas propios a color para Google Maps, Waze y Apple Maps, sin usar sus logotipos.
+- Búsquedas recientes guardadas solo en el navegador, sin coordenadas, con borrado individual y total.
+- «Reportar un problema» en las fichas de gasolineras y cargadores, con motivo e identificador.
+- Las fichas distinguen comunicación a MITECO, consulta y publicación. El histórico por estación
+  permite ver 7, 14, 21, 28 y 90 días sin rellenar huecos.
+
 ### Rendimiento (apertura y paso entre pantallas)
 
 - El mapa se abre antes: los datos se piden desde el HTML, las provincias se descargan a la vez

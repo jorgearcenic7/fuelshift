@@ -14,15 +14,15 @@ Engine estima recuentos con `_sample_interval * double1`. Los periodos son de
 24 horas, 7 y 30 días. Los datos pueden ser parciales por consentimiento,
 DNT/GPC, retención, muestreo o por disponibilidad de cada consulta.
 
-**Consentimiento previo.** Con cualquiera de los dos servicios configurados, la web
-muestra el aviso propio «Analítica opcional» y no carga Web Analytics ni envía
-eventos hasta que se pulsa «Aceptar». «Preferencias de analítica» (pie y
-`/privacidad`) permite cambiar o retirar la elección; DNT/GPC impiden medir. Al
-activar, comprobarlo en producción: sin aceptar, ninguna petición a
-`static.cloudflareinsights.com` ni al colector; tras aceptar, ambas; tras
-retirar, la página se recarga sola si CWA estaba cargado y no sale ninguna
-petición nueva, tampoco desde otras pestañas abiertas. Una ausencia de datos puede
-deberse a que nadie acepta: no interpretarla como falta de uso.
+**Medición por defecto ([ADR 0021](decisions/0021-medicion-agregada.md)).** No hay aviso. El
+colector propio cuenta salvo rechazo, DNT o GPC. Web Analytics solo se carga tras pulsar
+«Aceptar» en `/privacidad`. Comprobarlo en producción: sin elegir, peticiones al colector y
+ninguna a `static.cloudflareinsights.com`; tras aceptar, ambas; tras rechazar, ninguna, tampoco
+desde otras pestañas abiertas. El panel mostrará muchas menos visitas en Web Analytics que en el
+colector: no son cifras comparables.
+
+**Orden de despliegue al ampliar el catálogo:** panel, colector y, por último, la web. Un colector
+antiguo rechaza el lote entero si trae un evento que no conoce, y un panel antiguo no puede leerlo.
 
 ## Cloudflare Web Analytics
 

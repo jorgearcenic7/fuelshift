@@ -201,24 +201,28 @@ export async function analytics(
       cls: metric(q.cls, 1),
     };
   });
-  const events = source(async () => {
+  async function engine(select: string, where: string, limit: number) {
     if (!id(env.CF_ACCOUNT_ID) || !env.EVENTS_READ_TOKEN)
       throw new SourceError("Falta configurar la lectura de Analytics Engine.");
-    // El catálogo limita las combinaciones a menos de 150, incluso con las cinco páginas.
-    const sql =
-      "SELECT blob1 AS event, blob2 AS page, blob3 AS detail, SUM(_sample_interval * double1) AS count FROM fuelshift_events WHERE timestamp >= NOW() - INTERVAL '" +
-      periodDays[period] +
-      "' DAY GROUP BY blob1, blob2, blob3 ORDER BY count DESC LIMIT 200 FORMAT JSON";
     const body = await post(
       network,
       cf + "/accounts/" + env.CF_ACCOUNT_ID + "/analytics_engine/sql",
       env.EVENTS_READ_TOKEN,
-      sql,
+      `SELECT ${select}, SUM(_sample_interval * double1) AS count FROM fuelshift_events WHERE timestamp >= NOW() - INTERVAL '${periodDays[period]}' DAY AND ${where} ORDER BY count DESC LIMIT ${limit} FORMAT JSON`,
       "text/plain",
     );
-    if (!record(body) || !Array.isArray(body.data) || body.data.length > 200)
+    if (!record(body) || !Array.isArray(body.data) || body.data.length > limit)
       bad();
-    return body.data.map((r: unknown) => {
+    return body.data as unknown[];
+  }
+  const events = source(async () => {
+    // El catálogo limita las combinaciones a menos de 200, incluso con las cinco páginas.
+    const rows = await engine(
+      "blob1 AS event, blob2 AS page, blob3 AS detail",
+      "blob1 != 'visit_country' GROUP BY blob1, blob2, blob3",
+      250,
+    );
+    return rows.map((r) => {
       if (!record(r)) bad();
       const event = parseAnalyticsEvent({
         event: r.event,
@@ -229,6 +233,23 @@ export async function analytics(
       return { ...event, count: count(r.count) };
     });
   });
+  const visitCountries = () =>
+    source(async (): Promise<Ranked[]> => {
+      const rows = await engine(
+        "blob3 AS country",
+        "blob1 = 'visit_country' GROUP BY blob3",
+        10,
+      );
+      return rows.map((r) => {
+        if (
+          !record(r) ||
+          typeof r.country !== "string" ||
+          !/^[A-Z]{2}$/.test(r.country)
+        )
+          bad();
+        return { label: r.country, value: count(r.count) };
+      });
+    });
   // Mantener margen bajo el límite de seis conexiones pendientes de Workers.
   const [t, p, c, v, e] = await Promise.all([
     traffic,
@@ -237,10 +258,11 @@ export async function analytics(
     vitals,
     events,
   ]);
-  const [d, b, r] = await Promise.all([
+  const [d, b, r, vc] = await Promise.all([
     rank("devices"),
     rank("browsers"),
     rank("referrers"),
+    visitCountries(),
   ]);
   return {
     period,
@@ -252,6 +274,7 @@ export async function analytics(
     browsers: b,
     referrers: r,
     vitals: v,
+    visitCountries: vc,
     events: e,
   };
 }

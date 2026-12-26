@@ -91,6 +91,11 @@ const RETENTION: readonly (readonly [string, string, string])[] = [
     "Hasta que los elimines o borres los datos del sitio. No se envían a ningún servicio",
   ],
   [
+    "Hasta seis búsquedas geográficas seleccionadas, sin coordenadas",
+    "Tu navegador (almacenamiento local, «fuelshift:lugares:v1»)",
+    "Hasta que las borres en el mapa o se sustituyan. Solo al pedir una búsqueda externa se envía el texto al servicio de direcciones",
+  ],
+  [
     "Favoritos: identificadores públicos de las gasolineras y puntos de recarga que guardas, sin fechas ni identificador tuyo",
     "Tu navegador (almacenamiento local, «fuelshift.favoritos»)",
     "Hasta que los quites o borres los datos del sitio. No se envían a ningún servicio",
@@ -167,7 +172,7 @@ export default function PrivacidadPage() {
             : " No usa cookies."}
           {!analyticsEnabled && " No carga herramientas de analítica."}
           {analyticsEnabled &&
-            " La analítica descrita más abajo solo se activa si la aceptas y no utiliza cookies ni identificadores de usuario."}{" "}
+            " La medición descrita más abajo es agregada, no utiliza cookies ni identificadores de usuario y puedes rechazarla."}{" "}
           La mayoría de funciones se ejecutan en tu navegador con datos públicos
           de MITECO. Aquí se explican los pocos datos personales que se tratan y
           quién los recibe.
@@ -224,35 +229,50 @@ export default function PrivacidadPage() {
                 un catálogo cerrado (acción, sección de la web y categoría) y
                 cuántas veces se repitió cada combinación en un mismo envío.
                 Permite contar filtros, búsquedas sin resultados, planes
-                calculados, estrategias y errores funcionales. No envía
-                direcciones, coordenadas, texto de búsquedas, importes,
-                mensajes, correos, identificadores ni trazas de errores. No lee
-                ni conserva IP, agente de usuario o cookies en el código de
-                analítica. Cloudflare recibe la IP al transportar la petición,
-                como en cualquier servicio web. Estos datos se conservan tres
-                meses en Analytics Engine y pueden procesarse fuera de la UE. No
-                permiten contar personas únicas ni reconstruir trayectos.
+                calculados, estrategias y errores funcionales. También cuenta,
+                por separado y una vez por visita, el país que deduce
+                Cloudflare, el tipo de dispositivo (móvil, tableta u ordenador)
+                y la clase de procedencia (directa, buscador, red social u otra
+                web), sin la dirección de origen. No envía direcciones,
+                coordenadas, texto de búsquedas, importes, mensajes, correos,
+                identificadores ni trazas de errores. No lee ni conserva IP,
+                agente de usuario o cookies en el código de analítica.
+                Cloudflare recibe la IP al transportar la petición, como en
+                cualquier servicio web. Estos datos se conservan tres meses en
+                Analytics Engine y pueden procesarse fuera de la UE. No permiten
+                contar personas únicas ni reconstruir trayectos.
               </p>
             ) : null}
             <p>
-              Nada de esto se carga ni se envía hasta que lo aceptas en el aviso
-              compacto de analítica, que ofrece «Aceptar» y «Rechazar» por igual
-              y no impide usar el mapa. Si no eliges o rechazas, no se mide nada
-              y la web funciona igual. Si tu navegador envía Do Not Track o
-              Global Privacy Control, no te preguntamos y no medimos. Tu
-              elección se guarda en el almacenamiento local de este navegador,
-              sin identificador, durante 24 meses como máximo.
-            </p>
-            <p>
               La finalidad es conocer el uso y el funcionamiento de la
-              aplicación de forma agregada, sin perfiles individuales. La base
-              jurídica es tu consentimiento (art. 22.2 LSSI y art. 6.1.a RGPD).
-              Puedes retirarlo en cualquier momento, con la misma facilidad con
-              que lo diste: <AnalyticsPreferencesButton showStatus /> Al
-              retirarlo se detiene también en las demás pestañas abiertas y, si
-              Web Analytics estaba cargado, la página se recarga para detenerlo.
-              Las mediciones están limitadas y pueden ser estimaciones.
+              aplicación de forma agregada, sin perfiles individuales. No
+              cruzamos estos datos ni los usamos para publicidad.
             </p>
+            {eventsEnabled ? (
+              <p>
+                El recuento de FuelShift está activo sin pedirte permiso. Es
+                medición de audiencia limitada a estadísticas agregadas, con
+                base en el interés legítimo en conocer y mejorar el servicio
+                (art. 6.1.f RGPD). Puedes oponerte en cualquier momento con
+                «Rechazar».
+              </p>
+            ) : null}
+            {webAnalyticsEnabled ? (
+              <p>
+                Cloudflare Web Analytics solo se carga si pulsas «Aceptar». Su
+                base jurídica es tu consentimiento (art. 22.2 LSSI y art. 6.1.a
+                RGPD) y puedes retirarlo con la misma facilidad.
+              </p>
+            ) : null}
+            <p>
+              Si rechazas, se detiene toda la medición, también en las demás
+              pestañas abiertas, y la web funciona igual; si Web Analytics
+              estaba cargado, la página se recarga. Si tu navegador envía Do Not
+              Track o Global Privacy Control, no medimos nada. Tu elección se
+              guarda en este navegador, sin identificador, durante 24 meses como
+              máximo. Las mediciones están limitadas y pueden ser estimaciones.
+            </p>
+            <AnalyticsPreferencesButton showStatus />
           </Section>
         ) : null}
 
@@ -261,14 +281,16 @@ export default function PrivacidadPage() {
             <p>
               El formulario envía el tipo, mensaje y contexto que muestra antes
               de enviar. No incluyas datos personales innecesarios. No enviamos
-              tu ubicación ni el texto buscado como contexto. La finalidad es
-              revisar tu sugerencia, con base en el interés legítimo en mejorar
-              el servicio (art. 6.1.f RGPD). El correo es opcional: solo lo
-              guardamos si marcas la casilla que autoriza a usarlo para
-              responderte (consentimiento, art. 6.1.a RGPD), y puedes enviar la
-              sugerencia sin él. Puedes retirar ese consentimiento escribiendo
-              al responsable. El seudónimo de red se basa en el interés legítimo
-              en proteger el formulario frente a abusos (art. 6.1.f RGPD).
+              tu ubicación ni el texto buscado como contexto. Un reporte desde
+              una ficha incluye siempre el motivo y el identificador público de
+              esa instalación. La finalidad es revisar tu sugerencia, con base
+              en el interés legítimo en mejorar el servicio (art. 6.1.f RGPD).
+              El correo es opcional: solo lo guardamos si marcas la casilla que
+              autoriza a usarlo para responderte (consentimiento, art. 6.1.a
+              RGPD), y puedes enviar la sugerencia sin él. Puedes retirar ese
+              consentimiento escribiendo al responsable. El seudónimo de red se
+              basa en el interés legítimo en proteger el formulario frente a
+              abusos (art. 6.1.f RGPD).
             </p>
             <p>
               Cloudflare aloja el Worker y D1 como encargado del tratamiento. La

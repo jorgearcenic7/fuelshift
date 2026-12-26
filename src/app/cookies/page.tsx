@@ -26,12 +26,14 @@ export default function CookiesPage() {
     >
       <LegalSection id="local" title="Qué se guarda en tu navegador">
         <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Hasta seis búsquedas geográficas seleccionadas, sin coordenadas.
+            Puedes borrarlas en el mapa.
+          </li>
           <li>Tus favoritos de gasolineras y puntos de recarga.</li>
           <li>Los perfiles de vehículo de Rutas y su perfil elegido.</li>
           <li>Los valores que cambias en el Comparador.</li>
-          <li>
-            Tu decisión sobre la analítica opcional, si la web te la pregunta.
-          </li>
+          <li>Tu decisión sobre la analítica opcional, si eliges guardarla.</li>
         </ul>
         <p>
           Son necesarios para la función que usas o los creas tú. El detalle de
@@ -47,14 +49,15 @@ export default function CookiesPage() {
         <p>
           Al enviar una sugerencia, Cloudflare Turnstile guarda un dato técnico
           en el almacenamiento local de challenges.cloudflare.com para comprobar
-          que no eres un robot. La analítica de Cloudflare solo se activa si la
-          aceptas y no usa cookies.
+          que no eres un robot. El recuento de uso de FuelShift no usa cookies
+          ni guarda nada en tu navegador. Cloudflare Web Analytics solo se
+          activa si la aceptas y tampoco usa cookies.
         </p>
       </LegalSection>
 
       <LegalSection id="borrar" title="Cómo cambiarlo o borrarlo">
         <p>
-          Puedes cambiar tu decisión sobre la analítica cuando quieras. Para
+          Puedes rechazar toda la medición en Privacidad cuando quieras. Para
           borrar todo lo demás, elimina los datos de este sitio desde la
           configuración de tu navegador.
         </p>

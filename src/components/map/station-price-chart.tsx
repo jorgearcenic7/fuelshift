@@ -12,6 +12,7 @@ import {
   type StationHistory,
   type StationHistoryFuel,
 } from "@/data/station-history";
+import { PERIODS, stationWindow } from "@/domain/station-period";
 import type { FuelCode } from "@/domain/stations";
 
 const WIDTH = 300;
@@ -37,6 +38,7 @@ export function StationPriceChart({
   provinceId: string;
   fuel: FuelCode;
 }) {
+  const [period, setPeriod] = useState<number>(90);
   const [history, setHistory] = useState<
     { province: string; value: StationHistory | null } | undefined
   >();
@@ -52,20 +54,51 @@ export function StationPriceChart({
 
   if (!(STATION_HISTORY_FUELS as readonly string[]).includes(fuel)) return null;
   if (!history || history.province !== provinceId) return null;
-  const series = history.value?.series(stationId, fuel as StationHistoryFuel);
-  const dates = history.value?.dates ?? [];
-  const points = (series ?? [])
-    .map((price, index) => ({ price, date: dates[index]! }))
-    .filter(
-      (point): point is { price: number; date: string } => point.price !== null,
+  if (history.value === null)
+    return (
+      <p role="status" className="text-muted mt-3 text-sm">
+        El histórico de esta zona no está disponible ahora.
+      </p>
     );
-
+  const series = history.value.series(stationId, fuel as StationHistoryFuel);
+  const dates = history.value.dates;
+  const points = stationWindow(dates, series ?? [], period);
+  const controls = (
+    <fieldset className="mt-3">
+      <legend className="text-ink text-sm font-bold">
+        Precio de esta estación
+      </legend>
+      <div className="flex flex-wrap gap-1">
+        {PERIODS.map((days) => (
+          <button
+            key={days}
+            type="button"
+            className="press aria-pressed:bg-night text-ink-2 min-h-11 rounded-xl px-2 text-xs font-bold aria-pressed:text-white"
+            aria-pressed={days === period}
+            onClick={() => setPeriod(days)}
+          >
+            {days} días
+          </button>
+        ))}
+      </div>
+      {dates.length > 0 && (
+        <p className="text-muted text-xs">
+          Hasta el {shortDate(dates.at(-1)!)} · {points.length} de {period} días
+          con datos
+        </p>
+      )}
+    </fieldset>
+  );
   if (points.length < 2) {
     return (
-      <p className="text-muted mt-3 text-[0.8125rem] leading-5">
-        La gráfica de precio de esta gasolinera se completa día a día (
-        {points.length} de 90 días guardados).
-      </p>
+      <>
+        {controls}
+        <p role="status" className="text-muted mt-2 text-sm">
+          {points.length
+            ? "Solo hay una observación en este periodo."
+            : "Sin observaciones para este periodo."}
+        </p>
+      </>
     );
   }
 
@@ -73,12 +106,16 @@ export function StationPriceChart({
   const min = Math.min(...prices);
   const max = Math.max(...prices);
   const span = max - min || 0.001;
-  const x = (index: number) =>
-    PAD + (index * (WIDTH - 2 * PAD)) / (points.length - 1);
+  const x = (age: number) =>
+    PAD + ((period - 1 - age) * (WIDTH - 2 * PAD)) / (period - 1);
   const y = (price: number) =>
     PAD + ((max - price) * (HEIGHT - 2 * PAD)) / span;
+  // Los huecos interrumpen la línea; un dato aislado sigue siendo visible.
   const line = points
-    .map(({ price }, index) => `${x(index).toFixed(1)},${y(price).toFixed(1)}`)
+    .map(({ price, age }, index) => {
+      const command = points[index - 1]?.age === age + 1 ? "L" : "M";
+      return command + x(age).toFixed(1) + "," + y(price).toFixed(1);
+    })
     .join(" ");
   const lowest = points.find(({ price }) => price === min)!;
   const highest = points.find(({ price }) => price === max)!;
@@ -86,9 +123,7 @@ export function StationPriceChart({
 
   return (
     <figure className="station-chart mt-4">
-      <figcaption className="text-ink text-[0.875rem] font-extrabold">
-        Precio en los últimos {points.length} días
-      </figcaption>
+      <figcaption>{controls}</figcaption>
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         className="mt-2 h-[5.25rem] w-full"
@@ -103,19 +138,22 @@ export function StationPriceChart({
           stroke="var(--line)"
           strokeDasharray="3 4"
         />
-        <polyline
-          points={line}
+        <path
+          d={line}
           fill="none"
           stroke="var(--accent)"
           strokeWidth="2"
           strokeLinejoin="round"
         />
-        <circle
-          cx={x(points.length - 1)}
-          cy={y(last.price)}
-          r="3.5"
-          fill="var(--accent)"
-        />
+        {points.map(({ date, age, price }) => (
+          <circle
+            key={date}
+            cx={x(age)}
+            cy={y(price)}
+            r={date === last.date ? 3.5 : 1.5}
+            fill="var(--accent)"
+          />
+        ))}
       </svg>
       <div className="num mt-1 flex justify-between text-[0.75rem]">
         <span className="text-positive-strong font-bold">

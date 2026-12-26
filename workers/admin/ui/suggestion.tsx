@@ -35,7 +35,11 @@ function ContextValue({ text }: { text: string }) {
           <dd>{c.view}</dd>
         </div>
         <div>
-          <dt>Filtros</dt>
+          <dt>
+            {c.filters.some((f: string) => f.startsWith("Incidencia: "))
+              ? "Reporte"
+              : "Filtros"}
+          </dt>
           <dd>{c.filters.length ? c.filters.join(" · ") : "Sin filtros"}</dd>
         </div>
         {c.stationId && (

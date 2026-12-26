@@ -29,6 +29,7 @@ import { formatRetrievedAt } from "@/lib/format";
 
 import { AlertIcon, BoltIcon, ClockIcon, CloseIcon, PinIcon } from "./icons";
 import { InstallationActions } from "./installation-actions";
+import { FeedbackLink } from "@/components/feedback/feedback-triggers";
 import { NavigationLinks } from "./navigation-links";
 
 // Ficha de un emplazamiento de recarga. Lo esencial (operador, potencia,
@@ -398,6 +399,12 @@ export function ChargingDetail({
       />
 
       <NavigationLinks destination={site.location} origin={userLocation} />
+      <FeedbackLink
+        className="self-start"
+        options={{ category: "data-error", stationId: chargingKey(site.id) }}
+      >
+        Reportar un problema
+      </FeedbackLink>
 
       <dl className="text-ink-2 flex flex-col gap-2.5 text-[0.875rem] leading-5">
         <div className="flex gap-2.5">

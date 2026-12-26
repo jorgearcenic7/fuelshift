@@ -40,38 +40,36 @@ describe("estado del consentimiento de analítica", () => {
     const { consent, storage } = store({ configured: false });
     expect(consent.get()).toBe("off");
     consent.choose("granted");
-    consent.openPanel();
     expect(consent.granted()).toBe(false);
-    expect(consent.isPanelOpen()).toBe(false);
     expect(storage?.data.size).toBe(0);
   });
 
   it("con DNT o GPC no pregunta, no guarda y no mide", () => {
     const { consent, storage } = store({ signal: true });
     expect(consent.get()).toBe("signal");
+    expect(consent.countable()).toBe(false);
     consent.choose("granted");
     expect(consent.granted()).toBe(false);
     expect(storage?.data.size).toBe(0);
   });
 
-  it("no mide hasta aceptar; aceptar y retirar es igual de sencillo", () => {
+  it("cuenta por defecto, pero Web Analytics espera a aceptar; rechazar detiene todo", () => {
     const { consent, storage } = store();
     const listener = vi.fn();
     consent.subscribe(listener);
     expect(consent.get()).toBe("unknown");
+    expect(consent.countable()).toBe(true);
     expect(consent.granted()).toBe(false);
 
     consent.choose("granted");
     expect(consent.granted()).toBe(true);
     expect(storage?.data.get(ANALYTICS_CONSENT_KEY)).toContain('"granted"');
 
-    consent.openPanel();
-    expect(consent.isPanelOpen()).toBe(true);
     consent.choose("denied");
     expect(consent.granted()).toBe(false);
-    expect(consent.isPanelOpen()).toBe(false);
+    expect(consent.countable()).toBe(false);
     expect(storage?.data.get(ANALYTICS_CONSENT_KEY)).toContain('"denied"');
-    expect(listener).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 
   it("recuerda la elección guardada y se sincroniza con otras pestañas", () => {
@@ -116,9 +114,10 @@ describe("estado del consentimiento de analítica", () => {
     expect(consent.get()).toBe("denied");
     expect(listener).toHaveBeenCalledOnce();
 
-    // Elección borrada o caducada: vuelve a preguntar y no mide.
+    // Elección borrada o caducada: vuelve al recuento propio por defecto.
     storage.data.clear();
-    expect(consent.verify()).toBe(false);
+    expect(consent.verify()).toBe(true);
+    expect(consent.granted()).toBe(false);
     expect(consent.get()).toBe("unknown");
   });
 

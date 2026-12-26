@@ -113,8 +113,8 @@ flowchart LR
 
 ## Sugerencias y administración
 
-El formulario carga Turnstile al enviar. La analítica es opcional, requiere consentimiento
-y respeta DNT y GPC. Puedes retirar el consentimiento en [Privacidad](https://fuelshift.pages.dev/privacidad/).
+El formulario carga Turnstile al enviar. El recuento de uso es agregado, sin cookies ni
+identificadores, y respeta DNT y GPC. Web Analytics requiere aceptación. Puedes rechazar ambos en [Privacidad](https://fuelshift.pages.dev/privacidad/).
 
 El candado de la cabecera abre **Acceso privado**. Cloudflare Access autentica al propietario
 y el Worker valida el JWT y la autorización en cada petición. El [panel privado](docs/admin.md)
