@@ -1,14 +1,14 @@
 {
   "schema_version": "1.0.0",
   "date": "2026-12-26",
-  "retrieved_at": "2026-12-26T14:40:09.628308Z",
-  "reported_at": "26/12/2026 15:40:02",
+  "retrieved_at": "2026-12-26T15:02:54.726393Z",
+  "reported_at": "26/12/2026 16:02:47",
   "source": {
     "attribution": "Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO)",
     "catalog": "https://catalogo.datosabiertos.miteco.gob.es/catalogo/es/dataset/902a266d-5ba2-4735-a378-45818ba5a4f4",
     "license_url": "https://creativecommons.org/licenses/by/4.0/"
   },
-  "station_count": 11520,
+  "station_count": 11519,
   "province_count": 52,
   "fuels": {
     "gasoline_95_e5": {
@@ -16,7 +16,7 @@
         "mean": 1.4359,
         "min": 1.135,
         "max": 2.02,
-        "count": 10958,
+        "count": 10957,
         "excluded": 562
       },
       "provinces": {
@@ -73,8 +73,8 @@
           "count": 112
         },
         "23": {
-          "mean": 1.4456,
-          "count": 205
+          "mean": 1.446,
+          "count": 204
         },
         "24": {
           "mean": 1.4349,
@@ -236,7 +236,7 @@
         "min": 1.19,
         "max": 2.5,
         "count": 5505,
-        "excluded": 6015
+        "excluded": 6014
       },
       "provinces": {
         "10": {
@@ -384,7 +384,7 @@
           "count": 117
         },
         "46": {
-          "mean": 1.6644,
+          "mean": 1.6643,
           "count": 279
         },
         "47": {
@@ -450,7 +450,7 @@
         "mean": 1.6015,
         "min": 1.305,
         "max": 2.1,
-        "count": 11303,
+        "count": 11302,
         "excluded": 217
       },
       "provinces": {
@@ -475,7 +475,7 @@
           "count": 208
         },
         "15": {
-          "mean": 1.609,
+          "mean": 1.6089,
           "count": 287
         },
         "16": {
@@ -507,8 +507,8 @@
           "count": 120
         },
         "23": {
-          "mean": 1.6455,
-          "count": 209
+          "mean": 1.6454,
+          "count": 208
         },
         "24": {
           "mean": 1.6132,
@@ -523,7 +523,7 @@
           "count": 85
         },
         "27": {
-          "mean": 1.6639,
+          "mean": 1.6638,
           "count": 127
         },
         "28": {
@@ -535,7 +535,7 @@
           "count": 307
         },
         "30": {
-          "mean": 1.5709,
+          "mean": 1.5708,
           "count": 461
         },
         "31": {
