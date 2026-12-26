@@ -147,7 +147,7 @@ const RANKING_SCOPE_CONTEXT: Record<RankingScope, string> = {
 };
 type ResultsTab = "fuel" | "charging" | "favorites";
 const MAP_VIEWS: readonly [MapView, string][] = [
-  ["stations", "Instalaciones"],
+  ["stations", "Puntos"],
   ["heat", "Mapa de calor"],
 ];
 const FUEL_OPTIONS: readonly [FuelCode, string][] = PRIMARY_FUELS.map(
@@ -1075,7 +1075,8 @@ export function FuelMapApp({
     }
   }, [selectedId, refuelOpen, overlapKeys]);
 
-  function requestLocation() {
+  /** `cheapest`: además centra el mapa y muestra las más baratas de esa zona. */
+  function requestLocation(cheapest = false) {
     if (!("geolocation" in navigator)) {
       setLocationStatus("Este navegador no ofrece geolocalización.");
       return;
@@ -1087,8 +1088,31 @@ export function FuelMapApp({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
         });
-        setSort("distance");
-        setLocationStatus("Ubicación disponible solo durante esta visita.");
+        if (!cheapest) {
+          setSort("distance");
+          setLocationStatus("Ubicación disponible solo durante esta visita.");
+          return;
+        }
+        setSort("price");
+        setRankingScope("visible");
+        setLocationStatus("Las más baratas de la zona que ves en el mapa.");
+        const { latitude, longitude } = position.coords;
+        // Unos 5 km a cada lado: más cerca apenas habría qué comparar.
+        const reach = 0.045;
+        setFlyTo((previous) => ({
+          location: { latitude, longitude },
+          bounds: {
+            south: latitude - reach,
+            north: latitude + reach,
+            west: longitude - reach * 1.35,
+            east: longitude + reach * 1.35,
+          },
+          nonce: (previous?.nonce ?? 0) + 1,
+        }));
+        setSheetExpanded(true);
+        document
+          .getElementById("ranking-title")
+          ?.scrollIntoView({ block: "start" });
       },
       () =>
         setLocationStatus(
@@ -1117,6 +1141,10 @@ export function FuelMapApp({
     text: chargingStatusText.text,
     ...statusStyle(chargingStatusText.tone),
   };
+  // La carga ya se anuncia sobre el mapa: en móvil solo se ven los problemas.
+  const statusOk = ![fuelStatus.tone, chargingStatusText.tone].some(
+    (tone) => tone === "error" || tone === "partial",
+  );
   const showDetail = selectedStation !== null || selectedCharger !== null;
   const showOverlap = overlapKeys !== null && !showDetail;
   const overlapItems: OverlapItem[] = (overlapKeys ?? []).flatMap(
@@ -1287,8 +1315,10 @@ export function FuelMapApp({
           >
             <div className="panel-scroll">
               {/* Presentación y estado de los datos */}
-              <div className="map-intro flex flex-col gap-2.5 px-5 pt-2 pb-4 md:pt-5">
-                <div>
+              <div className="map-intro flex flex-col gap-2.5 px-5 md:pt-5 md:pb-4">
+                {/* En móvil, el primer pantallazo es para buscar: el título queda
+                    para lectores de pantalla. */}
+                <div className="max-md:sr-only">
                   <h1
                     id="map-title"
                     className="text-ink text-[1.375rem] leading-[1.1] font-extrabold tracking-[-0.025em] md:text-[1.5rem]"
@@ -1299,7 +1329,10 @@ export function FuelMapApp({
                     Precios oficiales de carburantes y puntos de recarga
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-1.5" aria-live="polite">
+                <div
+                  className={`flex flex-wrap gap-1.5 ${statusOk ? "max-md:sr-only" : ""}`}
+                  aria-live="polite"
+                >
                   <span
                     className={`num optical inline-flex items-center gap-2 self-start rounded-full px-2.5 py-1 text-[0.8125rem] font-extrabold ${fuelStatusStyle.tone}`}
                     data-fuel-status={fuelStatus.tone}
@@ -1320,38 +1353,6 @@ export function FuelMapApp({
                     />
                     {chargingStatus.text}
                   </span>
-                  <details className="dataset-details basis-full">
-                    <summary>Origen y antigüedad del dato</summary>
-                    {manifest ? (
-                      <p className="num text-muted text-[0.8125rem] leading-[1.15rem]">
-                        Carburantes, descarga{" "}
-                        {formatRetrievedAt(manifest.retrieved_at)}. MITECO:{" "}
-                        {manifest.source.reported_at.raw} (zona no indicada).
-                      </p>
-                    ) : null}
-                    {chargingIndex ? (
-                      <p className="num text-muted mt-1 text-[0.8125rem] leading-[1.15rem]">
-                        {chargingIndex.discovery ? (
-                          <>
-                            Recarga, DGT (DATEX II). Publicación{" "}
-                            <time dateTime={chargingIndex.discovery.reportedAt}>
-                              {formatRetrievedAt(
-                                chargingIndex.discovery.reportedAt,
-                              )}
-                            </time>
-                            .
-                          </>
-                        ) : (
-                          <>
-                            Recarga, descarga{" "}
-                            {formatRetrievedAt(chargingIndex.retrievedAt)} del
-                            registro RIPREE (CC BY 4.0). Sin precios ni
-                            disponibilidad.
-                          </>
-                        )}
-                      </p>
-                    ) : null}
-                  </details>
                 </div>
 
                 {chargingIndex?.discovery ? (
@@ -1412,51 +1413,6 @@ export function FuelMapApp({
                 aria-labelledby="filters-title"
                 className="map-filters flex flex-col gap-3 px-5 pt-2 pb-5 shadow-[inset_0_1px_0_var(--line-soft)]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                  <h2
-                    id="filters-title"
-                    className="text-ink optical text-[0.9375rem] font-extrabold tracking-[-0.01em] whitespace-nowrap max-[359px]:sr-only"
-                  >
-                    Buscar y filtrar
-                  </h2>
-                  <div className="flex items-center gap-3">
-                    {/* Móvil: el resto de filtros se pliega para que el mapa
-                        quede a la vista. En escritorio no hace falta. El
-                        área táctil se amplía hasta 44 px de alto. */}
-                    <button
-                      type="button"
-                      aria-expanded={filtersOpen}
-                      aria-controls="advanced-filters"
-                      onClick={() => setFiltersOpen((open) => !open)}
-                      className={`filter-toggle press relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-extrabold transition-colors duration-150 ${filtersOpen ? "border-ink bg-ink text-white" : "text-ink-2 border-[rgb(15_29_46/14%)] bg-white"}`}
-                    >
-                      <SlidersIcon className="size-3.5" />
-                      <span className="optical">Filtros</span>
-                      {advancedFilterCount > 0 ? (
-                        <>
-                          <span className="sr-only">
-                            , {advancedFilterCount} activos
-                          </span>
-                          <span
-                            aria-hidden="true"
-                            className="bg-accent num inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full px-1.5 pt-px text-[0.6875rem] font-extrabold text-white"
-                          >
-                            {advancedFilterCount}
-                          </span>
-                        </>
-                      ) : null}
-                    </button>
-                    <button
-                      type="button"
-                      className="link-action press disabled:text-muted disabled:no-underline"
-                      onClick={clearAllFilters}
-                      disabled={activeFilters.length === 0}
-                    >
-                      Limpiar filtros
-                    </button>
-                  </div>
-                </div>
-
                 <form
                   role="search"
                   className="relative"
@@ -1478,7 +1434,7 @@ export function FuelMapApp({
                       invalidatePlaces();
                     }}
                     className="control pr-[5.75rem] pl-10"
-                    placeholder="Estación, operador, dirección…"
+                    placeholder="Ciudad o gasolinera"
                     autoComplete="off"
                     aria-describedby="station-search-hint"
                   />
@@ -1492,12 +1448,14 @@ export function FuelMapApp({
                 </form>
                 <p
                   id="station-search-hint"
-                  className="text-muted -mt-1.5 text-[0.75rem] leading-4"
+                  className="text-muted -mt-1.5 text-[0.75rem] leading-4 empty:hidden"
                   role="status"
                   aria-live="polite"
                 >
                   {placeStatus ??
-                    "Filtra al escribir por marca, dirección, municipio, provincia o código postal. Intro o «Buscar» consulta además direcciones en un servicio externo."}
+                    (search.trim()
+                      ? "«Buscar» consulta además direcciones en un servicio externo."
+                      : null)}
                 </p>
                 {!search.trim() && (
                   <RecentSearches
@@ -1547,6 +1505,82 @@ export function FuelMapApp({
                   </div>
                 ) : null}
 
+                {showFuel ? (
+                  <>
+                    <Segmented
+                      name="fuel"
+                      legend="Combustible"
+                      options={FUEL_OPTIONS}
+                      value={fuelChoice}
+                      onChange={changeFuel}
+                    />
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => requestLocation(true)}
+                        className="btn btn-primary min-h-12 w-full"
+                      >
+                        <LocateIcon className="size-4" />
+                        <span className="optical">
+                          Las más baratas cerca de mí
+                        </span>
+                      </button>
+                      {locationStatus ? (
+                        <p
+                          className="text-ink-2 mt-1.5 text-[0.75rem] leading-4"
+                          role="status"
+                        >
+                          {locationStatus}
+                        </p>
+                      ) : null}
+                    </div>
+                  </>
+                ) : null}
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <h2
+                    id="filters-title"
+                    className="text-ink optical text-[0.9375rem] font-extrabold tracking-[-0.01em] whitespace-nowrap max-[359px]:sr-only"
+                  >
+                    Afinar la búsqueda
+                  </h2>
+                  <div className="flex items-center gap-3">
+                    {/* Móvil: el resto de filtros se pliega para que el mapa
+                        quede a la vista. En escritorio no hace falta. El
+                        área táctil se amplía hasta 44 px de alto. */}
+                    <button
+                      type="button"
+                      aria-expanded={filtersOpen}
+                      aria-controls="advanced-filters"
+                      onClick={() => setFiltersOpen((open) => !open)}
+                      className={`filter-toggle press relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-extrabold transition-colors duration-150 ${filtersOpen ? "border-ink bg-ink text-white" : "text-ink-2 border-[rgb(15_29_46/14%)] bg-white"}`}
+                    >
+                      <SlidersIcon className="size-3.5" />
+                      <span className="optical">Filtros</span>
+                      {advancedFilterCount > 0 ? (
+                        <>
+                          <span className="sr-only">
+                            , {advancedFilterCount} activos
+                          </span>
+                          <span
+                            aria-hidden="true"
+                            className="bg-accent num inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full px-1.5 pt-px text-[0.6875rem] font-extrabold text-white"
+                          >
+                            {advancedFilterCount}
+                          </span>
+                        </>
+                      ) : null}
+                    </button>
+                    <button
+                      type="button"
+                      className="link-action press disabled:text-muted disabled:no-underline"
+                      onClick={clearAllFilters}
+                      disabled={activeFilters.length === 0}
+                    >
+                      Limpiar filtros
+                    </button>
+                  </div>
+                </div>
+
                 <ActiveFilters filters={activeFilters} onClear={clearFilter} />
 
                 <InstallationToggles
@@ -1585,13 +1619,6 @@ export function FuelMapApp({
 
                 {showFuel ? (
                   <>
-                    <Segmented
-                      name="fuel"
-                      legend="Combustible"
-                      options={FUEL_OPTIONS}
-                      value={fuelChoice}
-                      onChange={changeFuel}
-                    />
                     <button
                       type="button"
                       aria-pressed={openNow}
@@ -1748,7 +1775,7 @@ export function FuelMapApp({
                   <div className="col-span-2">
                     <button
                       type="button"
-                      onClick={requestLocation}
+                      onClick={() => requestLocation()}
                       aria-pressed={userLocation !== null}
                       className={`btn w-full ${userLocation ? "bg-positive-soft text-positive-strong" : "btn-soft"}`}
                     >
@@ -1771,6 +1798,38 @@ export function FuelMapApp({
                 </div>
 
                 {showFuel ? <DiscountsEditor brands={brands} /> : null}
+                <details className="dataset-details basis-full">
+                  <summary>Origen y antigüedad del dato</summary>
+                  {manifest ? (
+                    <p className="num text-muted text-[0.8125rem] leading-[1.15rem]">
+                      Carburantes, descarga{" "}
+                      {formatRetrievedAt(manifest.retrieved_at)}. MITECO:{" "}
+                      {manifest.source.reported_at.raw} (zona no indicada).
+                    </p>
+                  ) : null}
+                  {chargingIndex ? (
+                    <p className="num text-muted mt-1 text-[0.8125rem] leading-[1.15rem]">
+                      {chargingIndex.discovery ? (
+                        <>
+                          Recarga, DGT (DATEX II). Publicación{" "}
+                          <time dateTime={chargingIndex.discovery.reportedAt}>
+                            {formatRetrievedAt(
+                              chargingIndex.discovery.reportedAt,
+                            )}
+                          </time>
+                          .
+                        </>
+                      ) : (
+                        <>
+                          Recarga, descarga{" "}
+                          {formatRetrievedAt(chargingIndex.retrievedAt)} del
+                          registro RIPREE (CC BY 4.0). Sin precios ni
+                          disponibilidad.
+                        </>
+                      )}
+                    </p>
+                  ) : null}
+                </details>
               </section>
 
               <AnalyticsInvite className="mx-5 mt-1 mb-4" />
@@ -2150,7 +2209,7 @@ export function FuelMapApp({
                 dataReady={dataReady && stations.length > 0}
                 userLocation={userLocation}
                 locationStatus={locationStatus}
-                onRequestLocation={requestLocation}
+                onRequestLocation={() => requestLocation()}
                 focusedId={refuelFocusId}
                 onFocusStation={setRefuelFocusId}
                 onMapChange={setRefuelMap}

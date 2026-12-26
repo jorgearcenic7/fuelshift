@@ -23,6 +23,14 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Rutas admite 5 consultas por minuto y 15 al día por persona, antes 3 y 10
   ([ADR 0022](docs/decisions/0022-limites-por-visitante-rutas.md)). El presupuesto total no cambia.
 
+### Cambiado (sencillez en el móvil)
+
+- El mapa abre con el buscador, el combustible y «Las más baratas cerca de mí», que centra la zona y
+  muestra el ranking. El origen de los datos pasa a un desplegable.
+- Rutas quita los pasos iniciales y pliega el detalle de los datos que se envían.
+- Los créditos del mapa se pliegan a los 5 segundos en móvil; el botón «i» los muestra.
+- El Comparador parte de los precios medios del día, sin guardar nada hasta que se edita.
+
 ### Rendimiento (apertura y paso entre pantallas)
 
 - El mapa se abre antes: los datos se piden desde el HTML, las provincias se descargan a la vez

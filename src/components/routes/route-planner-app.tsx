@@ -920,7 +920,6 @@ export function RoutePlannerApp() {
           }
           canSubmit={canSubmit}
           loading={loading}
-          showIntro={!origin && !destination && phase === "idle"}
           hint={hint}
           onSubmit={submit}
           onCancel={() => {
