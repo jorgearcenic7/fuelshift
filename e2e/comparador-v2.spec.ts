@@ -61,6 +61,6 @@ test("el precio de un enlace sigue siendo de esta visita", async ({ page }) => {
   await page.getByLabel("Kilómetros al año (km)").fill("15000");
   await expect(page.getByLabel("Kilómetros al año (km)")).toHaveValue("15000");
   await page.goto("/comparador/");
-  await expect(page.getByLabel("Gasolina (€/L)")).toHaveValue("1.6");
+  await expect(page.getByLabel("Gasolina (€/L)")).not.toHaveValue("1.349");
   await expect(page.getByLabel("Kilómetros al año (km)")).toHaveValue("15000");
 });

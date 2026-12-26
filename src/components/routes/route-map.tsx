@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { collapseAttribution } from "@/components/map/collapse-attribution";
 import {
   Map as MapLibreMap,
   type MapLayerMouseEvent,
@@ -135,6 +136,7 @@ export function RouteMap({
       if (!styleLoaded) setProviderError(true);
     });
     configureCameraGestures(map);
+    const cancelCollapse = collapseAttribution(map);
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
 
     // Un gesto del usuario (arrastrar, rueda, pellizco, teclado) deja de seguir
@@ -202,6 +204,7 @@ export function RouteMap({
       window.clearTimeout(timeout);
       delete (window as { __fuelshiftRouteMap?: MapLibreMap })
         .__fuelshiftRouteMap;
+      cancelCollapse();
       map.remove();
       mapRef.current = null;
     };

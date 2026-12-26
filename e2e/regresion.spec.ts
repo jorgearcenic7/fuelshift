@@ -22,7 +22,7 @@ test("el mapa conserva «Cerca de mí» y lleva los viajes a Rutas", async ({
   await expect(page.getByRole("button", { name: "En un viaje" })).toHaveCount(
     0,
   );
-  await page.getByRole("button", { name: "Cerca de mí" }).click();
+  await page.getByRole("button", { name: "Cerca de mí", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "¿Dónde compensa repostar?" }),
   ).toBeVisible();

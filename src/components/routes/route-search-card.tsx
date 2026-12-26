@@ -112,9 +112,11 @@ function DepartureGauge({ departure }: { departure: DepartureLevel }) {
         </label>
       </div>
       <p className="text-muted num text-[0.75rem] leading-4" aria-live="polite">
-        {range !== null
-          ? `Unos ${range.toLocaleString("es-ES")} km de autonomía con tu consumo.`
-          : null}
+        {amount === 0
+          ? "Indica cuánto llevas al salir."
+          : range !== null
+            ? `Unos ${range.toLocaleString("es-ES")} km de autonomía con tu consumo.`
+            : null}
       </p>
     </fieldset>
   );
@@ -177,7 +179,6 @@ export function RouteSearchCard({
   onEditVehicle,
   canSubmit,
   loading,
-  showIntro,
   hint,
   onSubmit,
   onCancel,
@@ -205,8 +206,6 @@ export function RouteSearchCard({
   onEditVehicle: () => void;
   canSubmit: boolean;
   loading: boolean;
-  /** Primeros pasos, mientras no hay salida, destino ni itinerario. */
-  showIntro: boolean;
   /** Qué falta para calcular, o el estado de la ubicación. */
   hint: string;
   onSubmit: () => void;
@@ -423,17 +422,6 @@ export function RouteSearchCard({
         </div>
       ) : null}
 
-      {showIntro ? (
-        <ol className="route-intro" aria-label="Cómo calcular tu primer viaje">
-          <li>Escribe la salida (municipio o dirección) o usa tu ubicación.</li>
-          <li>Elige el destino.</li>
-          <li>
-            Revisa el vehículo y el nivel al salir, y pulsa «Calcular»: verás
-            las estrategias rápida, equilibrada y económica.
-          </li>
-        </ol>
-      ) : null}
-
       <p
         id="route-search-hint"
         className="text-muted min-h-4 px-1 text-[0.75rem] leading-4"
@@ -442,24 +430,29 @@ export function RouteSearchCard({
       >
         {hint}
       </p>
-      <p
-        id="route-privacy"
-        className="text-muted px-1 text-[0.6875rem] leading-[0.95rem]"
-      >
-        Los municipios se sugieren con los datos ya cargados, sin enviar nada, y
-        se sitúan en una de sus gasolineras (punto aproximado). Si lo escrito no
-        es un municipio, tras una pausa (o al pulsar Intro o la lupa) el texto
-        se envía a FuelShift y a Geoapify para sugerir direcciones. Al calcular,
-        la salida (redondeada a unos 11 m), el destino y hasta{" "}
-        {ROUTING_API_LIMITS.maxLocations} instalaciones; al confirmar un
-        itinerario, sus paradas.{" "}
-        <a
-          className="text-ink-2 font-semibold underline underline-offset-[3px]"
-          href="/privacidad/"
+      <details className="text-muted px-1 text-[0.75rem]">
+        <summary className="min-h-8 cursor-pointer font-semibold">
+          Qué datos se envían
+        </summary>
+        <p
+          id="route-privacy"
+          className="text-muted px-1 text-[0.6875rem] leading-[0.95rem]"
         >
-          Privacidad
-        </a>
-      </p>
+          Los municipios se sugieren con los datos ya cargados, sin enviar nada,
+          y se sitúan en una de sus gasolineras (punto aproximado). Si lo
+          escrito no es un municipio, tras una pausa (o al pulsar Intro o la
+          lupa) el texto se envía a FuelShift y a Geoapify para sugerir
+          direcciones. Al calcular, la salida (redondeada a unos 11 m), el
+          destino y hasta {ROUTING_API_LIMITS.maxLocations} instalaciones; al
+          confirmar un itinerario, sus paradas.{" "}
+          <a
+            className="text-ink-2 font-semibold underline underline-offset-[3px]"
+            href="/privacidad/"
+          >
+            Privacidad
+          </a>
+        </p>
+      </details>
       {showsGeoapifyData ? (
         <GeoapifyAttribution className="text-muted px-1 text-[0.6875rem] leading-4" />
       ) : null}

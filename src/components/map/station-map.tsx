@@ -1,5 +1,6 @@
 "use client";
 
+import { collapseAttribution } from "@/components/map/collapse-attribution";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   type GeoJSONSource,
@@ -560,6 +561,7 @@ export function StationMap({
       onBaseMapStatusRef.current?.("failed");
     });
     configureCameraGestures(map);
+    const cancelCollapse = collapseAttribution(map);
     map.addControl(new ScaleControl({ unit: "metric" }), "bottom-left");
 
     function emitBounds() {
@@ -863,6 +865,7 @@ export function StationMap({
       resizeObserver.disconnect();
       tooltip.remove();
       delete (window as { __fuelshiftMap?: MapLibreMap }).__fuelshiftMap;
+      cancelCollapse();
       map.remove();
       mapRef.current = null;
     };

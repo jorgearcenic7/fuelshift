@@ -204,6 +204,25 @@ export function EnergyCalculator() {
     busy: boolean;
     text: string;
   }>({ busy: false, text: "" });
+  // Precios de partida: las medias del día. Lo que edite la persona manda.
+  const [startingPrices, setStartingPrices] = useState<Partial<Values>>({});
+  useEffect(() => {
+    let active = true;
+    fetchNationalMeans()
+      .then((means) => {
+        if (active)
+          setStartingPrices({
+            gasolinePrice: String(means.gasoline),
+            dieselPrice: String(means.diesel),
+          });
+      })
+      .catch(() => {
+        // Sin medias quedan los valores de ejemplo.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const { profiles, loaded: profilesLoaded } = useVehicleProfiles();
   const { advanced, edits, mode } = settings;
 
@@ -248,6 +267,7 @@ export function EnergyCalculator() {
   const station = stationDismissed ? null : parseComparatorParams(search);
   const values: Values = {
     ...EXAMPLE_VALUES,
+    ...startingPrices,
     ...edits,
     ...(station ? { [station.field]: String(station.price) } : {}),
   };
@@ -677,9 +697,10 @@ export function EnergyCalculator() {
           ) : null}
 
           <p className="text-muted mt-5 max-w-[70ch] text-[0.875rem] leading-relaxed">
-            Los valores iniciales son{" "}
-            <strong className="text-ink-2 font-bold">ejemplos</strong>, no
-            tarifas oficiales. Puedes modificarlos.
+            {startingPrices.gasolinePrice
+              ? "La gasolina y el diésel empiezan con la media de hoy en España según MITECO; el resto son ejemplos, no tarifas oficiales."
+              : "Los valores iniciales son ejemplos, no tarifas oficiales."}{" "}
+            Puedes modificarlos.
             {advanced ? null : (
               <>
                 {" "}

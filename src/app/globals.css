@@ -485,7 +485,7 @@
     );
     --map-clearance: clamp(16.5rem, 30dvh, 18rem);
     --peek: min(
-      clamp(9.5rem, 22dvh, 10.5rem),
+      14.25rem,
       calc(var(--workspace-height) - var(--map-clearance) - 3rem)
     );
     --sheet-height: min(
@@ -2046,7 +2046,10 @@ body:has(.route-workspace) {
   }
 
   .maplibregl-ctrl-attrib.maplibregl-compact {
+    display: flex;
+    align-items: center;
     min-height: 2.75rem;
+    padding-block: 0;
     padding-right: 3rem;
   }
 }
