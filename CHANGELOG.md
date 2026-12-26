@@ -18,6 +18,8 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Las fichas distinguen comunicación a MITECO, consulta y publicación. El histórico por estación
   permite ver 7, 14, 21, 28 y 90 días sin rellenar huecos.
 
+- Invitación discreta a aceptar Cloudflare Web Analytics en el mapa y al pie de las páginas.
+
 ### Rendimiento (apertura y paso entre pantallas)
 
 - El mapa se abre antes: los datos se piden desde el HTML, las provincias se descargan a la vez

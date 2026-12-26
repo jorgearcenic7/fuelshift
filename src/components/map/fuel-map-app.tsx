@@ -119,6 +119,7 @@ import {
 import { MapAttribution } from "./map-attribution";
 import { MobileMapLegend } from "./mobile-map-legend";
 import type { MapView } from "./price-heatmap-layer";
+import { AnalyticsInvite } from "@/components/analytics/analytics-invite";
 import { PriceHeatmapLegend } from "./price-heatmap-legend";
 import { StationColorLegend } from "./station-color-legend";
 import { StationDetail } from "./station-detail";
@@ -1771,6 +1772,8 @@ export function FuelMapApp({
 
                 {showFuel ? <DiscountsEditor brands={brands} /> : null}
               </section>
+
+              <AnalyticsInvite className="mx-5 mt-1 mb-4" />
 
               {/* Ranking por precio (solo carburantes). Va justo después de
                   los filtros para no obligar a desplazarse. */}

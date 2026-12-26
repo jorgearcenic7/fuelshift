@@ -21,6 +21,9 @@ ni se reutiliza, se informa de ella y, con proveedor, hay un contrato del art. 2
   AEPD incluye estas mediciones entre las necesarias.
 - **Cloudflare Web Analytics: solo tras aceptar.** La ADR 0014 no pudo acreditar que Cloudflare trate
   esos datos únicamente por cuenta de FuelShift.
+- **Invitación a Web Analytics** en el panel del mapa y al pie de las páginas, dentro del contenido y
+  sin tapar nada. «Aceptar» y «No, gracias» tienen el mismo peso. «No, gracias» solo la descarta
+  durante 24 meses; el texto avisa de que el recuento propio sigue y enlaza a Privacidad.
 - **Rechazo siempre disponible** en Privacidad. Detiene ambos. Los rechazos guardados, DNT y GPC
   siguen prevaleciendo: nunca se convierten en aceptación.
 

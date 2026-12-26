@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 import { mockCharging } from "./charging-mock";
 import { mockFeedback, type FeedbackScenario } from "./feedback-mock";
-import { waitForMapApp } from "./helpers";
+import { isMobileProject, waitForMapApp } from "./helpers";
 import { mockRouting } from "./routing-mock";
 
 test.use({ syntheticMap: true });
@@ -114,6 +114,45 @@ test("ON: Rutas usa toda la pantalla y cuenta la visita sin aviso ni terceros", 
   expect(
     await page.evaluate(() => localStorage.getItem("fuelshift.analitica")),
   ).toBeNull();
+});
+
+test("ON: la invitación acepta Web Analytics o se descarta sin insistir", async ({
+  page,
+}, testInfo) => {
+  test.skip(!enabled, "Solo build de simuladores ON");
+  const log = await setup(page);
+  const invite = page.getByRole("region", {
+    name: "Ayuda a mejorar FuelShift",
+  });
+  await page.goto("/");
+  await waitForMapApp(page);
+  if (isMobileProject(testInfo.project.name))
+    await page.locator("[data-sheet-toggle]").click();
+  await invite.scrollIntoViewIfNeeded();
+  const [yes, no] = await Promise.all(
+    ["Aceptar", "No, gracias"].map((name) =>
+      invite.getByRole("button", { name }).boundingBox(),
+    ),
+  );
+  expect(no?.width).toBeCloseTo(yes?.width ?? 0, 0);
+  await page.screenshot({ path: testInfo.outputPath("invitacion.png") });
+  await invite.getByRole("button", { name: "No, gracias" }).click();
+  await page.goto("/estadisticas/");
+  await expect(page.getByRole("contentinfo")).toBeVisible();
+  await expect(invite).toHaveCount(0);
+  expect(log.externalScripts).toEqual([]);
+  // Descartarla no detiene el recuento propio.
+  await expect
+    .poll(() =>
+      sent(page, log.events, (event) => event.page === "estadisticas"),
+    )
+    .toBe(true);
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("/comparador/");
+  await invite.getByRole("button", { name: "Aceptar" }).click();
+  await expect(page.getByText("Gracias. Puedes cambiarlo en")).toBeVisible();
+  await expect.poll(() => log.externalScripts.length).toBe(1);
 });
 
 test("ON: decisiones iguales en Privacidad y mapa libre", async ({ page }) => {

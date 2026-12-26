@@ -11,6 +11,8 @@ export type AnalyticsChoice = "granted" | "denied";
 
 /** Clave del almacenamiento local, propia de FuelShift. */
 export const ANALYTICS_CONSENT_KEY = "fuelshift.analitica";
+/** «No, gracias» en la invitación a Web Analytics; no rechaza el recuento propio. */
+export const ANALYTICS_INVITE_KEY = "fuelshift.analitica.invitacion";
 /** Cambiar la versión invalida las elecciones anteriores (p. ej., si cambia la finalidad). */
 const ANALYTICS_CONSENT_VERSION = 1;
 const DAY_MS = 86_400_000;
