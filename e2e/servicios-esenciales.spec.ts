@@ -52,7 +52,7 @@ async function flush(page: Page) {
   await page.evaluate(() => window.dispatchEvent(new Event("pagehide")));
 }
 
-/** Aviso propio de analítica (ADR 0014): nada se mide antes de elegir. */
+/** Preferencias de analítica en Privacidad (ADR 0021): no hay aviso. */
 const consentPanel = (page: Page) =>
   page.getByRole("region", { name: "Analítica opcional" });
 
@@ -81,7 +81,7 @@ async function sent(
   return events.some(match);
 }
 
-test("ON: Rutas usa toda la pantalla y no mide sin consentimiento", async ({
+test("ON: Rutas usa toda la pantalla y cuenta la visita sin aviso ni terceros", async ({
   page,
 }) => {
   test.skip(!enabled, "Solo build de simuladores ON");
@@ -89,9 +89,20 @@ test("ON: Rutas usa toda la pantalla y no mide sin consentimiento", async ({
   await page.goto("/rutas/");
   await expect(page.locator(".route-workspace")).toBeVisible();
   await expect(consentPanel(page)).toHaveCount(0);
-  await flush(page);
-  expect(log.events).toEqual([]);
+  await expect
+    .poll(() =>
+      sent(
+        page,
+        log.events,
+        (event) => event.event === "page_view" && event.page === "rutas",
+      ),
+    )
+    .toBe(true);
   expect(log.externalScripts).toEqual([]);
+  // El recuento propio no guarda nada en el navegador.
+  expect(
+    await page.evaluate(() => localStorage.getItem("fuelshift.analitica")),
+  ).toBeNull();
 });
 
 test("ON: decisiones iguales en Privacidad y mapa libre", async ({ page }) => {
@@ -113,13 +124,14 @@ test("ON: decisiones iguales en Privacidad y mapa libre", async ({ page }) => {
   expect(yes?.height).toBeGreaterThanOrEqual(44);
   expect(no?.height).toBe(yes?.height);
   expect(no?.width).toBeCloseTo(yes?.width ?? 0, 0);
-  await flush(page);
-  expect(log.events).toHaveLength(0);
   expect(log.externalScripts).toHaveLength(0);
   expect(log.feedback.turnstileRequests).toHaveLength(0);
   await chooseAnalytics(page, "Rechazar");
+  const before = log.events.length;
   await page.goto("/");
   await waitForMapApp(page);
+  await flush(page);
+  expect(log.events).toHaveLength(before);
   await expect(consentPanel(page)).toHaveCount(0);
 });
 
@@ -130,10 +142,8 @@ test("ON: sugerencia realista y eventos cerrados, sin contenido privado", async 
   const log = await setup(page);
   await page.goto("/");
   await waitForMapApp(page);
-  // Antes de elegir: sin aviso, ningún evento ni script de Web Analytics.
+  // Antes de elegir: sin aviso ni script de Web Analytics.
   await expect(consentPanel(page)).toHaveCount(0);
-  await flush(page);
-  expect(log.events).toHaveLength(0);
   expect(log.externalScripts).toHaveLength(0);
   await page.goto("/privacidad/");
   await chooseAnalytics(page, "Aceptar");

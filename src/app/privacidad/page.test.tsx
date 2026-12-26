@@ -65,15 +65,13 @@ describe("página de privacidad", () => {
     expect(active).toContain("Tres meses");
     expect(active).toContain("No permiten contar personas únicas");
     expect(active).not.toContain("Hasta seis meses");
-    // Consentimiento previo, con rechazo y retirada igual de sencillos.
+    // Recuento propio por defecto, con oposición siempre disponible (ADR 0021).
     expect(active).toContain(
-      "Nada de esto se carga ni se envía hasta que lo aceptas",
+      "El recuento de FuelShift está activo sin pedirte permiso",
     );
-    expect(active).toContain(
-      "tu consentimiento (art. 22.2 LSSI y art. 6.1.a RGPD)",
-    );
+    expect(active).toContain("puedes rechazarla");
+    expect(active).not.toContain("solo se carga si pulsas «Aceptar»");
     expect(active).toContain("fuelshift.analitica");
-    expect(active).toContain("solo se activa si la aceptas");
     expect(active).not.toContain("interés legítimo en mantener y mejorar");
     expect(active).not.toContain('id="sugerencias"');
   });

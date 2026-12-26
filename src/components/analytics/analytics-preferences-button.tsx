@@ -5,8 +5,8 @@ import { analyticsConsent } from "@/data/analytics-client";
 import { useAnalyticsConsent } from "./use-analytics-consent";
 
 const STATUS = {
-  unknown: "Sin elegir: no se mide nada.",
-  granted: "Aceptada.",
+  unknown: "Recuento de uso activo, sin identificarte.",
+  granted: "Aceptada: recuento de uso y Cloudflare Web Analytics.",
   denied: "Rechazada: no se mide nada.",
   signal: "Tu navegador envía Do Not Track o GPC: no se mide nada.",
 } as const;
@@ -30,6 +30,12 @@ export function AnalyticsPreferencesButton({
   return (
     <section aria-label="Analítica opcional" className="mt-3 space-y-2">
       <p>Estado: {STATUS[state]}</p>
+      {state !== "signal" && (
+        <p>
+          «Rechazar» detiene toda la medición. «Aceptar» añade las estadísticas
+          de Cloudflare Web Analytics.
+        </p>
+      )}
       {state !== "signal" && (
         <div className="flex flex-wrap gap-2">
           <button

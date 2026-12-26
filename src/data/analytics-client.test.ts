@@ -104,12 +104,16 @@ describe("analítica inerte y sin datos identificativos", () => {
   });
   it.each([
     { privacy: {}, stored: "granted", sends: true },
-    { privacy: {}, stored: null, sends: false },
+    { privacy: {}, stored: null, sends: true },
     { privacy: {}, stored: "denied", sends: false },
     { privacy: { doNotTrack: "1" }, stored: "granted", sends: false },
-    { privacy: { globalPrivacyControl: true }, stored: "granted", sends: false },
+    {
+      privacy: { globalPrivacyControl: true },
+      stored: "granted",
+      sends: false,
+    },
   ])(
-    "solo envía con consentimiento y sin DNT/GPC: %j",
+    "cuenta salvo rechazo o DNT/GPC: %j",
     async ({ privacy, stored, sends }) => {
       vi.stubEnv("NEXT_PUBLIC_ANALYTICS_ENABLED", "true");
       vi.stubEnv("NEXT_PUBLIC_ANALYTICS_URL", "https://analytics.example.org");
@@ -160,17 +164,26 @@ describe("analítica inerte y sin datos identificativos", () => {
 
   it("la retirada descarta lo pendiente y recarga una vez si Web Analytics se cargó", () => {
     let granted = true;
+    let countable = true;
     let loaded = false;
     const discard = vi.fn();
     const reload = vi.fn();
     const guard = createWithdrawalGuard(
-      { granted: () => granted, webAnalyticsLoaded: () => loaded },
+      {
+        countable: () => countable,
+        granted: () => granted,
+        webAnalyticsLoaded: () => loaded,
+      },
       discard,
       reload,
     );
     guard();
     expect(discard).not.toHaveBeenCalled();
+    // Sin elección vigente sigue el recuento propio.
     granted = false;
+    guard();
+    expect(discard).not.toHaveBeenCalled();
+    countable = false;
     guard();
     expect(discard).toHaveBeenCalledOnce();
     expect(reload).not.toHaveBeenCalled();
@@ -231,7 +244,9 @@ async function loadInBrowser(saved: Map<string, string>) {
   });
   const privacy: { globalPrivacyControl?: boolean } = {};
   vi.stubGlobal("navigator", privacy);
-  const fetcher = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", fetcher);
   vi.resetModules();
   const client = await import("./analytics-client");
@@ -241,8 +256,13 @@ async function loadInBrowser(saved: Map<string, string>) {
 
 describe("retirada del consentimiento con la página abierta", () => {
   it("en esta pestaña: descarta el lote y recarga si Web Analytics se cargó", async () => {
-    const { analyticsConsent, fetcher, flushAnalytics, reload, trackAnalytics } =
-      await loadInBrowser(new Map());
+    const {
+      analyticsConsent,
+      fetcher,
+      flushAnalytics,
+      reload,
+      trackAnalytics,
+    } = await loadInBrowser(new Map());
     analyticsConsent.markWebAnalyticsLoaded();
     trackAnalytics(event);
     analyticsConsent.choose("denied");
@@ -252,8 +272,13 @@ describe("retirada del consentimiento con la página abierta", () => {
   });
 
   it("sin Web Analytics cargado no recarga, pero tampoco envía", async () => {
-    const { analyticsConsent, fetcher, flushAnalytics, reload, trackAnalytics } =
-      await loadInBrowser(new Map());
+    const {
+      analyticsConsent,
+      fetcher,
+      flushAnalytics,
+      reload,
+      trackAnalytics,
+    } = await loadInBrowser(new Map());
     trackAnalytics(event);
     analyticsConsent.choose("denied");
     flushAnalytics();
@@ -280,14 +305,14 @@ describe("retirada del consentimiento con la página abierta", () => {
     expect(page.fetcher).not.toHaveBeenCalled();
   });
 
-  it("desde otra pestaña sin evento storage: el lote no sale", async () => {
+  it("elección borrada en otra pestaña: sigue el recuento y se retira Web Analytics", async () => {
     const saved = new Map<string, string>();
     const page = await loadInBrowser(saved);
     page.analyticsConsent.markWebAnalyticsLoaded();
     page.trackAnalytics(event);
     saved.clear();
     page.flushAnalytics();
-    expect(page.fetcher).not.toHaveBeenCalled();
+    expect(page.fetcher).toHaveBeenCalledOnce();
     expect(page.analyticsConsent.get()).toBe("unknown");
     expect(page.reload).toHaveBeenCalledOnce();
   });

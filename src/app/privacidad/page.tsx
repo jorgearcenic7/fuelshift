@@ -172,7 +172,7 @@ export default function PrivacidadPage() {
             : " No usa cookies."}
           {!analyticsEnabled && " No carga herramientas de analítica."}
           {analyticsEnabled &&
-            " La analítica descrita más abajo solo se activa si la aceptas y no utiliza cookies ni identificadores de usuario."}{" "}
+            " La medición descrita más abajo es agregada, no utiliza cookies ni identificadores de usuario y puedes rechazarla."}{" "}
           La mayoría de funciones se ejecutan en tu navegador con datos públicos
           de MITECO. Aquí se explican los pocos datos personales que se tratan y
           quién los recibe.
@@ -240,22 +240,33 @@ export default function PrivacidadPage() {
               </p>
             ) : null}
             <p>
-              Nada de esto se carga ni se envía hasta que lo aceptas en esta
-              sección. Puedes aceptar o rechazar por igual. Si no eliges o
-              rechazas, no se mide nada y la web funciona igual. Si tu navegador
-              envía Do Not Track o Global Privacy Control, no te preguntamos y
-              no medimos. Tu elección se guarda en el almacenamiento local de
-              este navegador, sin identificador, durante 24 meses como máximo.
-            </p>
-            <p>
               La finalidad es conocer el uso y el funcionamiento de la
-              aplicación de forma agregada, sin perfiles individuales. La base
-              jurídica es tu consentimiento (art. 22.2 LSSI y art. 6.1.a RGPD).
-              Puedes retirarlo en cualquier momento, con la misma facilidad con
-              que lo diste. Al retirarlo se detiene también en las demás
-              pestañas abiertas y, si Web Analytics estaba cargado, la página se
-              recarga para detenerlo. Las mediciones están limitadas y pueden
-              ser estimaciones.
+              aplicación de forma agregada, sin perfiles individuales. No
+              cruzamos estos datos ni los usamos para publicidad.
+            </p>
+            {eventsEnabled ? (
+              <p>
+                El recuento de FuelShift está activo sin pedirte permiso. Es
+                medición de audiencia limitada a estadísticas agregadas, con
+                base en el interés legítimo en conocer y mejorar el servicio
+                (art. 6.1.f RGPD). Puedes oponerte en cualquier momento con
+                «Rechazar».
+              </p>
+            ) : null}
+            {webAnalyticsEnabled ? (
+              <p>
+                Cloudflare Web Analytics solo se carga si pulsas «Aceptar». Su
+                base jurídica es tu consentimiento (art. 22.2 LSSI y art. 6.1.a
+                RGPD) y puedes retirarlo con la misma facilidad.
+              </p>
+            ) : null}
+            <p>
+              Si rechazas, se detiene toda la medición, también en las demás
+              pestañas abiertas, y la web funciona igual; si Web Analytics
+              estaba cargado, la página se recarga. Si tu navegador envía Do Not
+              Track o Global Privacy Control, no medimos nada. Tu elección se
+              guarda en este navegador, sin identificador, durante 24 meses como
+              máximo. Las mediciones están limitadas y pueden ser estimaciones.
             </p>
             <AnalyticsPreferencesButton showStatus />
           </Section>

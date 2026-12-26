@@ -8,27 +8,30 @@ import {
   trackAnalytics,
   webAnalyticsToken,
 } from "@/data/analytics-client";
+import { isCountable } from "@/data/analytics-consent";
 import { analyticsPage } from "@/domain/analytics";
 import { onceVisited } from "@/lib/prerender";
 
 import { useAnalyticsConsent } from "./use-analytics-consent";
 
 /**
- * Todo permanece inerte sin configuración explícita y, con ella, hasta que la
- * persona acepta la analítica. No observa formularios ni URLs completas.
+ * Todo permanece inerte sin configuración explícita. Con ella, el recuento
+ * propio funciona salvo rechazo y Web Analytics espera a que se acepte. No observa formularios ni URLs completas.
  */
 export function AnalyticsProvider() {
   const pathname = usePathname();
-  const granted = useAnalyticsConsent().state === "granted";
+  const { state } = useAnalyticsConsent();
+  const granted = state === "granted";
+  const counting = isCountable(state);
 
   useEffect(() => {
-    if (!granted) return;
+    if (!counting) return;
     trackAnalytics({
       event: "page_view",
       page: analyticsPage(pathname),
       detail: "shown",
     });
-  }, [pathname, granted]);
+  }, [pathname, counting]);
 
   useEffect(() => {
     const token = webAnalyticsToken();

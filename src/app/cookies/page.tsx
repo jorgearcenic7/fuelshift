@@ -49,17 +49,17 @@ export default function CookiesPage() {
         <p>
           Al enviar una sugerencia, Cloudflare Turnstile guarda un dato técnico
           en el almacenamiento local de challenges.cloudflare.com para comprobar
-          que no eres un robot. La analítica de Cloudflare solo se activa si la
-          aceptas y no usa cookies.
+          que no eres un robot. El recuento de uso de FuelShift no usa cookies
+          ni guarda nada en tu navegador. Cloudflare Web Analytics solo se
+          activa si la aceptas y tampoco usa cookies.
         </p>
       </LegalSection>
 
       <LegalSection id="borrar" title="Cómo cambiarlo o borrarlo">
         <p>
-          Puedes aceptar o rechazar la medición agregada en Privacidad y retirar
-          tu consentimiento en cualquier momento. Para borrar todo lo demás,
-          elimina los datos de este sitio desde la configuración de tu
-          navegador.
+          Puedes rechazar toda la medición en Privacidad cuando quieras. Para
+          borrar todo lo demás, elimina los datos de este sitio desde la
+          configuración de tu navegador.
         </p>
         <AnalyticsPreferencesButton />
       </LegalSection>

@@ -1,12 +1,13 @@
 // Estado del consentimiento de analítica en el navegador (ADR 0014).
 //
 // Mecanismo propio y mínimo, sin plataforma de consentimiento: una elección
-// (aceptar o rechazar) guardada en el almacenamiento local con su fecha. Nada
-// de analítica se carga ni se envía hasta que el estado es "granted".
+// (aceptar o rechazar) guardada en el almacenamiento local con su fecha. El
+// recuento propio funciona salvo rechazo, DNT o GPC (ADR 0021); Cloudflare Web
+// Analytics solo se carga con el estado "granted".
 //
 // - "off": el build no configura ningún servicio de analítica; no se pregunta.
 // - "signal": el navegador envía DNT o GPC; no se pregunta y no se mide.
-// - "unknown": no hay elección vigente; sin medición.
+// - "unknown": no hay elección vigente; solo el recuento propio.
 // - "granted" / "denied": elección vigente (24 meses como máximo).
 
 import {
@@ -21,6 +22,10 @@ export type AnalyticsConsentState =
   | "signal"
   | "unknown"
   | AnalyticsChoice;
+
+/** El recuento propio no guarda nada ni identifica a nadie (ADR 0021). */
+export const isCountable = (state: AnalyticsConsentState): boolean =>
+  state === "granted" || state === "unknown";
 
 export interface ConsentStorage {
   getItem(key: string): string | null;
@@ -40,7 +45,6 @@ export function createAnalyticsConsentStore({
   now?: () => number;
 }) {
   let cached: AnalyticsConsentState | null = null;
-
   let webAnalyticsLoaded = false;
   const listeners = new Set<() => void>();
   const emit = () => listeners.forEach((listener) => listener());
@@ -58,7 +62,7 @@ export function createAnalyticsConsentStore({
   const compute = (): AnalyticsConsentState => {
     if (!configured) return "off";
     if (signal()) return "signal";
-    // Almacenamiento bloqueado: solo se mide tras aceptar en esta página.
+    // Almacenamiento bloqueado: un rechazo vale solo para esta página.
     return readStored() ?? "unknown";
   };
 
@@ -66,7 +70,9 @@ export function createAnalyticsConsentStore({
 
   return {
     get,
-    /** Única puerta de toda la analítica: elección vigente y sin DNT/GPC. */
+    /** Puerta del recuento propio: activo salvo rechazo, DNT o GPC. */
+    countable: (): boolean => isCountable(get()) && !signal(),
+    /** Puerta de Web Analytics: aceptación vigente y sin DNT/GPC. */
     granted: (): boolean => get() === "granted" && !signal(),
     /**
      * Comprueba de nuevo la elección guardada y DNT/GPC justo antes de enviar.
@@ -83,7 +89,7 @@ export function createAnalyticsConsentStore({
         cached = current;
         emit();
       }
-      return current === "granted";
+      return isCountable(current);
     },
     choose(choice: AnalyticsChoice): void {
       const state = get();
@@ -97,7 +103,6 @@ export function createAnalyticsConsentStore({
         // Sin almacenamiento la elección vale solo para esta página.
       }
       cached = choice;
-
       emit();
     },
     /** Otra pestaña cambió la elección (evento `storage`). */

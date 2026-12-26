@@ -54,8 +54,8 @@ export const FLUSH_DELAY_MS = 15_000;
 type Schedule = (callback: () => void, delay: number) => unknown;
 
 /**
- * Contadores en memoria: sin cookies, IDs ni reintentos. Solo funciona con el
- * consentimiento aceptado (`trackAnalytics`), y `canSend` lo comprueba otra vez
+ * Contadores en memoria: sin cookies, IDs ni reintentos. No funciona
+ * tras un rechazo ni con DNT/GPC (`trackAnalytics`), y `canSend` lo comprueba otra vez
  * antes de enviar cada lote: si ya no hay permiso, el lote se descarta.
  * Los eventos iguales se agrupan con su recuento y salen en un único lote: al
  * ocultar la página, a los 15 s o al reunir 30 combinaciones. Se envían como
@@ -128,20 +128,23 @@ export function createAnalyticsReporter(
 }
 
 /**
- * Aplica la retirada del consentimiento, venga de esta pestaña, de otra o de
+ * Aplica el rechazo, venga de esta pestaña, de otra o de
  * DNT/GPC: descarta lo pendiente y, si Web Analytics ya se había cargado,
  * recarga la página una vez, porque su script no puede descargarse de una
  * pestaña abierta. Tras recargar ya no se inserta.
  */
 export function createWithdrawalGuard(
-  consent: Pick<AnalyticsConsentStore, "granted" | "webAnalyticsLoaded">,
+  consent: Pick<
+    AnalyticsConsentStore,
+    "countable" | "granted" | "webAnalyticsLoaded"
+  >,
   discard: () => void,
   reload: () => void,
 ) {
   let reloading = false;
   return (): void => {
+    if (!consent.countable()) discard();
     if (consent.granted()) return;
-    discard();
     if (!reloading && consent.webAnalyticsLoaded()) {
       reloading = true;
       reload();
@@ -150,7 +153,7 @@ export function createWithdrawalGuard(
 }
 
 /**
- * Consentimiento de toda la analítica (Web Analytics y eventos). Sin servicio
+ * Elección sobre la analítica (Web Analytics y eventos). Sin servicio
  * configurado queda en "off" y no se pregunta nada.
  */
 export const analyticsConsent = createAnalyticsConsentStore({
@@ -200,8 +203,8 @@ export function trackAnalytics(event: AnalyticsEvent): void {
     onceVisited(() => trackAnalytics(event));
     return;
   }
-  // Antes de aceptar (o con DNT/GPC) el evento se descarta: no se guarda en cola.
-  if (!analyticsConsent.granted()) return;
+  // Tras rechazar (o con DNT/GPC) el evento se descarta: no se guarda en cola.
+  if (!analyticsConsent.countable()) return;
   reporter.track(event);
 }
 
