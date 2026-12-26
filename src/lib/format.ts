@@ -4,6 +4,7 @@ const price = new Intl.NumberFormat("es-ES", {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
 });
+const count = new Intl.NumberFormat("es-ES");
 const signedPrice = new Intl.NumberFormat("es-ES", {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3,
@@ -39,7 +40,7 @@ export const formatPrice = (value: number) => price.format(value);
 export const formatSignedPrice = (value: number) => signedPrice.format(value);
 export const formatSignedPercent = (value: number) =>
   `${signedPercent.format(value)} %`;
-export const formatCount = (value: number) => value.toLocaleString("es-ES");
+export const formatCount = (value: number) => count.format(value);
 export const formatRetrievedAt = (value: string) =>
   dateTime.format(new Date(value));
 /** Fechas AAAA-MM-DD del histórico, que no llevan hora. */

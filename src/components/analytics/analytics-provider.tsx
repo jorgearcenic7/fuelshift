@@ -9,6 +9,7 @@ import {
   webAnalyticsToken,
 } from "@/data/analytics-client";
 import { analyticsPage } from "@/domain/analytics";
+import { onceVisited } from "@/lib/prerender";
 
 import { AnalyticsConsentPanel } from "./analytics-consent-panel";
 import { useAnalyticsConsent } from "./use-analytics-consent";
@@ -35,12 +36,16 @@ export function AnalyticsProvider() {
     // Solo tras aceptar (sin DNT/GPC) y una vez por carga de página.
     if (!granted || !token || !analyticsConsent.granted()) return;
     if (analyticsConsent.webAnalyticsLoaded()) return;
-    const script = document.createElement("script");
-    script.src = "https://static.cloudflareinsights.com/beacon.min.js";
-    script.defer = true;
-    script.dataset.cfBeacon = JSON.stringify({ token, spa: true });
-    document.body.appendChild(script);
-    analyticsConsent.markWebAnalyticsLoaded();
+    return onceVisited(() => {
+      if (!analyticsConsent.granted() || analyticsConsent.webAnalyticsLoaded())
+        return;
+      const script = document.createElement("script");
+      script.src = "https://static.cloudflareinsights.com/beacon.min.js";
+      script.defer = true;
+      script.dataset.cfBeacon = JSON.stringify({ token, spa: true });
+      document.body.appendChild(script);
+      analyticsConsent.markWebAnalyticsLoaded();
+    });
   }, [granted]);
 
   return <AnalyticsConsentPanel />;

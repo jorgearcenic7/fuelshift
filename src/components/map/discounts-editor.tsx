@@ -10,11 +10,13 @@ import {
   type DiscountKind,
 } from "@/domain/brand-discounts";
 
+import { BrandSelect } from "./brand-select";
 import { useDiscounts } from "./use-discounts";
 
 export function DiscountsEditor({ brands }: { brands: readonly string[] }) {
   const id = useId();
   const { discounts, status, save } = useDiscounts();
+  const [open, setOpen] = useState(false);
   const [brand, setBrand] = useState("");
   const [kind, setKind] = useState<DiscountKind>("cents");
   const [amount, setAmount] = useState("");
@@ -44,7 +46,10 @@ export function DiscountsEditor({ brands }: { brands: readonly string[] }) {
   }
 
   return (
-    <details className="discounts-editor">
+    <details
+      className="discounts-editor"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>
         Mis descuentos
         {discounts.length > 0 ? (
@@ -95,19 +100,15 @@ export function DiscountsEditor({ brands }: { brands: readonly string[] }) {
       >
         <label className="flex min-w-0 flex-col gap-1 text-[0.75rem] font-bold">
           Marca
-          <select
+          <BrandSelect
             id={`${id}-brand`}
             className="control h-11"
+            emptyLabel="Elige…"
+            open={open}
+            brands={brands}
             value={brand}
-            onChange={(event) => setBrand(event.target.value)}
-          >
-            <option value="">Elige…</option>
-            {brands.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+            onChange={setBrand}
+          />
         </label>
         <label className="flex flex-col gap-1 text-[0.75rem] font-bold">
           Descuento

@@ -19,6 +19,10 @@ cabeceras de todas.
 | `Cross-Origin-Opener-Policy`               | `same-origin`                     | Aísla la ventana de las que abra o la abran desde otros orígenes.                            |
 | `X-Robots-Tag` (en `/data/*` y `/_next/*`) | `noindex`                         | Los JSON y archivos técnicos no aparecen como resultados de búsqueda.                        |
 
+`/_next/static/*` añade `Cache-Control: public, max-age=31536000, immutable`: el nombre de cada
+archivo incluye el hash de su contenido, así que una versión nueva tiene otra URL. El HTML y
+`/data/*` conservan la revalidación predeterminada de Pages en cada visita.
+
 Directivas de la CSP:
 
 | Directiva                   | Valor                                                                                          | Por qué                                                                                                                                                                                                          |

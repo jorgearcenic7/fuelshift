@@ -23,8 +23,8 @@ import {
   type PowerConsistency,
   type PowerType,
 } from "@/domain/charging";
-import { normalizeQuery } from "@/domain/search";
 
+import { takeEarlyJson } from "./early-data";
 import { DataContractError } from "./miteco";
 
 /** Versiones del contrato que acepta la web (las mismas que el publicador). */
@@ -227,17 +227,15 @@ export function parseChargingIndex(raw: unknown): ChargingIndex {
       connectorCount,
       groups,
       ...sitePower(groups),
-      searchText: normalizeQuery(
-        [
-          siteName,
-          operator,
-          siteAddress,
-          municipality,
-          provinces.get(provinceId)?.name,
-        ]
-          .filter(Boolean)
-          .join(" "),
-      ),
+      searchText: [
+        siteName,
+        operator,
+        siteAddress,
+        municipality,
+        provinces.get(provinceId)?.name,
+      ]
+        .filter(Boolean)
+        .join(" "),
     };
   });
 
@@ -295,7 +293,7 @@ export function parseChargingDiscovery(raw: unknown): ChargingIndex {
     return { id: row.id, key: chargingKey(row.id), provinceId: row.province_id,
       location: { latitude: row.latitude, longitude: row.longitude }, name: row.name,
       operator, municipality, address, evseCount: null, connectorCount: null, groups,
-      ...sitePower(groups), searchText: normalizeQuery([row.name, operator, municipality, address, province.name].filter(Boolean).join(" ")) };
+      ...sitePower(groups), searchText: [row.name, operator, municipality, address, province.name].filter(Boolean).join(" ") };
   });
   return { schemaVersion: "dgt-discovery-1.0.0", generation: raw.generation, retrievedAt: null,
     discovery: { reportedAt: raw.reported_at }, sites, provinces };
@@ -581,7 +579,11 @@ export async function loadChargingIndex(
     enableDiscovery = CHARGING_DISCOVERY_ENABLED,
   }: { dataRoot?: string; reload?: boolean; fetcher?: Fetcher; enableDiscovery?: boolean } = {},
 ): Promise<ChargingIndex> {
-  const raw = await fetchJson(fetcher, `${dataRoot}index.json`, signal, reload ? "reload" : "no-cache");
+  const url = `${dataRoot}index.json`;
+  const early = reload
+    ? undefined
+    : await takeEarlyJson(url)?.catch(() => undefined);
+  const raw = early ?? (await fetchJson(fetcher, url, signal, reload ? "reload" : "no-cache"));
   if (enableDiscovery && isRecord(raw) && raw.source === "dgt-datex-ii") return parseChargingDiscovery(raw);
   return parseChargingIndex(raw);
 }

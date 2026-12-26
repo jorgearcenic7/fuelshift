@@ -6,6 +6,8 @@
 
 import { FUEL_LABELS, type FuelCode, type Station } from "@/domain/stations";
 
+import { takeEarlyJson } from "./early-data";
+
 const SCHEMA_VERSION = "1.0.0";
 const DEFAULT_DATA_ROOT = "/data/miteco/";
 
@@ -278,6 +280,13 @@ export function parseProvince(value: unknown): ProvinceDataset {
 async function fetchJson(url: string, signal: AbortSignal): Promise<unknown> {
   if (responseCache.has(url)) return responseCache.get(url);
 
+  // Petición lanzada por el HTML; si falló, se repite aquí con su error.
+  const early = await takeEarlyJson(url)?.catch(() => undefined);
+  if (early !== undefined) {
+    responseCache.set(url, early);
+    return early;
+  }
+
   // "no-cache" revalida con el servidor y reutiliza la copia HTTP si no cambió.
   const response = await fetch(url, { signal, cache: "no-cache" });
   if (!response.ok) {
@@ -300,16 +309,18 @@ export async function loadMitecoManifest(
 }
 
 /**
- * Descarga las provincias del manifiesto con unos pocos trabajadores en
- * paralelo y avisa de cada una en cuanto llega, para que el mapa se vaya
- * llenando. Las que fallan se devuelven en `failed` sin frenar al resto.
+ * Descarga las provincias del manifiesto en paralelo y avisa de cada una en
+ * cuanto llega. Las que fallan se devuelven en `failed` sin frenar al resto.
+ * Por defecto se piden todas a la vez: la web se sirve por HTTP/2 o HTTP/3,
+ * con una sola conexión, y pedirlas de cuatro en cuatro sumaba trece esperas de
+ * ida y vuelta (unos 2 s en un móvil con 150 ms de latencia).
  */
 export async function loadMitecoStations({
   manifest,
   signal,
   onProvince,
   dataRoot = DEFAULT_DATA_ROOT,
-  concurrency = 4,
+  concurrency = 52,
 }: {
   manifest: MitecoManifest;
   signal: AbortSignal;

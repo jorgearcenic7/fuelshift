@@ -20,7 +20,7 @@
     "lint": "eslint . --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage --exclude \"scripts/**\"",
     "test:coverage:scripts": "vitest run --config vitest.scripts.config.mjs --coverage",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

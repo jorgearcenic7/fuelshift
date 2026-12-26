@@ -12,6 +12,7 @@ import { trackAnalytics } from "@/data/analytics-client";
 // fichas. Cada fuente carga, falla y caduca por separado.
 
 import {
+  startTransition,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -29,19 +30,16 @@ import { GeoapifyAttribution } from "@/components/refuel/geoapify-attribution";
 import { useAddressSearch } from "@/components/refuel/use-refuel-search";
 import { Segmented } from "@/components/segmented";
 import type { AddressSuggestion } from "@/data/road-routing/worker-client";
-import {
-  loadMitecoManifest,
-  loadMitecoStations,
-  type MitecoManifest,
-} from "@/data/miteco";
 import { getBrandIdentity } from "@/domain/brands";
 import {
   activeChargingFilterCount,
   DEFAULT_CHARGING_FILTERS,
-  filterChargingSites,
   formatKw,
   isChargingKey,
+  matchChargingSites,
+  sortChargingResults,
   standardLabel,
+  warmChargingText,
   type ChargingFilters,
   type ChargingResult,
   type ChargingSiteSummary,
@@ -83,14 +81,17 @@ import {
   type Station,
   type StationResult,
   type StationSort,
+  warmSearchText,
 } from "@/domain/stations";
 import { formatPrice, formatRetrievedAt } from "@/lib/format";
+import { whenIdle } from "@/lib/when-idle";
 import type {
   BootStatus,
   BootStepStatus,
 } from "@/components/splash/splash-controller";
 
 import { ActiveFilters, type ActiveFilter } from "./active-filters";
+import { BrandSelect } from "./brand-select";
 import { DiscountsEditor } from "./discounts-editor";
 import { useDiscounts } from "./use-discounts";
 import { BrandMark } from "./brand-mark";
@@ -126,6 +127,7 @@ import { SearchSuggestions } from "./search-suggestions";
 import { StationMap } from "./station-map";
 import { useChargingData } from "./use-charging-data";
 import { useFavorites } from "./use-favorites";
+import { useFuelData } from "./use-fuel-data";
 import { useSheetDrag } from "./use-sheet-drag";
 
 /** Estaciones de la lista por tanda; «Mostrar más estaciones» añade otra. */
@@ -277,14 +279,30 @@ export function FuelMapApp({
   /** Estado de la base mínima de la primera vista (pantalla de carga). */
   onBootStatus?: (status: BootStatus) => void;
 } = {}) {
-  const [manifest, setManifest] = useState<MitecoManifest | null>(null);
-  const [stations, setStations] = useState<Station[]>([]);
-  const [loadedProvinces, setLoadedProvinces] = useState(0);
-  const [failedProvinces, setFailedProvinces] = useState<string[]>([]);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const {
+    manifest,
+    stations,
+    loadedProvinces,
+    failedProvinces,
+    loadError,
+    loading,
+  } = useFuelData({
+    errorMessage: "No se pudieron cargar los datos.",
+    onError: () =>
+      trackAnalytics({
+        event: "functional_error",
+        page: "mapa",
+        detail: "data",
+      }),
+  });
   const [fuel, setFuel] = useState<FuelCode>("gasoline_95_e5");
+  // El botón pulsado responde al momento; lista, ranking y mapa cambian juntos
+  // en una transición, sin bloquear la pulsación.
+  const [fuelChoice, setFuelChoice] = useState<FuelCode>(fuel);
   const [search, setSearch] = useState("");
+  // Escribir no espera al filtrado: resultados, mapa y ranking siguen al texto
+  // en un render diferido que cada nueva letra sustituye.
+  const deferredSearch = useDeferredValue(search);
   const [brand, setBrand] = useState("");
   const [minPrice, setMinPrice] = useState("");
   // «Abiertas ahora»: la hora se renueva cada minuto mientras está activo.
@@ -400,47 +418,6 @@ export function FuelMapApp({
   );
   const [shareNotice, setShareNotice] = useState<string | null>(null);
 
-  // Carga única al montar: primero el manifiesto y después las provincias, que
-  // se van añadiendo al mapa según llegan. Al desmontar se cancela todo.
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function load() {
-      try {
-        const nextManifest = await loadMitecoManifest(controller.signal);
-        if (controller.signal.aborted) return;
-        setManifest(nextManifest);
-        const { failed } = await loadMitecoStations({
-          manifest: nextManifest,
-          signal: controller.signal,
-          onProvince: (province, completed) => {
-            setStations((current) => [...current, ...province.stations]);
-            setLoadedProvinces(completed);
-          },
-        });
-        if (!controller.signal.aborted) setFailedProvinces(failed);
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          trackAnalytics({
-            event: "functional_error",
-            page: "mapa",
-            detail: "data",
-          });
-          setLoadError(
-            error instanceof Error
-              ? error.message
-              : "No se pudieron cargar los datos.",
-          );
-        }
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }
-
-    void load();
-    return () => controller.abort();
-  }, []);
-
   // Base mínima de la primera vista para la pantalla de carga. Sin ninguna
   // provincia cargada no hay precios que mostrar: cuenta como fallo crítico.
   // Recarga sin publicar cuenta como sin cargadores que mostrar.
@@ -512,7 +489,7 @@ export function FuelMapApp({
         stations,
         {
           fuel,
-          search,
+          search: deferredSearch,
           brand,
           minPrice: minPrice === "" ? null : Number(minPrice),
           maxPrice: maxPrice === "" ? null : Number(maxPrice),
@@ -524,7 +501,7 @@ export function FuelMapApp({
     [
       stations,
       fuel,
-      search,
+      deferredSearch,
       brand,
       minPrice,
       maxPrice,
@@ -540,13 +517,13 @@ export function FuelMapApp({
   const chargingResults = useMemo(
     () =>
       chargingIndex
-        ? filterChargingSites(
+        ? matchChargingSites(
             chargingIndex.sites,
-            { ...chargingFilters, search },
+            { ...chargingFilters, search: deferredSearch },
             userLocation,
           )
         : NO_CHARGERS,
-    [chargingIndex, chargingFilters, search, userLocation],
+    [chargingIndex, chargingFilters, deferredSearch, userLocation],
   );
   const visibleChargers = showCharging ? chargingResults : NO_CHARGERS;
   useEffect(() => {
@@ -678,11 +655,31 @@ export function FuelMapApp({
     ].filter((item): item is string => item !== null),
   );
 
+  // Trabajo previo al primer uso del buscador: normalizar los textos y reunir
+  // las sugerencias. Se hace con el navegador ocioso, por tramos, para no
+  // retrasar el mapa ni la primera letra.
+  const [suggestionsReady, setSuggestionsReady] = useState(false);
+  useEffect(() => {
+    if (loading) return;
+    const sites = chargingIndex?.sites ?? [];
+    return whenIdle(
+      stations.length + sites.length,
+      (start, end) => {
+        const split = stations.length;
+        if (start < split)
+          warmSearchText(stations, start, Math.min(end, split));
+        if (end > split)
+          warmChargingText(sites, Math.max(0, start - split), end - split);
+      },
+      () => startTransition(() => setSuggestionsReady(true)),
+    );
+  }, [loading, stations, chargingIndex]);
+
   // Sugerencias locales: municipios, provincias, marcas y operadores de los
   // datos cargados. Se preparan una vez con la carga completa y se filtran con
   // el texto diferido para no frenar la escritura.
   const suggestionSources = useMemo(() => {
-    if (loading) return [];
+    if (!suggestionsReady) return [];
     const collector = new SuggestionCollector();
     for (const station of stations) {
       const province = provinceLabel(station.provinceName);
@@ -701,8 +698,7 @@ export function FuelMapApp({
       collector.add("operator", site.operator, null, site);
     }
     return collector.sources();
-  }, [loading, stations, chargingIndex, fuel]);
-  const deferredSearch = useDeferredValue(search);
+  }, [suggestionsReady, stations, chargingIndex, fuel]);
   const suggestions = useMemo(
     () => suggest(suggestionSources, deferredSearch, 5),
     [suggestionSources, deferredSearch],
@@ -863,7 +859,10 @@ export function FuelMapApp({
         const sold = PRIMARY_FUELS.find(
           (code) => getStationPrice(station, code) !== null,
         );
-        if (sold) setFuel(sold);
+        if (sold) {
+          setFuel(sold);
+          setFuelChoice(sold);
+        }
       }
     } else {
       setShowCharging(true);
@@ -944,9 +943,12 @@ export function FuelMapApp({
 
   function changeFuel(nextFuel: FuelCode) {
     trackAnalytics({ event: "filter_used", page: "mapa", detail: "fuel" });
-    setFuel(nextFuel);
-    setBrand("");
-    setSelectedId(null);
+    setFuelChoice(nextFuel);
+    startTransition(() => {
+      setFuel(nextFuel);
+      setBrand("");
+      setSelectedId(null);
+    });
   }
 
   // Abre la ficha desde la lista, el ranking o el mapa. El foco acompaña a la
@@ -1169,6 +1171,13 @@ export function FuelMapApp({
     resultsTab === "favorites" || typeTabs.some(([tab]) => tab === resultsTab)
       ? resultsTab
       : (typeTabs[0]?.[0] ?? "favorites");
+  const chargingList = useMemo(
+    () =>
+      activeTab === "charging"
+        ? sortChargingResults(visibleChargers, userLocation)
+        : NO_CHARGERS,
+    [activeTab, visibleChargers, userLocation],
+  );
   const resultsCount =
     activeTab === "favorites"
       ? null
@@ -1566,7 +1575,7 @@ export function FuelMapApp({
                       name="fuel"
                       legend="Combustible"
                       options={FUEL_OPTIONS}
-                      value={fuel}
+                      value={fuelChoice}
                       onChange={changeFuel}
                     />
                     <button
@@ -1603,27 +1612,21 @@ export function FuelMapApp({
                         <label htmlFor="brand" className={fieldLabel}>
                           Marca
                         </label>
-                        <select
+                        <BrandSelect
                           id="brand"
+                          open={filtersOpen}
+                          brands={brands}
                           value={brand}
-                          onChange={(event) => {
+                          onChange={(next) => {
                             trackAnalytics({
                               event: "filter_used",
                               page: "mapa",
                               detail: "brand",
                             });
-                            setBrand(event.target.value);
+                            setBrand(next);
                             setPlaceStatus(null);
                           }}
-                          className="control"
-                        >
-                          <option value="">Todas</option>
-                          {brands.map((item) => (
-                            <option value={item} key={item}>
-                              {item}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </div>
                       <div>
                         <label htmlFor="sort" className={fieldLabel}>
@@ -1974,7 +1977,7 @@ export function FuelMapApp({
                 ) : null}
                 {activeTab === "charging" ? (
                   <ChargingResultsList
-                    results={visibleChargers}
+                    results={chargingList}
                     visibleCount={chargingVisibleCount}
                     selectedKey={selectedId}
                     hoveredKey={hoveredId}

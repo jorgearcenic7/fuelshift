@@ -14,17 +14,18 @@
 //   no llega a hidratar, la salida la da el CSS de la pantalla (BootSplash).
 // - Un fallo crítico detiene la espera hasta reintentar o continuar.
 // - Si la pantalla llegó a verse y todo cargó bien, muestra el cierre del
-//   diseño (punto verde y onda) durante `completeMs` antes del fundido. Con
+//   diseño (punto verde y onda) durante `completeMs` antes del fundido, que
+//   deja terminar la animación: el cierre no debe alargar la espera. Con
 //   algún paso fallido o incompleto, o sin haberse visto, se retira sin ese
 //   cierre.
 
 export const SPLASH_TIMING = {
   showAfterMs: 300,
-  minVisibleMs: 700,
+  minVisibleMs: 500,
   slowAfterMs: 8_000,
   maxWaitMs: 20_000,
-  completeMs: 400,
-  exitMs: 280,
+  completeMs: 100,
+  exitMs: 200,
 } as const;
 
 export type SplashTiming = { [K in keyof typeof SPLASH_TIMING]: number };

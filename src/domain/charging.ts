@@ -13,7 +13,8 @@
 // de tres valores. Los datos 1.1.0 solo traen el booleano y se adaptan en
 // memoria sin suponer coherencia: true → inconsistent, false → unverified.
 
-import { matchesTokens, queryTokens } from "@/domain/search";
+import { compareSpanish } from "@/domain/collation";
+import { matchesTokens, normalizeQuery, queryTokens } from "@/domain/search";
 import { distanceInKm, type Coordinates } from "@/domain/stations";
 
 export type PowerType =
@@ -90,8 +91,8 @@ export interface ChargingSiteSummary {
   /** La máxima declarada solo la alcanzan conectores incoherentes. */
   powerInconsistent: boolean;
   /**
-   * Nombre, operador, dirección, municipio y provincia normalizados con
-   * `normalizeQuery` para buscar.
+   * Nombre, operador, dirección, municipio y provincia, sin normalizar:
+   * se normaliza al buscar por primera vez.
    */
   searchText: string;
 }
@@ -254,12 +255,32 @@ function withoutDistance(site: ChargingSiteSummary): ChargingResult {
   return result;
 }
 
+// Se normaliza al buscar por primera vez: 12 000 textos retrasaban la apertura.
+const normalizedTexts = new WeakMap<ChargingSiteSummary, string>();
+
+function normalizedText(site: ChargingSiteSummary): string {
+  let text = normalizedTexts.get(site);
+  if (text === undefined) {
+    text = normalizeQuery(site.searchText);
+    normalizedTexts.set(site, text);
+  }
+  return text;
+}
+
+/** Prepara el texto de búsqueda de un tramo antes de que haga falta. */
+export function warmChargingText(
+  sites: readonly ChargingSiteSummary[],
+  start: number,
+  end: number,
+): void {
+  for (let index = start; index < end; index++) normalizedText(sites[index]!);
+}
+
 /**
- * Aplica búsqueda, operador y filtros de conector. Ordena por distancia si hay
- * ubicación y, si no, por la mayor potencia coherente y el nombre: una cifra
- * dudosa no sube un emplazamiento al principio de la lista.
+ * Aplica búsqueda, operador y filtros de conector, sin ordenar: es lo que
+ * necesitan el mapa y los recuentos. La lista ordena aparte, al mostrarse.
  */
-export function filterChargingSites(
+export function matchChargingSites(
   sites: readonly ChargingSiteSummary[],
   filters: ChargingFilters,
   userLocation: Coordinates | null,
@@ -268,7 +289,8 @@ export function filterChargingSites(
   const results: ChargingResult[] = [];
   for (const site of sites) {
     if (filters.operator && site.operator !== filters.operator) continue;
-    if (tokens.length > 0 && !matchesTokens(site.searchText, tokens)) continue;
+    if (tokens.length > 0 && !matchesTokens(normalizedText(site), tokens))
+      continue;
     if (!matchesConnectorFilters(site, filters)) continue;
     results.push(
       userLocation
@@ -276,16 +298,27 @@ export function filterChargingSites(
         : withoutDistance(site),
     );
   }
-  results.sort((left, right) =>
+  return results;
+}
+
+/**
+ * Ordena por distancia si hay ubicación y, si no, por la mayor potencia
+ * coherente y el nombre: una cifra dudosa no sube un emplazamiento al
+ * principio de la lista. No modifica la lista recibida.
+ */
+export function sortChargingResults(
+  results: readonly ChargingResult[],
+  userLocation: Coordinates | null,
+): ChargingResult[] {
+  return [...results].sort((left, right) =>
     userLocation
       ? (left.distanceKm ?? Infinity) - (right.distanceKm ?? Infinity)
       : right.coherentMaxPowerKw - left.coherentMaxPowerKw ||
-        (left.name ?? left.operator).localeCompare(
+        compareSpanish(
+          left.name ?? left.operator,
           right.name ?? right.operator,
-          "es",
         ),
   );
-  return results;
 }
 
 /** Operadores con su número de emplazamientos, del que más tiene al que menos. */
@@ -299,7 +332,7 @@ export function chargingOperators(
   }
   return [...counts]
     .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "es"));
+    .sort((a, b) => b.count - a.count || compareSpanish(a.name, b.name));
 }
 
 /** Estándares presentes, ordenados por número de conectores. */
@@ -347,8 +380,10 @@ export function chargerTooltip(site: ChargingSiteSummary): string {
 export const INCONSISTENT_POWER_NOTE =
   "Potencia declarada mayor que su tensión × intensidad declaradas. Se muestra tal como la publica RIPREE, sin corregir.";
 
+const kilowatts = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+
 export function formatKw(kw: number): string {
-  return `${kw.toLocaleString("es-ES", { maximumFractionDigits: 1 })} kW`;
+  return `${kilowatts.format(kw)} kW`;
 }
 
 // --- Detalle (archivo provincial) ---

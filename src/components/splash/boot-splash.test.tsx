@@ -58,7 +58,7 @@ describe("BootSplash (HTML estático)", () => {
       `.boot-splash[data-mode=indeterminate]{animation:boot-splash-escape ${SPLASH_TIMING.exitMs}ms ease-out ${SPLASH_TIMING.maxWaitMs}ms forwards}`,
     );
     expect(html).toContain(
-      "@keyframes boot-splash-escape{to{opacity:0;visibility:hidden}}",
+      "@keyframes boot-splash-escape{99%,to{opacity:0;visibility:hidden}}",
     );
     expect(SPLASH_TIMING.maxWaitMs).toBe(20_000);
     expect(render("waiting", { progress: measured })).toContain(

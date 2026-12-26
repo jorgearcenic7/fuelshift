@@ -47,7 +47,7 @@ describe("índice nacional de recarga", () => {
       maxPowerKw: 150,
     });
     expect(site!.groups.map((group) => group.powerType)).toContain("DC");
-    expect(site!.searchText).toContain("madrid");
+    expect(site!.searchText.toLowerCase()).toContain("madrid");
   });
 
   it.each([

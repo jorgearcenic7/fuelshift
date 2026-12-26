@@ -10,6 +10,8 @@ import {
   hasPrivacySignal,
 } from "@/domain/analytics-consent";
 
+import { isPrerendering, onceVisited } from "@/lib/prerender";
+
 import {
   createAnalyticsConsentStore,
   type AnalyticsConsentStore,
@@ -193,6 +195,11 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
 
 export function trackAnalytics(event: AnalyticsEvent): void {
   if (typeof window === "undefined") return;
+  // Una página precargada aún no se ha visitado: cuenta al mostrarse, si llega.
+  if (isPrerendering()) {
+    onceVisited(() => trackAnalytics(event));
+    return;
+  }
   // Antes de aceptar (o con DNT/GPC) el evento se descarta: no se guarda en cola.
   if (!analyticsConsent.granted()) return;
   reporter.track(event);

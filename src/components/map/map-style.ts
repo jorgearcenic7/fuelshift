@@ -11,6 +11,9 @@ import type {
 
 export const BASE_STYLE_URL = "https://tiles.openfreemap.org/styles/positron";
 
+/** TileJSON de la fuente vectorial del estilo; solo para pedirlo antes. */
+export const BASE_TILES_URL = "https://tiles.openfreemap.org/planet";
+
 export const BASE_COLORS = {
   land: "#f4f3ef",
   water: "#c9d6e0",

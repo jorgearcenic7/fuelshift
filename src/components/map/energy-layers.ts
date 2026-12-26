@@ -9,6 +9,7 @@ import { powerClass, type ChargingSiteSummary } from "@/domain/charging";
 import {
   getStationPrice,
   type FuelCode,
+  type Station,
   type StationResult,
 } from "@/domain/stations";
 
@@ -123,23 +124,38 @@ export type EnergyFeatureCollection = GeoJSON.FeatureCollection<GeoJSON.Point>;
 // envío al Worker de MapLibre en cada cambio de filtro.
 type EnergyFeature = GeoJSON.Feature<GeoJSON.Point>;
 
+// Una entidad por gasolinera y combustible. La clave es su tabla de precios, que
+// se conserva aunque el resultado se copie para añadir la distancia. Sin esto,
+// cualquier filtro parecía cambiar las 11 000 y se reenviaban todas al Worker.
+const fuelFeatureCache = new WeakMap<
+  Station["fuels"],
+  { fuel: FuelCode; feature: EnergyFeature }
+>();
+
 /** Entidades de las gasolineras para un combustible (cambian con el precio). */
 export function fuelFeatures(
   stations: readonly StationResult[],
   fuel: FuelCode,
 ): EnergyFeature[] {
-  return stations.map((station) => ({
-    type: "Feature",
-    geometry: {
-      type: "Point",
-      coordinates: [station.location.longitude, station.location.latitude],
-    },
-    properties: {
-      id: station.id,
-      kind: "fuel",
-      price: getStationPrice(station, fuel),
-    },
-  }));
+  return stations.map((station) => {
+    const cached = fuelFeatureCache.get(station.fuels);
+    if (cached?.fuel === fuel && cached.feature.properties!.id === station.id)
+      return cached.feature;
+    const feature: EnergyFeature = {
+      type: "Feature",
+      geometry: {
+        type: "Point",
+        coordinates: [station.location.longitude, station.location.latitude],
+      },
+      properties: {
+        id: station.id,
+        kind: "fuel",
+        price: getStationPrice(station, fuel),
+      },
+    };
+    fuelFeatureCache.set(station.fuels, { fuel, feature });
+    return feature;
+  });
 }
 
 // Una entidad por emplazamiento, creada una sola vez: filtrar cargadores solo
