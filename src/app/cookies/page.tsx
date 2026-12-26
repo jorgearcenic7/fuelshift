@@ -29,9 +29,7 @@ export default function CookiesPage() {
           <li>Tus favoritos de gasolineras y puntos de recarga.</li>
           <li>Los perfiles de vehículo de Rutas y su perfil elegido.</li>
           <li>Los valores que cambias en el Comparador.</li>
-          <li>
-            Tu decisión sobre la analítica opcional, si la web te la pregunta.
-          </li>
+          <li>Tu decisión sobre la analítica opcional, si eliges guardarla.</li>
         </ul>
         <p>
           Son necesarios para la función que usas o los creas tú. El detalle de
@@ -54,9 +52,10 @@ export default function CookiesPage() {
 
       <LegalSection id="borrar" title="Cómo cambiarlo o borrarlo">
         <p>
-          Puedes cambiar tu decisión sobre la analítica cuando quieras. Para
-          borrar todo lo demás, elimina los datos de este sitio desde la
-          configuración de tu navegador.
+          Puedes aceptar o rechazar la medición agregada en Privacidad y retirar
+          tu consentimiento en cualquier momento. Para borrar todo lo demás,
+          elimina los datos de este sitio desde la configuración de tu
+          navegador.
         </p>
         <AnalyticsPreferencesButton />
       </LegalSection>

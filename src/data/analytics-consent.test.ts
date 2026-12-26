@@ -40,9 +40,7 @@ describe("estado del consentimiento de analítica", () => {
     const { consent, storage } = store({ configured: false });
     expect(consent.get()).toBe("off");
     consent.choose("granted");
-    consent.openPanel();
     expect(consent.granted()).toBe(false);
-    expect(consent.isPanelOpen()).toBe(false);
     expect(storage?.data.size).toBe(0);
   });
 
@@ -65,13 +63,10 @@ describe("estado del consentimiento de analítica", () => {
     expect(consent.granted()).toBe(true);
     expect(storage?.data.get(ANALYTICS_CONSENT_KEY)).toContain('"granted"');
 
-    consent.openPanel();
-    expect(consent.isPanelOpen()).toBe(true);
     consent.choose("denied");
     expect(consent.granted()).toBe(false);
-    expect(consent.isPanelOpen()).toBe(false);
     expect(storage?.data.get(ANALYTICS_CONSENT_KEY)).toContain('"denied"');
-    expect(listener).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 
   it("recuerda la elección guardada y se sincroniza con otras pestañas", () => {

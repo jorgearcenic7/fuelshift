@@ -11,7 +11,6 @@ import {
 import { analyticsPage } from "@/domain/analytics";
 import { onceVisited } from "@/lib/prerender";
 
-import { AnalyticsConsentPanel } from "./analytics-consent-panel";
 import { useAnalyticsConsent } from "./use-analytics-consent";
 
 /**
@@ -48,5 +47,5 @@ export function AnalyticsProvider() {
     });
   }, [granted]);
 
-  return <AnalyticsConsentPanel />;
+  return null;
 }

@@ -7,6 +7,12 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (privacidad y mapa)
+
+- Analítica voluntaria sin aviso flotante: apagada por defecto y activable en Privacidad. Las
+  elecciones anteriores se conservan ([ADR 0021](docs/decisions/0021-analitica-voluntaria.md)).
+- Pictogramas propios a color para Google Maps, Waze y Apple Maps, sin usar sus logotipos.
+
 ### Rendimiento (apertura y paso entre pantallas)
 
 - El mapa se abre antes: los datos se piden desde el HTML, las provincias se descargan a la vez

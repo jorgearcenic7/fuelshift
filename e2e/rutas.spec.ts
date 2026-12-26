@@ -318,6 +318,22 @@ test.describe("planificador de rutas", () => {
     await expect(google).toHaveAttribute("href", /google\.com\/maps\/dir/);
     await expect(google).toHaveAttribute("href", /waypoints=/);
     await expect(google).toHaveAttribute("rel", /noopener/);
+    await expect(
+      panel(page).getByRole("link", { name: /Waze/ }),
+    ).toHaveAttribute("href", /waze\.com\/ul\?ll=/);
+    await expect(
+      panel(page).getByRole("link", { name: /Apple Maps/ }),
+    ).toHaveAttribute("href", /maps\.apple\.com\/\?daddr=/);
+    for (const label of ["Ir con Google Maps", "Waze", "Apple Maps"]) {
+      const link = panel(page).getByRole("link", {
+        name: `${label} (servicio externo, se abre en otra pestaña)`,
+        exact: true,
+      });
+      await expect(link.getByText(label, { exact: true })).toBeVisible();
+      await expect(
+        link.locator('svg[aria-hidden="true"][focusable="false"]'),
+      ).toBeVisible();
+    }
   });
 
   test("varias paradas: estrategias, recálculo local y confirmación con `vias`", async ({

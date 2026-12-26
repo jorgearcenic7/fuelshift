@@ -145,7 +145,7 @@ test.describe("mapa energético", () => {
     await expect(detail).toContainText("20/11/2026 10:30");
     // «Cómo llegar» abre Google Maps; debajo, Waze, Apple Maps y OSM.
     await expect(
-      detail.getByRole("link", { name: /Cómo llegar/ }),
+      detail.getByRole("link", { name: /Cómo llegar con Google Maps/ }),
     ).toHaveAttribute("href", /google\.com\/maps\/dir/);
     const others = detail.getByRole("navigation", {
       name: "Abrir en otra aplicación",
