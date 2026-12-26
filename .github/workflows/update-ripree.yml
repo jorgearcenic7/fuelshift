@@ -3,7 +3,7 @@ name: Actualización RIPREE
 on:
   schedule:
     # Cada 4 horas para refrescar las tarifas de REVE (ADR 0009); RIPREE es el mismo.
-    - cron: "17 */4 * * *"
+    - cron: "17 1-23/2 * * *"
   workflow_dispatch:
 
 permissions:

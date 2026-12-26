@@ -795,8 +795,8 @@ describe("cuotas, confianza y seguridad de workflows", () => {
       );
     const producer = await readWorkflow("update-ripree.yml");
     const publisher = await readWorkflow("deploy-cloudflare.yml");
-    // Cada 4 horas desde la activación de las tarifas de REVE (ADR 0009).
-    expect(producer.on.schedule[0].cron).toBe("17 */4 * * *");
+    // Cada 2 horas, en horas impares para no coincidir con el cron del publicador.
+    expect(producer.on.schedule[0].cron).toBe("17 1-23/2 * * *");
     expect(producer.jobs.update.if).toContain("vars.RIPREE_ENABLED == 'true'");
     expect(producer.concurrency["cancel-in-progress"]).toBe(false);
     expect(publisher.concurrency.group).toBe("cloudflare-pages-production");
