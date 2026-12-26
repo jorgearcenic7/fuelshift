@@ -246,6 +246,13 @@ describe("fuentes verificables del panel", () => {
     const data = await analytics(testEnv, "7d", now, network);
     expect(data.browsers.ok).toBe(false);
     expect(data.events.ok).toBe(true);
+    expect(data.visitCountries).toMatchObject({
+      ok: true,
+      data: [
+        { label: "ES", value: 90 },
+        { label: "XX", value: 3 },
+      ],
+    });
     expect(data.traffic.ok).toBe(true);
     expect(JSON.stringify(data)).not.toContain("ejemplo interno");
   });

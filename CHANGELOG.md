@@ -10,7 +10,7 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 ### Añadido (privacidad y mapa)
 
 - Sin aviso flotante de analítica: el recuento propio, agregado y sin identificadores, funciona
-  por defecto y se puede rechazar en Privacidad. Cloudflare Web Analytics sigue requiriendo
+  por defecto y se puede rechazar en Privacidad. Incluye país, tipo de dispositivo y procedencia. Cloudflare Web Analytics sigue requiriendo
   aceptación. Los rechazos anteriores se conservan ([ADR 0021](docs/decisions/0021-medicion-agregada.md)).
 - Pictogramas propios a color para Google Maps, Waze y Apple Maps, sin usar sus logotipos.
 - Búsquedas recientes guardadas solo en el navegador, sin coordenadas, con borrado individual y total.

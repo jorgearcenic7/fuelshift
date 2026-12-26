@@ -17,6 +17,8 @@ import {
 type EventRow = Extract<Analytics["events"], { ok: true }>["data"][number];
 const eventLabels: Record<keyof typeof ANALYTICS_DETAILS, string> = {
   page_view: "Vista comunicada",
+  visit_source: "Procedencia de la visita",
+  visit_device: "Dispositivo de la visita",
   filter_used: "Filtros",
   search_empty: "Búsqueda sin resultados",
   plan_completed: "Plan calculado",
@@ -27,6 +29,14 @@ const eventLabels: Record<keyof typeof ANALYTICS_DETAILS, string> = {
 };
 const detailLabels: Record<string, string> = {
   shown: "Visualización",
+  direct: "Directo",
+  google: "Google",
+  search: "Otro buscador",
+  social: "Redes sociales",
+  other: "Otra web",
+  mobile: "Móvil",
+  tablet: "Tableta",
+  desktop: "Ordenador",
   fuel: "Carburante",
   brand: "Marca",
   price: "Precio",
@@ -68,7 +78,15 @@ export function eventName(event: string) {
 export function activityTotals(rows: EventRow[]): Ranked[] {
   const totals = new Map<string, number>();
   for (const row of rows) {
-    if (row.event === "functional_error" || row.event === "page_view") continue;
+    if (
+      [
+        "functional_error",
+        "page_view",
+        "visit_source",
+        "visit_device",
+      ].includes(row.event)
+    )
+      continue;
     const label = eventName(row.event);
     totals.set(label, (totals.get(label) ?? 0) + row.count);
   }
@@ -278,6 +296,62 @@ function EventTable({ rows, errors }: { rows: EventRow[]; errors?: boolean }) {
   );
 }
 
+/** Suma de todas las páginas por el campo indicado. */
+export function totalsBy(
+  rows: EventRow[],
+  event: string,
+  key: "page" | "detail",
+): Ranked[] {
+  const labels = key === "page" ? pageLabels : detailLabels;
+  const totals = new Map<string, number>();
+  for (const row of rows)
+    if (row.event === event) {
+      const label = labels[row[key]] ?? row[key];
+      totals.set(label, (totals.get(label) ?? 0) + row.count);
+    }
+  return Array.from(totals, ([label, value]) => ({ label, value })).sort(
+    (a, b) => b.value - a.value,
+  );
+}
+
+const countryNames = new Intl.DisplayNames("es", { type: "region" });
+export const countryName = (code: string) =>
+  code === "XX" ? "Desconocido" : (countryNames.of(code) ?? code);
+
+function OwnCounts({ data }: { data: Analytics }) {
+  const groups = [
+    ["Páginas vistas por sección", "page_view", "page"],
+    ["Procedencia de las visitas", "visit_source", "detail"],
+    ["Dispositivos de las visitas", "visit_device", "detail"],
+  ] as const;
+  const note = "Contador propio · Todas las visitas salvo rechazo, DNT o GPC";
+  return (
+    <div className="panel-grid">
+      {groups.map(([name, event, key]) => (
+        <Panel key={name} title={name}>
+          <p className="source">{note}</p>
+          <Available source={data.events}>
+            {(rows) => <Ranking rows={totalsBy(rows, event, key)} />}
+          </Available>
+        </Panel>
+      ))}
+      <Panel title="Países de las visitas">
+        <p className="source">{note}</p>
+        <Available source={data.visitCountries}>
+          {(rows) => (
+            <Ranking
+              rows={rows.map(({ label, value }) => ({
+                label: countryName(label),
+                value,
+              }))}
+            />
+          )}
+        </Available>
+      </Panel>
+    </div>
+  );
+}
+
 function Rankings({ data }: { data: Analytics }) {
   const groups: [string, Source<Ranked[]>][] = [
     ["Páginas más consultadas", data.pages],
@@ -290,7 +364,7 @@ function Rankings({ data }: { data: Analytics }) {
     <div className="panel-grid">
       {groups.map(([name, source]) => (
         <Panel key={name} title={name}>
-          <p className="source">Web Analytics · Páginas vistas</p>
+          <p className="source">Web Analytics · Solo quien pulsa «Aceptar»</p>
           <Available source={source}>
             {(rows) => <Ranking rows={rows} />}
           </Available>
@@ -326,8 +400,11 @@ export function AnalyticsPage({ period }: { period: Period }) {
       <Loaded load={load} retry={refresh}>
         {(data) => (
           <>
+            <OwnCounts data={data} />
             <Panel title="Tráfico web">
-              <p className="source">Cloudflare Web Analytics · Medición RUM</p>
+              <p className="source">
+                Cloudflare Web Analytics · Solo quien pulsa «Aceptar»
+              </p>
               <Available source={data.traffic}>
                 {(traffic) => (
                   <>
@@ -402,8 +479,9 @@ export function AnalyticsPage({ period }: { period: Period }) {
             </Panel>
             <footer className="section-note">
               <p>
-                Las mediciones dependen del consentimiento y respetan DNT y GPC.
-                Un mismo visitante puede generar varias visitas y eventos.
+                Web Analytics requiere aceptación; ambos servicios respetan el
+                rechazo, DNT y GPC. Un mismo visitante puede generar varias
+                visitas y eventos.
               </p>
               <p>
                 Consulta del agregado · <Time value={data.checkedAt} />

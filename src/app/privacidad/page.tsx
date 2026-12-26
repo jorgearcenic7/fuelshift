@@ -229,14 +229,18 @@ export default function PrivacidadPage() {
                 un catálogo cerrado (acción, sección de la web y categoría) y
                 cuántas veces se repitió cada combinación en un mismo envío.
                 Permite contar filtros, búsquedas sin resultados, planes
-                calculados, estrategias y errores funcionales. No envía
-                direcciones, coordenadas, texto de búsquedas, importes,
-                mensajes, correos, identificadores ni trazas de errores. No lee
-                ni conserva IP, agente de usuario o cookies en el código de
-                analítica. Cloudflare recibe la IP al transportar la petición,
-                como en cualquier servicio web. Estos datos se conservan tres
-                meses en Analytics Engine y pueden procesarse fuera de la UE. No
-                permiten contar personas únicas ni reconstruir trayectos.
+                calculados, estrategias y errores funcionales. También cuenta,
+                por separado y una vez por visita, el país que deduce
+                Cloudflare, el tipo de dispositivo (móvil, tableta u ordenador)
+                y la clase de procedencia (directa, buscador, red social u otra
+                web), sin la dirección de origen. No envía direcciones,
+                coordenadas, texto de búsquedas, importes, mensajes, correos,
+                identificadores ni trazas de errores. No lee ni conserva IP,
+                agente de usuario o cookies en el código de analítica.
+                Cloudflare recibe la IP al transportar la petición, como en
+                cualquier servicio web. Estos datos se conservan tres meses en
+                Analytics Engine y pueden procesarse fuera de la UE. No permiten
+                contar personas únicas ni reconstruir trayectos.
               </p>
             ) : null}
             <p>

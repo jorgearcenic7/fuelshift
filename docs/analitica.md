@@ -21,6 +21,9 @@ ninguna a `static.cloudflareinsights.com`; tras aceptar, ambas; tras rechazar, n
 desde otras pestañas abiertas. El panel mostrará muchas menos visitas en Web Analytics que en el
 colector: no son cifras comparables.
 
+**Orden de despliegue al ampliar el catálogo:** panel, colector y, por último, la web. Un colector
+antiguo rechaza el lote entero si trae un evento que no conoce, y un panel antiguo no puede leerlo.
+
 ## Cloudflare Web Analytics
 
 Tras autorización del propietario, crear un sitio para el hostname real desde

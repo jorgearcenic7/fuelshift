@@ -15,6 +15,10 @@ ni se reutiliza, se informa de ella y, con proveedor, hay un contrato del art. 2
 - **Colector propio (Analytics Engine): activo por defecto.** Envía acción, sección y categoría de un
   catálogo cerrado, con su recuento. Sin cookies, almacenamiento, identificadores, IP ni textos. Base:
   interés legítimo (art. 6.1.f RGPD), amparado en la exención de la AEPD.
+- **País, dispositivo y procedencia**, una vez por visita y en puntos independientes que no se cruzan.
+  El navegador envía solo una categoría de dispositivo y de procedencia. El país lo añade el Worker a
+  partir del dato que ya deduce Cloudflare, sin leer la IP ni guardar región o ciudad. La guía de la
+  AEPD incluye estas mediciones entre las necesarias.
 - **Cloudflare Web Analytics: solo tras aceptar.** La ADR 0014 no pudo acreditar que Cloudflare trate
   esos datos únicamente por cuenta de FuelShift.
 - **Rechazo siempre disponible** en Privacidad. Detiene ambos. Los rechazos guardados, DNT y GPC
@@ -22,8 +26,8 @@ ni se reutiliza, se informa de ella y, con proveedor, hay un contrato del art. 2
 
 ## Consecuencias
 
-Se cuentan páginas y acciones de casi todas las visitas, pero no personas únicas, países,
-procedencia ni dispositivos: eso solo lo da Web Analytics. Aumentan las peticiones al Worker, que
+Se cuentan páginas y acciones de casi todas las visitas, pero no personas únicas,
+navegadores ni velocidad de carga: lo último solo lo da Web Analytics. Aumentan las peticiones al Worker, que
 comparte 100.000 al día con rutas y sugerencias; si se acercan al límite, desactivar el colector.
 
 ## Riesgo y pendiente
@@ -34,5 +38,5 @@ cuenta gratuita y conservar constancia. Si no se aplica, volver al consentimient
 
 ## Revisar si
 
-Cambian el catálogo, el proveedor, sus condiciones o la normativa. Añadir identificadores, datos de
-ubicación o cruces invalida esta decisión.
+Cambian el catálogo, el proveedor, sus condiciones o la normativa. Añadir identificadores, una
+ubicación más precisa que el país o cruces invalida esta decisión.

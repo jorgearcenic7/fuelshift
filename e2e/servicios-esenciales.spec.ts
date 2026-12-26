@@ -98,6 +98,17 @@ test("ON: Rutas usa toda la pantalla y cuenta la visita sin aviso ni terceros", 
       ),
     )
     .toBe(true);
+  for (const event of ["visit_source", "visit_device"])
+    expect(log.events.filter((item) => item.event === event)).toHaveLength(1);
+  // Pasar a otra sección es la misma visita.
+  await page.getByRole("link", { name: "Comparador" }).first().click();
+  await page.waitForURL("**/comparador/");
+  await expect
+    .poll(() => sent(page, log.events, (event) => event.page === "comparador"))
+    .toBe(true);
+  expect(
+    log.events.filter((item) => item.event === "visit_source"),
+  ).toHaveLength(1);
   expect(log.externalScripts).toEqual([]);
   // El recuento propio no guarda nada en el navegador.
   expect(
