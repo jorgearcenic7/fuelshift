@@ -270,7 +270,7 @@ otro global. El primer paso es `.github/workflows/sonda-reve.yml`, solo manual
 No publica nada ni guarda estado. `python -m fuelshift_data.charging.reve_probe` resume en la
 ejecución registros, rechazos, campos, presencia de `evse_id` y forma de `connector_id`,
 para responder a las dudas 1, 3, 8 y 9. Sincronización activada a la vez, a petición del propietario: `update-ripree.yml` pasa a
-ejecutarse cada 4 horas (`17 */4 * * *`) y, antes de publicar RIPREE, ejecuta
+ejecutarse cada 2 horas (`17 1-23/2 * * *`; al principio, cada 4) y, antes de publicar RIPREE, ejecuta
 `sincronizar-reve` para `locations` y `connectors/tariffs` (hasta 300 peticiones, con el
 registro de cuota de 4 por URL y 900 por hora). El estado se guarda en la **caché de
 Actions** (`reve-state-*`), gratuita y fuera de Git; si se pierde, se empieza un recorrido

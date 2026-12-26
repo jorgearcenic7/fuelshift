@@ -55,6 +55,13 @@ describen el mismo modelo y las credenciales requeridas.
 
 ## Frecuencia y decisión de publicación
 
+`update-ripree.yml` se ejecuta cada 2 horas, en horas impares, y al terminar bien encadena este
+workflow, que también vuelve a consultar MITECO. Sumado al cron propio, son como máximo 18
+comprobaciones programadas al día (unas 540 al mes). El límite de 500 al mes de Pages Free se refiere
+a compilaciones de Cloudflare; aquí se compila en GitHub y se sube con Direct Upload. La
+documentación no aclara expresamente si esas subidas cuentan: si Cloudflare avisara del límite,
+volver a `17 */4 * * *` en `update-ripree.yml`.
+
 El cron `13 */4 * * *` solicita una comprobación a las 00:13, 04:13, 08:13, 12:13, 16:13 y
 20:13 UTC. GitHub Actions no garantiza puntualidad: las ejecuciones programadas pueden retrasarse
 y, con carga alta, alguna ejecución en cola puede descartarse. El inicio de cada hora es un periodo

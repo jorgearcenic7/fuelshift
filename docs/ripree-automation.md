@@ -12,7 +12,7 @@ actualmente publicado: comprobar manifiesto y recibo tras una ejecución autoriz
 
 ## Flujo y responsabilidades
 
-1. `update-ripree.yml` se programa cada 4 horas (**minuto 17, desde las 00:17 UTC**; antes, una vez a las 05:17) para refrescar las tarifas de REVE, y admite ejecución manual
+1. `update-ripree.yml` se programa cada 2 horas (**minuto 17 de las horas impares, UTC**; antes, una vez a las 05:17) para refrescar las tarifas de REVE, y admite ejecución manual
    desde `main`. Con el interruptor cerrado omite el job completo.
 2. Recupera el conjunto anterior completo y el estado REVE. La sincronización
    admite 300 peticiones y una pausa cooperativa a los 20 minutos dentro del job
