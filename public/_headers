@@ -15,3 +15,7 @@
   X-Robots-Tag: noindex
 /_next/*
   X-Robots-Tag: noindex
+# El nombre de estos archivos incluye el hash de su contenido: si cambian, cambia
+# la URL. Sin esta regla, Pages obliga a revalidarlos todos en cada pantalla.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
