@@ -23,6 +23,11 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Rutas admite 5 consultas por minuto y 15 al día por persona, antes 3 y 10
   ([ADR 0022](docs/decisions/0022-limites-por-visitante-rutas.md)). El presupuesto total no cambia.
 
+### Corregido (Estadísticas)
+
+- Cambiar de periodo después de tocar la gráfica diaria ya no cierra la página.
+- Los fallos inesperados muestran un aviso en español con opción de recargar.
+
 ### Cambiado (sencillez en el móvil)
 
 - El mapa abre con el buscador, el combustible y «Las más baratas cerca de mí», que centra la zona y
