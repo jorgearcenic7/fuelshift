@@ -15,7 +15,7 @@ export const OG_IMAGE = {
   url: "/og-image.png?v=2",
   width: 1280,
   height: 640,
-  alt: "FuelShift: mapa de España en el que cada punto es una gasolinera, de verde (barata) a rojo (cara)",
+  alt: "FuelShift: llena donde compensa. Mapa de España con gasolineras, de verde (barata) a rojo (cara), y cargadores en morado",
 };
 
 /**
