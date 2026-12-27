@@ -7,12 +7,15 @@ import type { Metadata } from "next";
 export const SITE_URL = "https://fuelshift.pages.dev";
 export const SITE_NAME = "FuelShift";
 
-/** Tarjeta para compartir: archivo estático del paquete de marca en public/. */
+/**
+ * Tarjeta para compartir: archivo estático en public/. El parámetro de versión
+ * evita que WhatsApp y las redes sigan mostrando la imagen anterior guardada.
+ */
 export const OG_IMAGE = {
-  url: "/og-image.png",
+  url: "/og-image.png?v=2",
   width: 1280,
   height: 640,
-  alt: "FuelShift: gasolineras, costes energéticos y rutas por España",
+  alt: "FuelShift: llena donde compensa. Mapa de España con gasolineras, de verde (barata) a rojo (cara), y cargadores en morado",
 };
 
 /**
