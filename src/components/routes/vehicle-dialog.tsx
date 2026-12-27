@@ -187,13 +187,13 @@ export function CombustionVehicleForm({
             />
             <span>
               <strong className="text-ink-2 block font-bold">
-                Avisar de repostajes de menos de{" "}
+                Evitar repostajes de menos de{" "}
                 {formatQuantity(SMALL_STOP_THRESHOLD, unit)}
               </strong>
               <span className="text-muted">
-                Es solo un aviso con este umbral fijo: señala esas paradas y, si
-                existe, propone una alternativa con menos, con lo que cuesta de
-                más. No cambia el cálculo ni oculta la más económica.
+                Recomienda una alternativa con menos paradas pequeñas si cuesta
+                hasta 3 € y tarda hasta 15 min más. Si no la hay, te avisa. La
+                más económica sigue disponible en «Otras opciones».
               </span>
             </span>
           </label>

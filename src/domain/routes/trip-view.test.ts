@@ -20,6 +20,7 @@ import {
   describeCoverage,
   describeFullEnergyCost,
   describeNavigationHandoff,
+  describePracticalRecommendation,
   describeSaving,
   describeSmallStopAdvice,
   describeValidation,
@@ -27,6 +28,9 @@ import {
   fullEnergyCost,
   GOOGLE_MAPS_MOBILE_WAYPOINTS,
   googleMapsDirectionsUrl,
+  practicalRecommendation,
+  PRACTICAL_MAX_EXTRA_OUTLAY,
+  PRACTICAL_MAX_EXTRA_SECONDS,
   remainingValidations,
   resolveSelection,
   smallStopAdvice,
@@ -337,6 +341,56 @@ describe("repostajes pequeños", () => {
       ).toBeLessThan(advice!.positions.length);
     }
     expect(smallStopAdvice(trip, selected, null)).toBeNull();
+  });
+});
+
+describe("recomendación sin repostajes pequeños", () => {
+  const alternative = (
+    key: string,
+    purchases: number[],
+    outlay: number,
+    totalSeconds: number,
+    validation = "estimated",
+  ) => ({
+    itinerary: {
+      key,
+      outlay,
+      totalSeconds,
+      validation,
+      stops: purchases.map((purchase, i) => ({ purchase, position: i + 1 })),
+    },
+    strategies: key === "equilibrada" ? ["balanced"] : ["fewest-stops"],
+  });
+  const tripWith = (...front: ReturnType<typeof alternative>[]) =>
+    ({ front, alternatives: front }) as unknown as TripPlan<Station>;
+  const balanced = alternative("equilibrada", [0.5, 38], 60, 30_000);
+
+  it("evita la parada mínima si el coste y el tiempo son parecidos", () => {
+    const result = practicalRecommendation(
+      tripWith(balanced, alternative("cómoda", [39], 60.7, 29_700)),
+      10,
+    )!;
+    expect(result.alternative.itinerary.key).toBe("cómoda");
+    expect(result.avoidedPurchase).toBe(0.5);
+    expect(
+      describePracticalRecommendation(result, energyVocabulary("diesel_a")),
+    ).toMatch(/solo 0,5 L\. Pagas 0,70\s€ más y tardas 5 min menos\.$/);
+  });
+
+  it.each([
+    ["cuesta demasiado", 60 + PRACTICAL_MAX_EXTRA_OUTLAY + 0.01, 30_000, ""],
+    ["tarda demasiado", 60, 30_001 + PRACTICAL_MAX_EXTRA_SECONDS, ""],
+    ["no es viable", 60, 30_000, "infeasible"],
+  ])("mantiene la equilibrada si la otra %s", (_, outlay, seconds, state) => {
+    const other = alternative("cómoda", [39], outlay, seconds, state);
+    expect(practicalRecommendation(tripWith(balanced, other), 10)).toBeNull();
+  });
+
+  it("no actúa con la preferencia desactivada ni sin paradas pequeñas", () => {
+    const other = alternative("cómoda", [39], 60, 30_000);
+    expect(practicalRecommendation(tripWith(balanced, other), null)).toBeNull();
+    const full = alternative("equilibrada", [20, 38], 60, 30_000);
+    expect(practicalRecommendation(tripWith(full, other), 10)).toBeNull();
   });
 });
 

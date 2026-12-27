@@ -26,6 +26,11 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Imagen nueva al compartir la web: el mapa de España dibujado con las gasolineras reales, coloreadas
   por su precio de gasolina 95 del 26-12-2026, y los cargadores en morado.
 
+### Cambiado (Rutas)
+
+- La recomendación inicial evita repostajes de menos de 10 L cuando otra opción tiene menos,
+  cuesta hasta 3 € más y tarda hasta 15 min más. La más económica sigue en «Otras opciones».
+
 ### Corregido (Estadísticas)
 
 - Cambiar de periodo después de tocar la gráfica diaria ya no cierra la página.

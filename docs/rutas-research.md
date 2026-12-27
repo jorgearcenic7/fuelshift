@@ -237,6 +237,9 @@ Decisiones registradas durante la integración visual:
   real), «Pendiente de confirmar» (la confirmación falló o el Worker la rechazó),
   «Inviable» (la ruta real incumple la reserva o el depósito). Una confirmación superada por
   otra vuelve a «Estimado» con su explicación. El estado aparece siempre en la cabecera.
+- **Recomendación práctica (27-12-2026):** con esa preferencia activa, el plan abre con la
+  alternativa con menos repostajes pequeños si cuesta hasta 3 € y tarda hasta 15 min más que la
+  equilibrada. Explica qué evita y permite volver a ella. No cambia el optimizador.
 - **Aviso de repostajes pequeños activado por defecto**, con umbral fijo de 10 L y
   desactivable en el vehículo. Señala las paradas pequeñas y, si existe, propone una
   alternativa de la frontera con **menos** paradas pequeñas (no necesariamente ninguna), con

@@ -14,6 +14,7 @@ import {
   describeFullEnergyCost,
   describeNavigationHandoff,
   describeSaving,
+  describePracticalRecommendation,
   describeSmallStopAdvice,
   fullEnergyCost,
   googleMapsDirectionsUrl,
@@ -27,6 +28,7 @@ import {
   type FullEnergyCost,
   type SmallStopAdvice,
   type TripNotice,
+  type PracticalRecommendation,
   type TripSelection,
   type ValidationAttempt,
 } from "@/domain/routes/trip-view";
@@ -1541,6 +1543,8 @@ export interface TripPlanDetailsProps {
   tankCapacity: number;
   extraMinutes: number;
   advice: SmallStopAdvice<Station> | null;
+  /** Presente si se muestra en lugar de la equilibrada por ser más cómoda. */
+  practical?: PracticalRecommendation<Station> | null;
   originName: string;
   destinationName: string;
   focusedStationId: string | null;
@@ -1558,7 +1562,7 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
   const adviceText = advice ? describeSmallStopAdvice(advice) : null;
   const { itinerary } = selected;
   const choices = plan.front.length > 1;
-  const pinned = props.selection.kind === "alternative";
+  const pinned = props.selection.kind === "alternative" && !props.practical;
   return (
     <div className="flex flex-col gap-4">
       {plan.freshness.stale ? (
@@ -1584,6 +1588,22 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
         focusedStationId={props.focusedStationId}
         onFocusStop={props.onFocusStop}
       />
+
+      {props.practical ? (
+        <div
+          className="text-ink-2 bg-mist rounded-xl px-3.5 py-3 text-[0.8125rem] leading-[1.15rem]"
+          data-practical-recommendation
+        >
+          <p>{describePracticalRecommendation(props.practical, vocabulary)}</p>
+          <button
+            type="button"
+            className="link-action press mt-1.5"
+            onClick={() => props.onSelectStrategy("balanced")}
+          >
+            Ver la opción con repostajes pequeños
+          </button>
+        </div>
+      ) : null}
 
       {adviceText ? (
         <div

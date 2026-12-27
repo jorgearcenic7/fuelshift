@@ -51,6 +51,7 @@ import {
 import {
   alternativeForStrategy,
   DEFAULT_SELECTION,
+  practicalRecommendation,
   describeInfeasibility,
   describeCoverage,
   describeNewPlanNeeded,
@@ -256,7 +257,13 @@ export function RoutePlannerApp() {
   // --- Plan mostrado ---
   const view = isElectric ? null : trip.view;
   const plan = view?.status === "ok" ? view.plan : null;
-  const selected = plan ? resolveSelection(plan, selection) : null;
+  // Solo mientras el usuario no haya elegido otra opción.
+  const practical =
+    plan && selection === DEFAULT_SELECTION && vehicle.avoidSmallStops
+      ? practicalRecommendation(plan, SMALL_STOP_THRESHOLD)
+      : null;
+  const selected =
+    practical?.alternative ?? (plan ? resolveSelection(plan, selection) : null);
   const attempt = selected
     ? (trip.attempts[selected.itinerary.key] ?? null)
     : null;
@@ -764,7 +771,11 @@ export function RoutePlannerApp() {
   ) : plan && selected && status ? (
     <TripPlanDetails
       plan={plan}
-      selection={selection}
+      selection={
+        practical
+          ? { kind: "alternative", key: practical.alternative.itinerary.key }
+          : selection
+      }
       selected={selected}
       status={status}
       attempt={attempt}
@@ -774,6 +785,7 @@ export function RoutePlannerApp() {
       tankCapacity={vehicle.tankCapacity}
       extraMinutes={extraMinutes}
       advice={advice}
+      practical={practical}
       originName={origin ? shortPlaceLabel(origin) : "Salida"}
       destinationName={destination ? shortPlaceLabel(destination) : "Destino"}
       focusedStationId={focusedId}
@@ -794,12 +806,17 @@ export function RoutePlannerApp() {
         setExtraMinutes(minutes);
         setSelection({ kind: "strategy", strategy: "balanced" });
       }}
-      onValidate={() =>
+      onValidate={() => {
+        // Se fija lo recomendado: confirmar no debe cambiar la opción a la vista.
+        const key = selected.itinerary.key;
+        if (practical) setSelection({ kind: "alternative", key });
         void trip.validate(
-          selected.itinerary.key,
-          selection.kind === "strategy" ? selection.strategy : null,
-        )
-      }
+          key,
+          !practical && selection.kind === "strategy"
+            ? selection.strategy
+            : null,
+        );
+      }}
       onFocusStop={focusStop}
       coverageNotice={coverageNotice}
     />
