@@ -23,6 +23,9 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Rutas admite 5 consultas por minuto y 15 al día por persona, antes 3 y 10
   ([ADR 0022](docs/decisions/0022-limites-por-visitante-rutas.md)). El presupuesto total no cambia.
 
+- Imagen nueva al compartir la web: el mapa de España dibujado con las gasolineras reales, coloreadas
+  por su precio de gasolina 95 del 26-12-2026.
+
 ### Cambiado (sencillez en el móvil)
 
 - El mapa abre con el buscador, el combustible y «Las más baratas cerca de mí», que centra la zona y
