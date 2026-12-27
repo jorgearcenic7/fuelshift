@@ -483,7 +483,14 @@ function HistoryContent({
         </p>
       ) : series.chartable ? (
         <>
-          <HistoryChart series={series} label={label} unit={priceUnit(fuel)} />
+          {/* La clave reinicia el día elegido: al acortar el periodo, su
+              índice podría no existir en la serie nueva. */}
+          <HistoryChart
+            key={`${fuel}-${provinceId}-${period}`}
+            series={series}
+            label={label}
+            unit={priceUnit(fuel)}
+          />
           {!series.complete ? (
             <p className="text-muted mt-3 text-[0.8125rem] leading-5">
               Periodo incompleto: {series.observedDays} de {series.periodDays}{" "}

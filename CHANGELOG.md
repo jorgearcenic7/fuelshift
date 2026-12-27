@@ -26,6 +26,11 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Imagen nueva al compartir la web: el mapa de España dibujado con las gasolineras reales, coloreadas
   por su precio de gasolina 95 del 26-12-2026, y los cargadores en morado.
 
+### Corregido (Estadísticas)
+
+- Cambiar de periodo después de tocar la gráfica diaria ya no cierra la página.
+- Los fallos inesperados muestran un aviso en español con opción de recargar.
+
 ### Cambiado (sencillez en el móvil)
 
 - El mapa abre con el buscador, el combustible y «Las más baratas cerca de mí», que centra la zona y
