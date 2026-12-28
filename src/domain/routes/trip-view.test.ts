@@ -446,11 +446,10 @@ describe("textos del aviso de repostajes pequeños", () => {
     expect(same.detail).toContain("cuesta lo mismo");
   });
 
-  it("sin alternativa, lo dice y recuerda que el aviso se puede desactivar", () => {
+  it("sin alternativa, lo dice", () => {
     const text = describeSmallStopAdvice({ positions: [3], suggestion: null });
     expect(text.action).toBeNull();
-    expect(text.detail).toContain("con menos repostajes pequeños");
-    expect(text.detail).toContain("desactivar el aviso");
+    expect(text.detail).toContain("no hay un itinerario que lo evite");
   });
 });
 

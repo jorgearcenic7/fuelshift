@@ -50,6 +50,10 @@ export interface FuelModel {
   refuelUnitsPerMinute?: number | null;
   /** null: sin límite propio. */
   maxStops: number | null;
+  /** Mínimo por parada; solo lo aplica `refuel-policy.ts`. */
+  minPurchase?: number;
+  /** Llenar el depósito en cada parada; solo lo aplica `refuel-policy.ts`. */
+  fillTank?: boolean;
 }
 
 /** Duración de una parada que compra `purchase` (litros o kilos). */
@@ -73,6 +77,11 @@ export interface PlanCandidate {
   stops: PlannedStop[];
   /** Desembolso: suma de compras por su precio. */
   cost: number;
+  /**
+   * Coste con el que se comparan alternativas: el desembolso menos el
+   * combustible que sobra al llegar. Ausente si coincide con `cost`.
+   */
+  comparableCost?: number;
   /** Conducción más tiempo de parada. */
   durationSeconds: number;
   distanceMeters: number;

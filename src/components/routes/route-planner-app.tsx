@@ -64,7 +64,7 @@ import {
   type TripNotice,
   type TripSelection,
 } from "@/domain/routes/trip-view";
-import { SMALL_STOP_THRESHOLD } from "@/domain/routes/vehicle";
+import { vehicleMinPurchase } from "@/domain/routes/vehicle";
 import { FUEL_LABELS, type Coordinates } from "@/domain/stations";
 import { DEFAULT_BALANCED_EXTRA_SECONDS } from "@/domain/trip-plan/vehicle";
 import {
@@ -263,8 +263,8 @@ export function RoutePlannerApp() {
   const status = selected ? displayStatus(selected, attempt) : null;
   const vocabulary = energyVocabulary(vehicle.fuel);
   const advice =
-    plan && selected && vehicle.avoidSmallStops
-      ? smallStopAdvice(plan, selected, SMALL_STOP_THRESHOLD)
+    plan && selected
+      ? smallStopAdvice(plan, selected, vehicleMinPurchase(vehicle))
       : null;
   const smallPositions = advice?.positions;
 
@@ -774,6 +774,9 @@ export function RoutePlannerApp() {
       tankCapacity={vehicle.tankCapacity}
       extraMinutes={extraMinutes}
       advice={advice}
+      fillTank={vehicle.fillTank}
+      minPurchase={vehicleMinPurchase(vehicle)}
+      onFillTankChange={vehicles.setFillTank}
       originName={origin ? shortPlaceLabel(origin) : "Salida"}
       destinationName={destination ? shortPlaceLabel(destination) : "Destino"}
       focusedStationId={focusedId}
@@ -909,6 +912,8 @@ export function RoutePlannerApp() {
                       vehicles.selected.combustion.consumptionPer100Km,
                     unit: energyVocabulary(vehicles.selected.combustion.fuel)
                       .unit,
+                    fillTank: vehicles.selected.combustion.fillTank,
+                    onFillTankChange: vehicles.setFillTank,
                   }
                 : null,
           }}

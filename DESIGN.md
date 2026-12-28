@@ -199,7 +199,7 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
 - **Estrategias:** tres tarjetas comparables; la elegida en azul noche (`--night`) con el
   texto en claro, como un botón activado. Buscador y panel del viaje con radio de 20 px.
 - **Detalle:** estrategias (más rápida, equilibrada, más económica) → tiempo extra aceptado →
-  aviso de repostajes pequeños → confirmación con la ruta real → itinerario → nivel del
+  «Llenar el depósito en cada parada» → aviso de repostajes pequeños → confirmación con la ruta real → itinerario → nivel del
   depósito → totales → enlaces de navegación → origen de los datos.
 - **Itinerario:** una tarjeta por parada con nombre y coste, lugar, cantidad y precio, y los
   datos de la parada separados por espacio (no por «·»).

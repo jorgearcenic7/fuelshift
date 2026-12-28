@@ -8,6 +8,7 @@ import {
 } from "./planner-preferences";
 import {
   DEFAULT_ROUTE_VEHICLE,
+  LEGACY_VEHICLE_FIELDS,
   parseVehicle,
   type RouteVehicle,
 } from "./vehicle";
@@ -235,7 +236,14 @@ export function serializeVehicleProfiles(state: VehicleProfiles): string {
   return JSON.stringify({
     version: VEHICLE_PROFILES_VERSION,
     selectedId: state.selectedId,
-    profiles: state.profiles.map(storedProfile),
+    profiles: state.profiles.map(storedProfile).map((profile) =>
+      profile.kind === "combustion"
+        ? {
+            ...profile,
+            combustion: { ...profile.combustion, ...LEGACY_VEHICLE_FIELDS },
+          }
+        : profile,
+    ),
   });
 }
 
@@ -347,6 +355,27 @@ export function selectVehicleProfile(
     state.selectedId !== id
     ? { ...state, selectedId: id }
     : state;
+}
+
+/** Cambia la forma de repostar del perfil de combustión seleccionado. */
+export function setSelectedFillTank(
+  state: VehicleProfiles,
+  fillTank: boolean,
+): VehicleProfiles {
+  const selected = selectedProfile(state);
+  if (
+    selected.kind !== "combustion" ||
+    selected.combustion.fillTank === fillTank
+  )
+    return state;
+  return {
+    ...state,
+    profiles: state.profiles.map((profile) =>
+      profile.id === selected.id && profile.kind === "combustion"
+        ? { ...profile, combustion: { ...profile.combustion, fillTank } }
+        : profile,
+    ),
+  };
 }
 
 /** Nivel al salir en porcentaje (0–100) del depósito o de la batería. */

@@ -96,9 +96,17 @@ describe("vehículo guardado", () => {
       consumptionPer100Km: 5.4,
       reserve: 6,
       initialPercent: 30,
-      avoidSmallStops: false,
+      fillTank: true,
     };
     expect(parseVehicle(serializeVehicle(vehicle))).toEqual(vehicle);
+  });
+
+  it("lee sin llenado los vehículos guardados antes de existir la opción", () => {
+    const { fillTank, ...stored } = JSON.parse(
+      serializeVehicle(DEFAULT_ROUTE_VEHICLE),
+    );
+    expect(fillTank).toBe(false);
+    expect(parseVehicle(JSON.stringify(stored))).toEqual(DEFAULT_ROUTE_VEHICLE);
   });
 
   it("migra la versión 1 conservando combustible y consumo", () => {
@@ -130,7 +138,6 @@ describe("vehículo guardado", () => {
       JSON.stringify({ ...valid, consumptionPer100Km: 99 }),
       JSON.stringify({ ...valid, reserve: 50 }),
       JSON.stringify({ ...valid, initialPercent: 120 }),
-      JSON.stringify({ ...valid, avoidSmallStops: "sí" }),
     ]) {
       expect(parseVehicle(raw)).toBeNull();
     }
@@ -142,7 +149,7 @@ describe("vehículo guardado", () => {
     expect(serializeVehicle(DEFAULT_ROUTE_VEHICLE)).toBe(
       '{"version":2,"fuel":"gasoline_95_e5","tankCapacity":50,' +
         '"consumptionPer100Km":6.5,"reserve":5,"initialPercent":50,' +
-        '"avoidSmallStops":true}',
+        '"fillTank":false,"avoidSmallStops":true}',
     );
     const stored = JSON.parse(serializeVehicle(DEFAULT_ROUTE_VEHICLE));
     expect(stored).not.toHaveProperty("kind");

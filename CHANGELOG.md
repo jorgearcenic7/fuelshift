@@ -26,6 +26,15 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Imagen nueva al compartir la web: el mapa de España dibujado con las gasolineras reales, coloreadas
   por su precio de gasolina 95 del 26-12-2026, y los cargadores en morado.
 
+### Rutas: repostajes
+
+- Ninguna parada propone menos de 10 L (o medio depósito útil si es menor). Antes podían salir
+  paradas de 0,3 L por unos céntimos de ahorro.
+- Opción nueva «Llenar el depósito en cada parada», en el buscador y en el resultado. Se recalcula
+  sin gastar consultas y se recuerda con el vehículo.
+- Saliendo con poco combustible, algunos viajes salían como imposibles aunque hubiera gasolineras
+  al alcance: ahora siempre se estudia alguna a la que se llega.
+
 ### Corregido (Estadísticas)
 
 - Cambiar de periodo después de tocar la gráfica diaria ya no cierra la página.

@@ -182,29 +182,26 @@ enlaza a `/rutas/`, sin pasar datos. Los datos del vehículo siguen solo en `loc
   - Se puede validar cualquier alternativa de la frontera; solo se sigue una estrategia si se
     indica, siempre dentro del límite de validaciones y créditos del plan.
 
-### Cantidad mínima por parada (estudio para el PR 3)
+### Cantidad mínima por parada y depósito lleno
 
-El óptimo económico puede proponer paradas de pocos litros: en un viaje simulado de 1150 km
-salen 3,8 L en una de ellas. La preferencia prevista es de 10 L, configurable y desactivable, y
-**no** cambia el optimizador:
+El óptimo económico proponía paradas simbólicas (0,3 L y 0,46 € en un viaje real de Oviedo a
+Rota). Desde diciembre de 2026 el mínimo es una restricción del cálculo, no un aviso:
 
-- `usefulness.ts` señala las paradas pequeñas y propone, dentro de la frontera ya calculada,
-  la alternativa más barata sin ellas.
-- Junto a ella se muestran siempre el verdadero óptimo y lo que cuesta de más (`premium`).
-- La frontera ya incluye alternativas con menos paradas; el deslizador de tiempo y
-  `versusFastest` permiten elegir sin entender el algoritmo.
+- cada parada compra al menos 10 L (o kg), o medio depósito útil si es menor;
+- «Llenar el depósito en cada parada» obliga además a salir de todas con el depósito lleno.
 
-Exigir un mínimo dentro del algoritmo rompería el lema, que solo contempla llenar o comprar lo
-justo. Para hacerlo habría que:
+Ninguna de las dos cabe en la programación dinámica: el lema solo contempla llenar o comprar lo
+justo. `refuel-policy.ts` recorre todas las secuencias de hasta 4 paradas (1940 con 15
+candidatas) y reparte cada una de forma exacta. Una prueba lo contrasta con todas las compras
+enteras posibles.
 
-- resolver un programa lineal con cotas inferiores por cada secuencia;
-- contrastarlo con el oráculo continuo;
-- medir cuántas veces se pierde el óptimo o se vuelve inviable una secuencia.
-
-Queda como decisión del PR 3, con datos reales de uso.
+Al comparar alternativas, el combustible que sobra al llegar se descuenta al precio más bajo
+del recorrido. El desembolso que se muestra es siempre lo que se paga. Si ningún itinerario
+cumple el mínimo, se prueba con la mitad y, por último, sin mínimo; entonces sí aparece el aviso
+de repostajes pequeños.
 
 - **Pendiente de decidir en el PR 3:** cómo presentar estimado, validado y superado, y si la
-  preferencia de 10 L se activa por defecto.
+  preferencia de 10 L se activa por defecto (sustituida por el mínimo de arriba).
 
 ## Mejoras no bloqueantes para el PR 3
 
@@ -237,11 +234,8 @@ Decisiones registradas durante la integración visual:
   real), «Pendiente de confirmar» (la confirmación falló o el Worker la rechazó),
   «Inviable» (la ruta real incumple la reserva o el depósito). Una confirmación superada por
   otra vuelve a «Estimado» con su explicación. El estado aparece siempre en la cabecera.
-- **Aviso de repostajes pequeños activado por defecto**, con umbral fijo de 10 L y
-  desactivable en el vehículo. Señala las paradas pequeñas y, si existe, propone una
-  alternativa de la frontera con **menos** paradas pequeñas (no necesariamente ninguna), con
-  su sobrecoste y su diferencia de tiempo. Nunca oculta el óptimo ni cambia el algoritmo; un
-  umbral configurable queda para cuando haya datos de uso.
+- **Aviso de repostajes pequeños:** solo aparece si ningún itinerario cumple el mínimo por
+  parada. Si existe, propone la alternativa con menos paradas pequeñas.
 - **Ahorro estimado:** el ahorro es «estimado» si el itinerario **o la referencia** usan tramos
   aproximados. La referencia no se confirma por separado, así que un itinerario confirmado
   puede seguir mostrando un ahorro estimado.

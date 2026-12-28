@@ -15,6 +15,7 @@ import {
   selectedProfile,
   serializeVehicleProfiles,
   setSelectedDepartureLevel,
+  setSelectedFillTank,
   type VehicleProfile,
   type VehicleProfiles,
 } from "@/domain/routes/vehicle-profiles";
@@ -97,6 +98,7 @@ export interface VehicleProfilesController {
   duplicate(id: string): PlannerPreferences;
   remove(id: string): PlannerPreferences;
   setDepartureLevel(percent: number): PlannerPreferences;
+  setFillTank(fillTank: boolean): PlannerPreferences;
 }
 
 interface Store {
@@ -158,5 +160,7 @@ export function useVehicleProfiles(): VehicleProfilesController {
     remove: (id) => commit(removeVehicleProfile(store.profiles, id), true),
     setDepartureLevel: (percent) =>
       commit(setSelectedDepartureLevel(store.profiles, percent), false),
+    setFillTank: (fillTank) =>
+      commit(setSelectedFillTank(store.profiles, fillTank), false),
   };
 }

@@ -704,9 +704,8 @@ export function tripPlanToGeoJSON<T extends Station>(
 }
 
 /**
- * Textos del aviso de repostajes pequeños. Es un aviso con umbral fijo
- * (`SMALL_STOP_THRESHOLD`), desactivable en el vehículo: no cambia el
- * optimizador y la alternativa propuesta tiene **menos** paradas pequeñas,
+ * Textos del aviso de repostajes pequeños. Solo aparece si ningún itinerario
+ * cumple el mínimo por parada; la alternativa propuesta tiene **menos** paradas pequeñas,
  * no necesariamente ninguna.
  */
 export function describeSmallStopAdvice<T extends Station>(
@@ -721,7 +720,7 @@ export function describeSmallStopAdvice<T extends Station>(
     return {
       title,
       detail:
-        "No hay otra alternativa con menos repostajes pequeños; puedes desactivar el aviso en el vehículo.",
+        "Con este depósito y estas gasolineras no hay un itinerario que lo evite.",
       action: null,
     };
   }
