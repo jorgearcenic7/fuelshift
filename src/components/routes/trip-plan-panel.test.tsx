@@ -90,6 +90,9 @@ function render(
       onSelectAlternative={() => {}}
       onExtraMinutesChange={() => {}}
       onValidate={() => {}}
+      fillTank={false}
+      minPurchase={10}
+      onFillTankChange={() => {}}
       onFocusStop={() => {}}
     />,
   );

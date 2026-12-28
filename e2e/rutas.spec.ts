@@ -693,27 +693,28 @@ test.describe("hallazgos de la revisión", () => {
     await expect(headline(page)).not.toContainText("Ahorras");
   });
 
-  test("el aviso de repostajes pequeños no promete eliminarlos todos", async ({
+  test("ninguna parada compra menos del mínimo y se puede llenar el depósito", async ({
     page,
   }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
-    await openPlanner(page);
-    // Entre depósito y reserva solo caben 9 L: toda parada baja del umbral de
-    // 10 L y el aviso no depende de los precios del día.
-    await setVehicle(page, {
-      tank: "13",
-      consumption: "4",
-      reserve: "4",
-      percent: "100",
-    });
+    const log = await openPlanner(page);
+    await setVehicle(page, SMALL_TANK);
     await planMadridBarcelona(page);
     await expandPanel(page, mobile);
-    const advice = panel(page).locator("[data-small-stop-advice]");
-    await expect(advice).toBeVisible();
-    await expect(advice).not.toContainText("Evitarlo");
-    await expect(advice).toContainText(
-      /Una alternativa (sin|con menos) repostajes pequeños|No hay otra alternativa con menos/,
-    );
+    const purchases = async () =>
+      (await stops(page).allInnerTexts()).map((text) =>
+        Number(/([\d.,]+)\sL/.exec(text)![1].replace(",", ".")),
+      );
+    const just = await purchases();
+    expect(just.length).toBeGreaterThan(1);
+    expect(Math.min(...just)).toBeGreaterThanOrEqual(10);
+
+    // Se recalcula en local: ni una consulta más al servicio de rutas.
+    await panel(page).getByLabel("Llenar el depósito en cada parada").check();
+    await expect(headline(page)).toContainText("Llegas con");
+    for (const text of await stops(page).allInnerTexts())
+      expect(text).toMatch(/a 30,0\sL/);
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
   });
 
   test("avisa si falta alguna provincia", async ({ page }, testInfo) => {

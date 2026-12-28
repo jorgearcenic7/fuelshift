@@ -10,6 +10,7 @@ import {
   type TripPlace,
 } from "@/domain/routes/places";
 
+import { FillTankToggle } from "./fill-tank-toggle";
 import { PlaceField } from "./place-field";
 import type { PlaceAutocomplete } from "./use-place-autocomplete";
 
@@ -38,6 +39,8 @@ export interface DepartureLevel {
     capacity: number;
     consumptionPer100Km: number;
     unit: string;
+    fillTank: boolean;
+    onFillTankChange: (fillTank: boolean) => void;
   } | null;
 }
 
@@ -392,7 +395,14 @@ export function RouteSearchCard({
       </div>
 
       {departure?.gauge ? (
-        <DepartureGauge departure={departure} />
+        <>
+          <DepartureGauge departure={departure} />
+          <FillTankToggle
+            checked={departure.gauge.fillTank}
+            disabled={departure.disabled}
+            onChange={departure.gauge.onFillTankChange}
+          />
+        </>
       ) : departure ? (
         <div className="route-departure">
           <label

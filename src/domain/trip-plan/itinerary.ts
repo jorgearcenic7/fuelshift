@@ -91,6 +91,8 @@ export interface Itinerary<T extends Station = Station> {
   extraDistanceMeters: number;
   /** Desembolso total en repostajes. */
   outlay: number;
+  /** Desembolso menos lo que vale el combustible que sobra al llegar. */
+  comparableOutlay: number;
   purchased: number;
   consumed: number;
   /** Combustible gastado por encima del trayecto directo (desvíos). */
@@ -276,6 +278,8 @@ export function describeItinerary<T extends Station>(
       distance - (direct?.distanceMeters ?? distance),
     ),
     outlay,
+    comparableOutlay:
+      outlay + ((candidate.comparableCost ?? candidate.cost) - candidate.cost),
     purchased,
     consumed,
     detourFuel: Math.max(0, consumed - directFuel),

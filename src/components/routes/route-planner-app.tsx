@@ -51,7 +51,6 @@ import {
 import {
   alternativeForStrategy,
   DEFAULT_SELECTION,
-  practicalRecommendation,
   describeInfeasibility,
   describeCoverage,
   describeNewPlanNeeded,
@@ -65,7 +64,7 @@ import {
   type TripNotice,
   type TripSelection,
 } from "@/domain/routes/trip-view";
-import { SMALL_STOP_THRESHOLD } from "@/domain/routes/vehicle";
+import { vehicleMinPurchase } from "@/domain/routes/vehicle";
 import { FUEL_LABELS, type Coordinates } from "@/domain/stations";
 import { DEFAULT_BALANCED_EXTRA_SECONDS } from "@/domain/trip-plan/vehicle";
 import {
@@ -257,21 +256,15 @@ export function RoutePlannerApp() {
   // --- Plan mostrado ---
   const view = isElectric ? null : trip.view;
   const plan = view?.status === "ok" ? view.plan : null;
-  // Solo mientras el usuario no haya elegido otra opción.
-  const practical =
-    plan && selection === DEFAULT_SELECTION && vehicle.avoidSmallStops
-      ? practicalRecommendation(plan, SMALL_STOP_THRESHOLD)
-      : null;
-  const selected =
-    practical?.alternative ?? (plan ? resolveSelection(plan, selection) : null);
+  const selected = plan ? resolveSelection(plan, selection) : null;
   const attempt = selected
     ? (trip.attempts[selected.itinerary.key] ?? null)
     : null;
   const status = selected ? displayStatus(selected, attempt) : null;
   const vocabulary = energyVocabulary(vehicle.fuel);
   const advice =
-    plan && selected && vehicle.avoidSmallStops
-      ? smallStopAdvice(plan, selected, SMALL_STOP_THRESHOLD)
+    plan && selected
+      ? smallStopAdvice(plan, selected, vehicleMinPurchase(vehicle))
       : null;
   const smallPositions = advice?.positions;
 
@@ -771,11 +764,7 @@ export function RoutePlannerApp() {
   ) : plan && selected && status ? (
     <TripPlanDetails
       plan={plan}
-      selection={
-        practical
-          ? { kind: "alternative", key: practical.alternative.itinerary.key }
-          : selection
-      }
+      selection={selection}
       selected={selected}
       status={status}
       attempt={attempt}
@@ -785,7 +774,9 @@ export function RoutePlannerApp() {
       tankCapacity={vehicle.tankCapacity}
       extraMinutes={extraMinutes}
       advice={advice}
-      practical={practical}
+      fillTank={vehicle.fillTank}
+      minPurchase={vehicleMinPurchase(vehicle)}
+      onFillTankChange={vehicles.setFillTank}
       originName={origin ? shortPlaceLabel(origin) : "Salida"}
       destinationName={destination ? shortPlaceLabel(destination) : "Destino"}
       focusedStationId={focusedId}
@@ -806,17 +797,12 @@ export function RoutePlannerApp() {
         setExtraMinutes(minutes);
         setSelection({ kind: "strategy", strategy: "balanced" });
       }}
-      onValidate={() => {
-        // Se fija lo recomendado: confirmar no debe cambiar la opción a la vista.
-        const key = selected.itinerary.key;
-        if (practical) setSelection({ kind: "alternative", key });
+      onValidate={() =>
         void trip.validate(
-          key,
-          !practical && selection.kind === "strategy"
-            ? selection.strategy
-            : null,
-        );
-      }}
+          selected.itinerary.key,
+          selection.kind === "strategy" ? selection.strategy : null,
+        )
+      }
       onFocusStop={focusStop}
       coverageNotice={coverageNotice}
     />
@@ -926,6 +912,8 @@ export function RoutePlannerApp() {
                       vehicles.selected.combustion.consumptionPer100Km,
                     unit: energyVocabulary(vehicles.selected.combustion.fuel)
                       .unit,
+                    fillTank: vehicles.selected.combustion.fillTank,
+                    onFillTankChange: vehicles.setFillTank,
                   }
                 : null,
           }}

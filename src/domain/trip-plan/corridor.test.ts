@@ -190,6 +190,28 @@ describe("preselectAlongCorridor", () => {
     expect([...along].sort((a, b) => a - b)).toEqual(along);
   });
 
+  it("incluye gasolineras al alcance de la salida aunque las mejores queden más lejos", () => {
+    // Con 14 L útiles se llega a 200 km; lo barato y cercano empieza a los 210.
+    const near = [
+      roadStation("Alcance1", 60, 1.7, 1.5),
+      roadStation("Alcance2", 150, 1.8, 1.5),
+    ];
+    const far = Array.from({ length: 40 }, (_, k) =>
+      roadStation(`Lejos${k}`, 210 + k * 20, 1.3, 0.1),
+    );
+    const result = preselectAlongCorridor(
+      [...near, ...far],
+      "diesel_a",
+      straightRoute(1100),
+      { ...model, initialFuel: model.reserve + 14 },
+    );
+    if (!result.needed) throw new Error("debería necesitar repostar");
+    const ids = result.candidates.map((c) => c.station.id);
+    expect(ids).toHaveLength(15);
+    expect(ids).toEqual(expect.arrayContaining(["Alcance1", "Alcance2"]));
+    expect(result.windows.reduce((sum, w) => sum + w.selected, 0)).toBe(15);
+  });
+
   it("amplía el pasillo solo en tramos sin estaciones cercanas y respeta el máximo", () => {
     const route = straightRoute(700);
     const sparse = [

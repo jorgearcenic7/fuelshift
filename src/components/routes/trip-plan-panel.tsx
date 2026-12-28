@@ -14,7 +14,6 @@ import {
   describeFullEnergyCost,
   describeNavigationHandoff,
   describeSaving,
-  describePracticalRecommendation,
   describeSmallStopAdvice,
   fullEnergyCost,
   googleMapsDirectionsUrl,
@@ -28,7 +27,6 @@ import {
   type FullEnergyCost,
   type SmallStopAdvice,
   type TripNotice,
-  type PracticalRecommendation,
   type TripSelection,
   type ValidationAttempt,
 } from "@/domain/routes/trip-view";
@@ -48,6 +46,7 @@ import {
 } from "@/lib/format";
 
 import { EnergyLevelChart } from "./energy-level-chart";
+import { FillTankToggle } from "./fill-tank-toggle";
 import type {
   ElectricAlternative,
   ElectricPlan,
@@ -772,7 +771,15 @@ export function TripPlanHeadline({
             <span aria-hidden="true" className="text-muted">
               ·
             </span>
-            <SavingValue alternative={alternative} />
+            {alternative.saving.kind === "unavailable" &&
+            alternative.saving.reason === "different-arrival-fuel" ? (
+              <span className="text-muted">
+                Llegas con{" "}
+                {formatQuantity(itinerary.arrivalFuel, vocabulary.unit)}
+              </span>
+            ) : (
+              <SavingValue alternative={alternative} />
+            )}
           </>
         ) : (
           <span className="text-muted">
@@ -1543,8 +1550,10 @@ export interface TripPlanDetailsProps {
   tankCapacity: number;
   extraMinutes: number;
   advice: SmallStopAdvice<Station> | null;
-  /** Presente si se muestra en lugar de la equilibrada por ser más cómoda. */
-  practical?: PracticalRecommendation<Station> | null;
+  fillTank: boolean;
+  /** Mínimo por parada con este vehículo. */
+  minPurchase: number;
+  onFillTankChange: (fillTank: boolean) => void;
   originName: string;
   destinationName: string;
   focusedStationId: string | null;
@@ -1562,7 +1571,7 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
   const adviceText = advice ? describeSmallStopAdvice(advice) : null;
   const { itinerary } = selected;
   const choices = plan.front.length > 1;
-  const pinned = props.selection.kind === "alternative" && !props.practical;
+  const pinned = props.selection.kind === "alternative";
   return (
     <div className="flex flex-col gap-4">
       {plan.freshness.stale ? (
@@ -1579,6 +1588,13 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
           <TripNoticeBox notice={props.coverageNotice} role="status" />
         </div>
       ) : null}
+      {plan.needsRefuel ? (
+        <FillTankToggle
+          checked={props.fillTank}
+          disabled={props.validating}
+          onChange={props.onFillTankChange}
+        />
+      ) : null}
       <ItineraryTimeline
         alternative={selected}
         originName={props.originName}
@@ -1588,22 +1604,6 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
         focusedStationId={props.focusedStationId}
         onFocusStop={props.onFocusStop}
       />
-
-      {props.practical ? (
-        <div
-          className="text-ink-2 bg-mist rounded-xl px-3.5 py-3 text-[0.8125rem] leading-[1.15rem]"
-          data-practical-recommendation
-        >
-          <p>{describePracticalRecommendation(props.practical, vocabulary)}</p>
-          <button
-            type="button"
-            className="link-action press mt-1.5"
-            onClick={() => props.onSelectStrategy("balanced")}
-          >
-            Ver la opción con repostajes pequeños
-          </button>
-        </div>
-      ) : null}
 
       {adviceText ? (
         <div
@@ -1716,6 +1716,16 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
                 peajes ni el valor de tu tiempo. Es estimado mientras el
                 itinerario o la referencia usen tramos aproximados, aunque el
                 itinerario esté confirmado.
+              </p>
+            ) : null}
+            {plan.needsRefuel ? (
+              <p>
+                <strong className="text-ink-2">Cantidad por parada</strong>:{" "}
+                {props.fillTank
+                  ? "en todas se llena el depósito"
+                  : `al menos ${formatQuantity(props.minPurchase, vocabulary.unit)}`}
+                . Al comparar opciones, lo que te sobra al llegar se descuenta
+                al precio más bajo del recorrido.
               </p>
             ) : null}
             {plan.needsRefuel ? (

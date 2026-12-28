@@ -5,11 +5,7 @@ import type { DescribeContext } from "./itinerary";
 import { optimizeRefuelling } from "./optimizer";
 import { computeReference, selectStrategies } from "./strategies";
 import { fuelModel, lineGraph } from "./test-fixtures";
-import {
-  DEFAULT_MIN_USEFUL_PURCHASE,
-  practicalAlternative,
-  smallStops,
-} from "./usefulness";
+import { practicalAlternative, smallStops } from "./usefulness";
 
 function frontFor() {
   // Óptimo: A + B, con solo 5 L en A. Alternativa cómoda: una parada en A.
@@ -30,12 +26,11 @@ function frontFor() {
   }).front;
 }
 
-describe("cantidad mínima por parada (estudio, sin cambiar el optimizador)", () => {
+describe("paradas por debajo del mínimo", () => {
   const front = frontFor();
 
   it("señala las paradas pequeñas y se puede desactivar", () => {
     const optimum = front.find((a) => a.itinerary.key === "A>B")!;
-    expect(DEFAULT_MIN_USEFUL_PURCHASE).toBe(10);
     expect(smallStops(optimum, 10)).toEqual([1]);
     expect(smallStops(optimum, null)).toEqual([]);
     expect(smallStops(optimum, 0)).toEqual([]);

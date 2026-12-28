@@ -6,7 +6,6 @@ import {
   findInvalidVehicleFields,
   ROUTE_FUELS,
   ROUTE_VEHICLE_LIMITS,
-  SMALL_STOP_THRESHOLD,
   type RouteVehicle,
   type RouteVehicleField,
 } from "@/domain/routes/vehicle";
@@ -51,9 +50,6 @@ export function CombustionVehicleForm({
     consumptionPer100Km: formatInput(vehicle.consumptionPer100Km),
     reserve: formatInput(vehicle.reserve),
   });
-  const [avoidSmallStops, setAvoidSmallStops] = useState(
-    vehicle.avoidSmallStops,
-  );
   const [submitted, setSubmitted] = useState(false);
 
   const draft: RouteVehicle = {
@@ -62,7 +58,7 @@ export function CombustionVehicleForm({
     consumptionPer100Km: parseDecimal(fields.consumptionPer100Km),
     reserve: parseDecimal(fields.reserve),
     initialPercent: vehicle.initialPercent,
-    avoidSmallStops,
+    fillTank: vehicle.fillTank,
   };
   const invalid = findInvalidVehicleFields(draft);
   const unit = quantityUnit(fuel);
@@ -177,26 +173,6 @@ export function CombustionVehicleForm({
               "Nunca por debajo, ni al llegar",
             )}
           </div>
-
-          <label className="flex items-start gap-3 text-[0.8125rem] leading-5">
-            <input
-              type="checkbox"
-              className="trip-checkbox mt-0.5"
-              checked={avoidSmallStops}
-              onChange={(event) => setAvoidSmallStops(event.target.checked)}
-            />
-            <span>
-              <strong className="text-ink-2 block font-bold">
-                Evitar repostajes de menos de{" "}
-                {formatQuantity(SMALL_STOP_THRESHOLD, unit)}
-              </strong>
-              <span className="text-muted">
-                Recomienda una alternativa con menos paradas pequeñas si cuesta
-                hasta 3 € y tarda hasta 15 min más. Si no la hay, te avisa. La
-                más económica sigue disponible en «Otras opciones».
-              </span>
-            </span>
-          </label>
         </div>
       </fieldset>
 

@@ -4,7 +4,7 @@ import {
   type RefuelFuel,
 } from "@/domain/refuel/economics";
 import { FUEL_LABELS, type FuelCode } from "@/domain/stations";
-import { DEFAULT_MIN_USEFUL_PURCHASE } from "@/domain/trip-plan/usefulness";
+import { minStopPurchase } from "@/domain/trip-plan/refuel-policy";
 import {
   TRIP_VEHICLE_LIMITS,
   validateTripVehicle,
@@ -16,7 +16,7 @@ import {
  * Vehículo del planificador de rutas, guardado solo en el navegador. Recoge lo
  * que necesita el optimizador de varias paradas (depósito, consumo y reserva)
  * y dos datos del viaje que conviene recordar: el combustible al salir, en
- * porcentaje del depósito, y la preferencia de evitar repostajes pequeños.
+ * porcentaje del depósito, y si en cada parada se llena el depósito.
  *
  * Cantidades en la unidad del precio del combustible (litros o kilos).
  */
@@ -28,8 +28,8 @@ export interface RouteVehicle {
   reserve: number;
   /** Combustible al salir, en porcentaje del depósito (0–100). */
   initialPercent: number;
-  /** Señalar paradas de menos de `DEFAULT_MIN_USEFUL_PURCHASE` y proponer otra. */
-  avoidSmallStops: boolean;
+  /** Llenar el depósito en cada parada; si no, se compra lo necesario. */
+  fillTank: boolean;
 }
 
 /**
@@ -43,8 +43,10 @@ export const ROUTE_REFUEL_BASE_SECONDS = 4 * 60;
 export const ROUTE_PUMP_LITRES_PER_MINUTE = 35;
 export const ROUTE_REFUEL_FIXED_SECONDS = 5 * 60;
 
-/** Umbral de la preferencia «evitar repostajes pequeños». */
-export const SMALL_STOP_THRESHOLD = DEFAULT_MIN_USEFUL_PURCHASE;
+/** Lo mínimo que se propone comprar en una parada con este vehículo. */
+export function vehicleMinPurchase(vehicle: RouteVehicle): number {
+  return minStopPurchase(vehicle.tankCapacity, vehicle.reserve);
+}
 
 export const DEFAULT_ROUTE_VEHICLE: RouteVehicle = {
   fuel: "gasoline_95_e5",
@@ -52,7 +54,7 @@ export const DEFAULT_ROUTE_VEHICLE: RouteVehicle = {
   consumptionPer100Km: 6.5,
   reserve: 5,
   initialPercent: 50,
-  avoidSmallStops: true,
+  fillTank: false,
 };
 
 export const ROUTE_VEHICLE_LIMITS = {
@@ -89,6 +91,8 @@ export function toTripVehicle(vehicle: RouteVehicle): TripVehicle {
           refuelUnitsPerMinute: null,
         }),
     maxStops: null,
+    minPurchase: vehicleMinPurchase(vehicle),
+    fillTank: vehicle.fillTank,
   };
 }
 
@@ -127,6 +131,12 @@ export function findInvalidVehicleFields(
   return [...invalid];
 }
 
+/**
+ * Campo retirado que la versión anterior exige: sin él, una pestaña antigua
+ * descartaría el vehículo guardado.
+ */
+export const LEGACY_VEHICLE_FIELDS = { avoidSmallStops: true } as const;
+
 export function serializeVehicle(vehicle: RouteVehicle): string {
   return JSON.stringify({
     version: 2,
@@ -135,7 +145,8 @@ export function serializeVehicle(vehicle: RouteVehicle): string {
     consumptionPer100Km: vehicle.consumptionPer100Km,
     reserve: vehicle.reserve,
     initialPercent: vehicle.initialPercent,
-    avoidSmallStops: vehicle.avoidSmallStops,
+    fillTank: vehicle.fillTank,
+    ...LEGACY_VEHICLE_FIELDS,
   });
 }
 
@@ -185,8 +196,7 @@ export function parseVehicle(raw: string | null): RouteVehicle | null {
     record.version === 2 &&
     typeof record.tankCapacity === "number" &&
     typeof record.reserve === "number" &&
-    typeof record.initialPercent === "number" &&
-    typeof record.avoidSmallStops === "boolean"
+    typeof record.initialPercent === "number"
   ) {
     vehicle = {
       fuel,
@@ -194,7 +204,8 @@ export function parseVehicle(raw: string | null): RouteVehicle | null {
       consumptionPer100Km: record.consumptionPer100Km,
       reserve: record.reserve,
       initialPercent: record.initialPercent,
-      avoidSmallStops: record.avoidSmallStops,
+      // Ausente en los vehículos guardados antes de existir la opción.
+      fillTank: record.fillTank === true,
     };
   } else {
     return null;

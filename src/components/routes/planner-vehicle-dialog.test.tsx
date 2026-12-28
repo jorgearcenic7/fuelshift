@@ -55,6 +55,7 @@ function controller(
     duplicate: same,
     remove: same,
     setDepartureLevel: same,
+    setFillTank: same,
   };
 }
 const render = (state: VehicleProfiles, storage: "ok" | "blocked" = "ok") =>

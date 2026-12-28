@@ -33,6 +33,10 @@ export interface TripVehicle {
   refuelUnitsPerMinute?: number | null;
   /** Paradas máximas; null, sin límite propio (el motor aplica el suyo). */
   maxStops: number | null;
+  /** Cantidad mínima que merece una parada; ausente, sin mínimo. */
+  minPurchase?: number;
+  /** Llenar el depósito en cada parada en lugar de comprar lo necesario. */
+  fillTank?: boolean;
 }
 
 export interface TripConditions {
@@ -125,6 +129,12 @@ export function validateTripVehicle(
       TRIP_VEHICLE_LIMITS.refuelUnitsPerMinute,
     );
     if (issue) issues.push(issue);
+  }
+  if (
+    vehicle.minPurchase !== undefined &&
+    !(vehicle.minPurchase >= 0 && vehicle.minPurchase <= vehicle.tankCapacity)
+  ) {
+    issues.push({ field: "minPurchase", issue: "out-of-range" });
   }
   if (vehicle.maxStops !== null) {
     const issue = checkLimit(

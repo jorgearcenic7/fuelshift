@@ -294,6 +294,9 @@ export const CORRIDOR_PRESELECTION: CorridorPreselectionOptions = {
   maxCandidates: 15,
 };
 
+/** Gasolineras que se añaden si no hay ninguna al alcance de la salida. */
+const FIRST_STOP_CANDIDATES = 3;
+
 export interface CorridorWindow {
   fromKm: number;
   toKm: number;
@@ -321,6 +324,8 @@ export type CorridorPreselection<T extends Station> =
  * 3. El cupo se reparte por igual entre tramos; en cada uno se alternan la más
  *    cercana al trazado y la más barata. Lo que un tramo no usa pasa a los demás.
  * 4. Un tramo sin estaciones en el pasillo normal se amplía una vez, en local.
+ * 5. Si con el combustible de salida no se llega a ninguna, se incluyen hasta
+ *    tres a las que sí.
  */
 export function preselectAlongCorridor<T extends Station>(
   stations: readonly T[],
@@ -413,6 +418,36 @@ export function preselectAlongCorridor<T extends Station>(
       (w, index) => item.alongKm < w.toKm || index === windows.length - 1,
     );
     windows[k].selected += 1;
+  }
+  // Saliendo con poco combustible, las elegidas del primer tramo pueden quedar
+  // todas fuera de alcance: se cambian hasta tres por otras a las que se llega.
+  const startKm = (start / model.consumptionPer100Km) * 100;
+  const reachable = (c: (typeof located)[number]) =>
+    c.alongKm + c.screeningKm * 1.5 <= startKm;
+  if (![...chosen.values()].some(reachable)) {
+    const near = located.filter(reachable);
+    const narrow = near.filter((c) => c.screeningKm <= options.radiusKm);
+    const windowOf = (c: (typeof located)[number]) =>
+      windows.findIndex((w, k) => c.alongKm < w.toKm || k === count - 1);
+    for (const item of interleaveNearestAndCheapest(
+      narrow.length > 0 ? narrow : near,
+      Math.min(FIRST_STOP_CANDIDATES, total),
+    )) {
+      if (chosen.size >= total) {
+        const fullest = windows.reduce(
+          (best, w, k) => (w.selected > windows[best].selected ? k : best),
+          0,
+        );
+        const dropped = [...chosen.values()]
+          .reverse()
+          .find((c) => windowOf(c) === fullest && !reachable(c));
+        if (!dropped) break;
+        chosen.delete(dropped.station.id);
+        windows[fullest].selected -= 1;
+      }
+      chosen.set(item.station.id, item);
+      windows[windowOf(item)].selected += 1;
+    }
   }
   const candidates = [...chosen.values()].sort(
     (a, b) => a.alongKm - b.alongKm || (a.station.id < b.station.id ? -1 : 1),

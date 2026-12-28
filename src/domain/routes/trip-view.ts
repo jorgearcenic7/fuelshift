@@ -397,49 +397,6 @@ export function smallStopAdvice<T extends Station>(
   };
 }
 
-/**
- * Máximo que puede empeorar la recomendación para evitar repostajes pequeños.
- * Por encima se mantiene la equilibrada y solo se avisa.
- */
-export const PRACTICAL_MAX_EXTRA_OUTLAY = 3;
-export const PRACTICAL_MAX_EXTRA_SECONDS = 15 * 60;
-
-export interface PracticalRecommendation<T extends Station> {
-  alternative: AlternativeView<T>;
-  /** Litros del menor repostaje que se evita. */
-  avoidedPurchase: number;
-  extraOutlay: number;
-  extraSeconds: number;
-}
-
-/**
- * Recomendación inicial cuando la equilibrada tiene repostajes pequeños y otra
- * alternativa con menos cuesta y tarda casi lo mismo. Null si no la mejora.
- */
-export function practicalRecommendation<T extends Station>(
-  plan: TripPlan<T>,
-  threshold: number | null,
-): PracticalRecommendation<T> | null {
-  const balanced = resolveSelection(plan, DEFAULT_SELECTION);
-  if (!balanced) return null;
-  const suggestion = smallStopAdvice(plan, balanced, threshold)?.suggestion;
-  if (
-    !suggestion ||
-    suggestion.alternative.itinerary.validation === "infeasible" ||
-    suggestion.extraOutlay > PRACTICAL_MAX_EXTRA_OUTLAY ||
-    suggestion.extraSeconds > PRACTICAL_MAX_EXTRA_SECONDS
-  )
-    return null;
-  return {
-    alternative: suggestion.alternative,
-    avoidedPurchase: Math.min(
-      ...balanced.itinerary.stops.map((stop) => stop.purchase),
-    ),
-    extraOutlay: suggestion.extraOutlay,
-    extraSeconds: suggestion.extraSeconds,
-  };
-}
-
 // --- Coste energético completo ---
 
 /**
@@ -747,9 +704,8 @@ export function tripPlanToGeoJSON<T extends Station>(
 }
 
 /**
- * Textos del aviso de repostajes pequeños. Es un aviso con umbral fijo
- * (`SMALL_STOP_THRESHOLD`), desactivable en el vehículo: no cambia el
- * optimizador y la alternativa propuesta tiene **menos** paradas pequeñas,
+ * Textos del aviso de repostajes pequeños. Solo aparece si ningún itinerario
+ * cumple el mínimo por parada; la alternativa propuesta tiene **menos** paradas pequeñas,
  * no necesariamente ninguna.
  */
 export function describeSmallStopAdvice<T extends Station>(
@@ -764,7 +720,7 @@ export function describeSmallStopAdvice<T extends Station>(
     return {
       title,
       detail:
-        "No hay otra alternativa con menos repostajes pequeños; puedes desactivar el aviso en el vehículo.",
+        "Con este depósito y estas gasolineras no hay un itinerario que lo evite.",
       action: null,
     };
   }
@@ -789,23 +745,6 @@ export function describeSmallStopAdvice<T extends Station>(
         ? "Ver la alternativa sin repostajes pequeños"
         : "Ver la alternativa con menos repostajes pequeños",
   };
-}
-
-/** Explica por qué no se muestra la equilibrada y qué cambia respecto a ella. */
-export function describePracticalRecommendation<T extends Station>(
-  recommendation: PracticalRecommendation<T>,
-  vocabulary: EnergyVocabulary,
-): string {
-  const { avoidedPurchase, extraOutlay, extraSeconds } = recommendation;
-  const outlay =
-    Math.abs(extraOutlay) < 0.005
-      ? "Pagas lo mismo"
-      : `Pagas ${formatEuros(Math.abs(extraOutlay))} ${extraOutlay > 0 ? "más" : "menos"}`;
-  const time =
-    Math.abs(extraSeconds) <= 60
-      ? ""
-      : ` y tardas ${formatDuration(Math.abs(extraSeconds))} ${extraSeconds > 0 ? "más" : "menos"}`;
-  return `Así evitas parar para echar solo ${formatQuantity(avoidedPurchase, vocabulary.unit)}. ${outlay}${time}.`;
 }
 
 /**

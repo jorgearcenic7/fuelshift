@@ -38,11 +38,11 @@ import {
 } from "./orchestration";
 import {
   fuelForDistance,
-  optimizeRefuelling,
   type FuelModel,
   type InfeasibilityReason,
 } from "./optimizer";
 import { allocateOnPath } from "./path";
+import { planRefuelling, sequenceFits } from "./refuel-policy";
 import {
   computeReference,
   selectStrategies,
@@ -166,6 +166,8 @@ function modelOf(vehicle: TripVehicle, conditions: TripConditions): FuelModel {
     refuelSeconds: vehicle.refuelSeconds,
     refuelUnitsPerMinute: vehicle.refuelUnitsPerMinute ?? null,
     maxStops: vehicle.maxStops,
+    minPurchase: vehicle.minPurchase,
+    fillTank: vehicle.fillTank,
   };
 }
 
@@ -176,7 +178,7 @@ function evaluate<T extends Station>(
   const model = modelOf(session.vehicle, session.conditions);
   const options = { engineMaxStops: ENGINE_MAX_STOPS };
   const corridor = session.corridor ?? emptyCorridor<T>(session.route);
-  const result = optimizeRefuelling(corridor.graph, model, options);
+  const result = planRefuelling(corridor.graph, model, options);
   if (result.status !== "ok") {
     return {
       status: "infeasible",
@@ -578,20 +580,20 @@ export async function validateAlternative<T extends Station>(
 
     const graph = withConfirmedLegs(corridor.graph, nodes, legs);
     const model = modelOf(session.vehicle, session.conditions);
-    const allocation = allocateOnPath(
-      legs.map((leg) =>
-        fuelForDistance(leg.distanceMeters, model.consumptionPer100Km),
-      ),
-      stops.map((stop) => stop.pricePerUnit),
-      model,
+    const legFuel = legs.map((leg) =>
+      fuelForDistance(leg.distanceMeters, model.consumptionPer100Km),
     );
+    const prices = stops.map((stop) => stop.pricePerUnit);
+    const allocation = allocateOnPath(legFuel, prices, model);
+    // Con mínimo por parada o llenado, ninguna parada sobra por no hacer falta.
+    const fits =
+      (allocation.feasible && allocation.unnecessaryStops.length === 0) ||
+      sequenceFits(legFuel, prices, model);
     const validations = new Map(session.validations);
     validations.set(target.itinerary.key, { legs, geometry });
     validated.push(target.itinerary.key);
     // Contraste independiente del optimizador: reparto voraz sobre los legs reales.
-    if (!allocation.feasible || allocation.unnecessaryStops.length > 0) {
-      rejected.push(target.itinerary.key);
-    }
+    if (!fits) rejected.push(target.itinerary.key);
     const nextSession: PlanSession<T> = {
       ...session,
       corridor: { ...corridor, graph },

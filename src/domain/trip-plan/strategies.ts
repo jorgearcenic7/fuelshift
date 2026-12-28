@@ -5,11 +5,8 @@ import {
   type DescribeContext,
   type Itinerary,
 } from "./itinerary";
-import {
-  optimizeRefuelling,
-  type OptimizerOptions,
-  type PlanCandidate,
-} from "./optimizer";
+import { type OptimizerOptions, type PlanCandidate } from "./optimizer";
+import { planRefuelling } from "./refuel-policy";
 
 /**
  * Estrategias sobre la frontera de Pareto (coste, tiempo) de un mismo trazado.
@@ -88,7 +85,7 @@ export function computeReference<T extends Station>(
     nodes: context.graph.nodes.map((node) => ({ ...node, price: 1 })),
   };
   // Con precios iguales el lema siempre compra lo justo: es la regla de la referencia.
-  const result = optimizeRefuelling(uniform, context.model, options);
+  const result = planRefuelling(uniform, context.model, options);
   if (result.status !== "ok") return null;
   return {
     rule: REFERENCE_RULE,
@@ -134,7 +131,7 @@ function pick<T extends Station>(
   const pool = front.filter(eligible);
   if (pool.length === 0) return null;
   const metric = (it: Itinerary<T>) =>
-    primary === "time" ? it.totalSeconds : it.outlay;
+    primary === "time" ? it.totalSeconds : it.comparableOutlay;
   const tie = primary === "time" ? PRACTICAL_TIME_TIE : PRACTICAL_COST_TIE;
   const best = Math.min(...pool.map(metric));
   const tied = pool.filter((it) => metric(it) <= best + tie);
@@ -142,7 +139,7 @@ function pick<T extends Station>(
   return tied.reduce((winner, it) =>
     (
       primary === "time"
-        ? it.outlay < winner.outlay
+        ? it.comparableOutlay < winner.comparableOutlay
         : it.totalSeconds < winner.totalSeconds
     )
       ? it
