@@ -106,5 +106,6 @@ describe("página de privacidad", () => {
     expect(active).toContain("jurisdicción de la Unión Europea");
     expect(active).toContain("Esa garantía se limita a la base de datos");
     expect(active).toContain("365 días");
+    expect(active).toContain("imágenes 90 días");
   });
 });

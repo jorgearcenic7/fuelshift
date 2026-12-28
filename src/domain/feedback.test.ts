@@ -29,7 +29,7 @@ describe("validateFeedback", () => {
     const result = validateFeedback(valid);
     expect(result).toEqual({
       ok: true,
-      value: { ...valid, email: null },
+      value: { ...valid, email: null, images: [] },
     });
   });
 
@@ -184,6 +184,7 @@ describe("Unicode y límites compartidos", () => {
       email: "persona@ejemplo.es",
       emailConsent: true,
       context: null,
+      images: [],
       turnstileToken: "token",
     });
     expect(validateFeedback(prepared)).toEqual({ ok: true, value: prepared });

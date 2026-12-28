@@ -11,6 +11,9 @@ consultar [ADR 0013](../../docs/decisions/0013-sugerencias.md).
   Un fallo nunca guarda una sugerencia sin verificar; si falla el guardado, se
   libera la reserva. El límite debe seguir en una sola sentencia: contar y
   guardar por separado permite superarlo con envíos simultáneos.
+- Las imágenes ([ADR 0023](../../docs/decisions/0023-imagenes-en-sugerencias.md)) se
+  guardan después del mensaje y nunca lo bloquean: sin sitio o sin tabla, se responde
+  con cuántas se han guardado. Solo JPEG, redibujado por el navegador.
 - No registrar mensajes, correos, IP ni tokens. No guardar el identificador
   seudónimo junto a la sugerencia. No activar Workers Logs.
 - Los plazos de `FEEDBACK_POLICY` deben coincidir con la política de privacidad

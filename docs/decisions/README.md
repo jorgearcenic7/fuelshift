@@ -28,6 +28,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0020](0020-panel-administracion.md)             | Panel privado de administración, Access y operación de sugerencias      | Propuesta             |
 | [0021](0021-medicion-agregada.md)                | Recuento propio por defecto, sin aviso, y rechazo desde Privacidad      | Propuesta             |
 | [0022](0022-limites-por-visitante-rutas.md)      | Límites por visitante de Rutas: 5 por minuto y 15 al día                | Propuesta             |
+| [0023](0023-imagenes-en-sugerencias.md)          | Imágenes en Sugerencias, dentro de la misma base D1                     | Propuesta             |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
 registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)

@@ -906,6 +906,19 @@ textarea {
   align-items: start;
   gap: 1rem;
 }
+.suggestion-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.65rem;
+}
+.suggestion-images img {
+  display: block;
+  max-width: 100%;
+  max-height: 20rem;
+  border: 1px solid var(--line, #d9dee5);
+  border-radius: 0.65rem;
+}
 .private-grid .notice {
   margin-top: 0.65rem;
 }

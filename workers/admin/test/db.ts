@@ -53,6 +53,7 @@ export function localDb() {
       sqlite.exec("BEGIN");
       try {
         sqlite.exec(migration("0002_administracion"));
+        sqlite.exec(migration("0003_imagenes"));
         sqlite.exec("COMMIT");
       } catch (error) {
         sqlite.exec("ROLLBACK");

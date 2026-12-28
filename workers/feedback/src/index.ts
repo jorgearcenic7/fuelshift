@@ -12,6 +12,7 @@
 
 import {
   FEEDBACK_LIMITS,
+  FEEDBACK_MAX_REQUEST_BYTES,
   validateFeedback,
   type FeedbackSubmission,
 } from "@/domain/feedback";
@@ -92,7 +93,7 @@ const fail = (
 
 /** Lee el cuerpo cortando en cuanto supera el máximo, aunque no declare longitud. */
 async function readJson(request: Request): Promise<unknown> {
-  const max = FEEDBACK_LIMITS.maxBodyBytes;
+  const max = FEEDBACK_MAX_REQUEST_BYTES;
   if (!request.headers.get("Content-Type")?.startsWith("application/json")) {
     return undefined;
   }
@@ -226,6 +227,7 @@ async function verifyTurnstile(
 async function store(
   db: D1DatabaseLike,
   submission: FeedbackSubmission,
+  id: string,
   deps: Deps,
 ): Promise<boolean> {
   // La sugerencia no guarda el identificador seudónimo ni enlaza con la reserva.
@@ -238,7 +240,7 @@ async function store(
        WHERE (SELECT COUNT(*) FROM suggestions) < ?`,
     )
     .bind(
-      deps.randomId(),
+      id,
       deps.now(),
       submission.category,
       submission.message,
@@ -248,6 +250,37 @@ async function store(
     )
     .run();
   return result.meta.changes === 1;
+}
+
+/**
+ * Guarda las imágenes de una sugerencia ya guardada y devuelve cuántas. Si no
+ * hay sitio o D1 falla, el mensaje no se pierde: la web avisa de que las
+ * imágenes no se han guardado.
+ */
+async function storeImages(
+  db: D1DatabaseLike,
+  id: string,
+  images: readonly string[],
+  now: number,
+): Promise<number> {
+  let saved = 0;
+  try {
+    for (const jpeg of images) {
+      const result = await db
+        .prepare(
+          `INSERT INTO suggestion_images (suggestion_id, position, created_at, jpeg)
+           SELECT ?, ?, ?, ?
+           WHERE (SELECT COUNT(*) FROM suggestion_images) < ?`,
+        )
+        .bind(id, saved, now, jpeg, FEEDBACK_POLICY.maxStoredImages)
+        .run();
+      if (result.meta.changes !== 1) break;
+      saved += 1;
+    }
+  } catch {
+    // Se informa con el número de imágenes guardadas.
+  }
+  return saved;
 }
 
 export async function handle(
@@ -266,7 +299,8 @@ export async function handle(
       headers: cors,
     });
   }
-  if (request.method !== "POST") return fail("not-found", cors);
+  if (request.method !== "POST" && request.method !== "GET")
+    return fail("not-found", cors);
 
   // Desactivado o sin configuración completa: nunca se guarda nada.
   const db = env.FEEDBACK_DB;
@@ -280,6 +314,10 @@ export async function handle(
   }
   if (!cors["Access-Control-Allow-Origin"]) return fail("forbidden", cors);
 
+  // La web pregunta qué admite este despliegue antes de ofrecer imágenes.
+  if (request.method === "GET")
+    return json(200, { images: FEEDBACK_LIMITS.imagesMax }, cors);
+
   const raw = await readJson(request);
   if (raw === undefined) return fail("invalid", cors);
 
@@ -291,7 +329,7 @@ export async function handle(
     typeof raw.website === "string" &&
     raw.website.trim() !== ""
   ) {
-    return json(201, { ok: true }, cors);
+    return json(201, { ok: true, images: 0 }, cors);
   }
 
   const result = validateFeedback(raw);
@@ -325,8 +363,9 @@ export async function handle(
   }
   if (!reservation) return fail("rate-limited", cors);
 
+  const id = deps.randomId();
   try {
-    if (!(await store(db, result.value, deps))) {
+    if (!(await store(db, result.value, id, deps))) {
       await release(db, reservation);
       return fail("disabled", cors);
     }
@@ -334,7 +373,8 @@ export async function handle(
     await release(db, reservation);
     return fail("unavailable", cors);
   }
-  return json(201, { ok: true }, cors);
+  const images = await storeImages(db, id, result.value.images, deps.now());
+  return json(201, { ok: true, images }, cors);
 }
 
 /**
@@ -343,8 +383,12 @@ export async function handle(
  * hora después de cumplir su plazo (`FEEDBACK_POLICY.purgeEveryHours`).
  */
 export async function purge(db: D1DatabaseLike, now: number): Promise<void> {
-  const { retentionDays, emailRetentionDays, logRetentionHours } =
-    FEEDBACK_POLICY;
+  const {
+    retentionDays,
+    emailRetentionDays,
+    logRetentionHours,
+    imageRetentionDays,
+  } = FEEDBACK_POLICY;
   await db.batch([
     db
       .prepare("DELETE FROM suggestions WHERE created_at < ?")
@@ -358,6 +402,14 @@ export async function purge(db: D1DatabaseLike, now: number): Promise<void> {
       .prepare("DELETE FROM submission_log WHERE created_at < ?")
       .bind(now - logRetentionHours * HOUR),
   ]);
+  // Aparte: sin la migración 0003, lo anterior se purga igual. Incluye las de
+  // sugerencias borradas desde el panel.
+  await db
+    .prepare(
+      "DELETE FROM suggestion_images WHERE created_at < ? OR suggestion_id NOT IN (SELECT id FROM suggestions)",
+    )
+    .bind(now - imageRetentionDays * DAY)
+    .run();
 }
 
 const runtimeDeps = (): Deps => ({

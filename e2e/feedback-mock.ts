@@ -51,6 +51,7 @@ export async function mockFeedback(
   page: Page,
   scenario: FeedbackScenario = "ok",
   turnstile: TurnstileScenario = "ok",
+  images = 0,
 ): Promise<FeedbackLog> {
   const log: FeedbackLog = { bodies: [], turnstileRequests: [] };
   page.on("request", (request) => {
@@ -81,6 +82,14 @@ export async function mockFeedback(
     if (request.method() === "OPTIONS") {
       return route.fulfill({ status: 204, headers: cors });
     }
+    // Sin imágenes, como el Worker anterior: 404.
+    if (request.method() === "GET") {
+      return route.fulfill({
+        status: images > 0 ? 200 : 404,
+        headers: { ...cors, "Content-Type": "application/json" },
+        body: JSON.stringify(images > 0 ? { images } : { error: "not-found" }),
+      });
+    }
     log.bodies.push(request.postDataJSON() as Record<string, unknown>);
     if (scenario === "slow")
       await new Promise((done) => setTimeout(done, 1_500));
@@ -97,7 +106,7 @@ export async function mockFeedback(
       headers: { ...cors, "Content-Type": "application/json" },
       body: JSON.stringify(
         status === 201
-          ? { ok: true }
+          ? { ok: true, images: log.bodies.at(-1)?.images ? images : 0 }
           : { error: scenario === "capacity" ? "disabled" : "x" },
       ),
     });

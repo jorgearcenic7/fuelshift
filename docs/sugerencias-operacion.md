@@ -23,6 +23,22 @@ decisiones de privacidad están tomadas e implementadas (ADR 0013, «Decisiones 
 propietario»). Quedan el paso 0 restante y los pasos 1 a 5. El identificador de D1 no es secreto:
 sin un token de la cuenta no da acceso.
 
+## Activar las imágenes (ADR 0023, la ejecuta el propietario)
+
+Tras fusionar la PR, desde la raíz del repositorio en `main` y en este orden:
+
+```powershell
+npx wrangler d1 migrations apply fuelshift-sugerencias --remote --config workers/feedback/wrangler.toml
+npx wrangler deploy --config workers/feedback/wrangler.toml
+npm run build:admin
+npx wrangler deploy --config workers/admin/wrangler.toml --keep-vars
+```
+
+La migración 0003 solo añade una tabla: lo publicado sigue funcionando con ella. La web
+pregunta al Worker si admite imágenes, así que «Añadir imagen» aparece solo al desplegarlo y
+no importa si la web se publicó antes. Para retirarlas basta con volver a la versión anterior
+del Worker (`npx wrangler rollback --config workers/feedback/wrangler.toml`).
+
 ## Activación definitiva (la ejecuta el propietario)
 
 Desde la raíz del repositorio, con la sesión privada de Wrangler del propietario.
