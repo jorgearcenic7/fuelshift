@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { chargingKey } from "@/domain/charging";
 import { PRIVACY_CONTROLLER } from "@/domain/privacy-controller";
 
+import { fitWithin } from "./compress-image";
 import { describeContext, normalizeView, viewLabel } from "./feedback-context";
 import { FeedbackForm } from "./feedback-dialog";
 import { FeedbackProvider } from "./feedback-provider";
@@ -53,7 +54,7 @@ describe("FeedbackForm", () => {
       }}
       initialCategory="data-error"
       turnstileSiteKey="k"
-      submit={async () => undefined}
+      submit={async () => 0}
       onDone={() => undefined}
       titleId="t"
     />,
@@ -117,7 +118,7 @@ describe("reporte de una instalación", () => {
         context={{ view: "/", filters: ["Marca: Repsol"], stationId }}
         initialCategory="data-error"
         turnstileSiteKey="k"
-        submit={async () => undefined}
+        submit={async () => 0}
         onDone={() => undefined}
         titleId="t"
       />,
@@ -153,5 +154,13 @@ describe("contexto", () => {
       { label: "Vista", value: "Mapa" },
       { label: "Filtros", value: "Ninguno" },
     ]);
+  });
+});
+
+describe("tamaño de las imágenes", () => {
+  it("reduce al lado mayor sin ampliar ni deformar", () => {
+    expect(fitWithin(3000, 4000, 1600)).toEqual({ width: 1200, height: 1600 });
+    expect(fitWithin(800, 600, 1600)).toEqual({ width: 800, height: 600 });
+    expect(fitWithin(5000, 1, 1600)).toEqual({ width: 1600, height: 1 });
   });
 });

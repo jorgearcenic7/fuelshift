@@ -30,8 +30,9 @@ async function openHome(
   page: Page,
   scenario: FeedbackScenario = "ok",
   turnstile: TurnstileScenario = "ok",
+  images = 0,
 ) {
-  const log = await mockFeedback(page, scenario, turnstile);
+  const log = await mockFeedback(page, scenario, turnstile, images);
   await mockCharging(page);
   await mockRouting(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -298,4 +299,72 @@ test("envía el mensaje normalizado y el contexto recortado que enseña", async 
   await form.getByRole("button", { name: "Enviar" }).click();
   await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
   expect(log.bodies[0]!.message).toBe(message.normalize("NFC"));
+});
+
+/** Captura grande de verdad, generada en la propia página. */
+async function bigPng(page: Page): Promise<Buffer> {
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1800;
+    canvas.height = 2400;
+    const context = canvas.getContext("2d")!;
+    for (let k = 0; k < 4000; k += 1) {
+      context.fillStyle = `hsl(${(k * 47) % 360} 70% 50%)`;
+      context.fillRect((k * 97) % 1800, (k * 61) % 2400, 60, 40);
+    }
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  return Buffer.from(base64, "base64");
+}
+
+test("adjunta imágenes reducidas y permite quitarlas", async ({ page }) => {
+  const log = await openHome(page, "ok", "ok", 2);
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sugerencias" })
+    .click();
+  const form = dialog(page);
+  const file = {
+    name: "captura.png",
+    mimeType: "image/png",
+    buffer: await bigPng(page),
+  };
+  const input = form.locator('input[type="file"]');
+  await input.setInputFiles([file, file]);
+  await expect(form.getByRole("img", { name: "Imagen 2" })).toBeVisible();
+  await expect(form.getByText("Añadir imagen")).toBeHidden();
+  await form.getByRole("button", { name: "Quitar la imagen 2" }).click();
+  await expect(form.getByText("Añadir imagen")).toBeVisible();
+
+  await input.setInputFiles({
+    name: "roto.png",
+    mimeType: "image/png",
+    buffer: Buffer.from("no es una imagen"),
+  });
+  await expect(form.getByText(/No se ha podido leer/)).toBeVisible();
+
+  await form.getByLabel("Mensaje").fill(MESSAGE);
+  await form.getByRole("button", { name: "Enviar" }).click();
+  await expect(form.getByText("Gracias, lo revisamos.")).toBeVisible();
+  const images = log.bodies[0]!.images as string[];
+  expect(images).toHaveLength(1);
+  const jpeg = Buffer.from(images[0]!, "base64");
+  expect([...jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+  expect(jpeg.length).toBeLessThanOrEqual(250_000);
+});
+
+test("no ofrece imágenes si el servicio publicado no las admite", async ({
+  page,
+}) => {
+  await openHome(page);
+  const asked = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/sugerencias") && response.status() === 404,
+  );
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: "Sugerencias" })
+    .click();
+  await asked;
+  await expect(dialog(page).getByText("Añadir imagen")).toHaveCount(0);
 });

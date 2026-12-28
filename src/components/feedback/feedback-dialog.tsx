@@ -40,17 +40,18 @@ import { CloseIcon } from "@/components/map/icons";
 import { FeedbackSendError } from "@/data/feedback-client";
 
 import { describeContext } from "./feedback-context";
+import { ImagePicker } from "./image-picker";
 import { TurnstileWidget, type TurnstileProblem } from "./turnstile-widget";
 
 export type FeedbackSubmit = (
   submission: FeedbackSubmission & { website: string },
-) => Promise<void>;
+) => Promise<number>;
 
 type Status =
   | { kind: "editing" }
   | { kind: "verifying" }
   | { kind: "sending" }
-  | { kind: "sent" }
+  | { kind: "sent"; missingImages: number }
   | { kind: "error"; message: string };
 
 const MAX = FEEDBACK_LIMITS.messageMax.toLocaleString("es-ES");
@@ -95,6 +96,7 @@ export function FeedbackForm({
   initialCategory = "idea",
   turnstileSiteKey,
   submit,
+  imagesAllowed,
   onDone,
   titleId,
 }: {
@@ -102,6 +104,8 @@ export function FeedbackForm({
   initialCategory?: FeedbackCategory;
   turnstileSiteKey: string;
   submit: FeedbackSubmit;
+  /** Imágenes que admite el servicio; sin ellas, el campo no aparece. */
+  imagesAllowed?: () => Promise<number>;
   /** Cerrar o volver tras enviar. */
   onDone: () => void;
   titleId: string;
@@ -117,6 +121,17 @@ export function FeedbackForm({
   // «Enviar» pulsado a la espera del token: se envía en cuanto llega.
   const pendingSendRef = useRef(false);
   const [includeContext, setIncludeContext] = useState(true);
+  const [images, setImages] = useState<string[]>([]);
+  const [imagesMax, setImagesMax] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void imagesAllowed?.().then((max) => {
+      if (current) setImagesMax(max);
+    });
+    return () => {
+      current = false;
+    };
+  }, [imagesAllowed]);
   const [token, setToken] = useState<string | null>(null);
   const [turnstileKey, setTurnstileKey] = useState(0);
   const [turnstileProblem, setTurnstileProblem] =
@@ -191,7 +206,7 @@ export function FeedbackForm({
   async function send(turnstileToken: string) {
     setStatus({ kind: "sending" });
     try {
-      await submit({
+      const saved = await submit({
         ...prepareFeedback({
           category,
           message,
@@ -202,11 +217,15 @@ export function FeedbackForm({
             : includeContext
               ? context
               : null,
+          images,
           turnstileToken,
         }),
         website: honeypotRef.current?.value ?? "",
       });
-      setStatus({ kind: "sent" });
+      setStatus({
+        kind: "sent",
+        missingImages: Math.max(0, images.length - saved),
+      });
     } catch (error) {
       const code =
         error instanceof FeedbackSendError ? error.code : "unavailable";
@@ -226,6 +245,12 @@ export function FeedbackForm({
     return (
       <div className="flex flex-col gap-4" role="status">
         <p className="text-ink text-[1rem] font-bold">Gracias, lo revisamos.</p>
+        {status.missingImages > 0 ? (
+          <p className="text-ink-2 text-[0.875rem] leading-5">
+            El mensaje se ha guardado, pero{" "}
+            {status.missingImages === 1 ? "una imagen no" : "las imágenes no"}.
+          </p>
+        ) : null}
         <p className="text-muted text-[0.875rem] leading-5">
           {email.trim() !== ""
             ? "Si hace falta, te escribiremos al correo que has indicado."
@@ -321,6 +346,17 @@ export function FeedbackForm({
           </span>
         </p>
       </div>
+
+      {imagesMax > 0 ? (
+        <ImagePicker
+          id={id}
+          images={images}
+          max={imagesMax}
+          disabled={sending}
+          error={fieldErrors.images}
+          onChange={setImages}
+        />
+      ) : null}
 
       <div>
         <label

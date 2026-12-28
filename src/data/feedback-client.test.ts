@@ -18,6 +18,7 @@ const submission: FeedbackSubmission = {
   email: null,
   emailConsent: false,
   context: null,
+  images: [],
   turnstileToken: "token",
 };
 

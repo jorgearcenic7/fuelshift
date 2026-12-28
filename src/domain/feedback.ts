@@ -35,7 +35,18 @@ export const FEEDBACK_LIMITS = {
    * `feedback.test.ts`.
    */
   maxBodyBytes: 16_384,
+  /** Imágenes por sugerencia y tamaño de cada una, ya en JPEG (ADR 0023). */
+  imagesMax: 2,
+  imageMaxBytes: 250_000,
 } as const;
+
+/** Caracteres base64 de la imagen más grande que se admite. */
+const IMAGE_MAX_CHARS = Math.ceil(FEEDBACK_LIMITS.imageMaxBytes / 3) * 4;
+
+/** Cuerpo máximo con todas las imágenes: comillas y comas incluidas. */
+export const FEEDBACK_MAX_REQUEST_BYTES =
+  FEEDBACK_LIMITS.maxBodyBytes +
+  FEEDBACK_LIMITS.imagesMax * (IMAGE_MAX_CHARS + 16);
 
 export interface FeedbackContext {
   /** Ruta de la página, p. ej. "/" o "/rutas/". */
@@ -58,10 +69,17 @@ export interface FeedbackSubmission {
   emailConsent: boolean;
   /** `null` si el usuario decide no enviarlo. */
   context: FeedbackContext | null;
+  /** Imágenes JPEG en base64, reducidas y sin metadatos en el navegador. */
+  images: string[];
   turnstileToken: string;
 }
 
-export type FeedbackField = "category" | "message" | "email" | "context";
+export type FeedbackField =
+  | "category"
+  | "message"
+  | "email"
+  | "context"
+  | "images";
 
 export type FeedbackValidation =
   | { ok: true; value: FeedbackSubmission }
@@ -190,6 +208,26 @@ function parseContext(value: unknown): FeedbackContext | null | undefined {
   };
 }
 
+// Un JPEG empieza por FF D8 FF, que en base64 es «/9j/».
+const JPEG_BASE64 = /^\/9j\/[A-Za-z0-9+/]+={0,2}$/;
+
+function parseImages(value: unknown): string[] | undefined {
+  if (value === null || value === undefined) return [];
+  if (
+    !Array.isArray(value) ||
+    value.length > FEEDBACK_LIMITS.imagesMax ||
+    !value.every(
+      (image) =>
+        typeof image === "string" &&
+        image.length <= IMAGE_MAX_CHARS &&
+        image.length % 4 === 0 &&
+        JPEG_BASE64.test(image),
+    )
+  )
+    return undefined;
+  return value as string[];
+}
+
 /**
  * Contexto que la web enseña y envía, ya dentro de los límites del Worker:
  * filtros limpios y recortados; si hay más de los admitidos, el último resume
@@ -230,6 +268,7 @@ export function prepareFeedback(input: {
   email: string;
   emailConsent: boolean;
   context: FeedbackContext | null;
+  images?: readonly string[];
   turnstileToken: string;
 }): FeedbackSubmission {
   const email = input.email.trim();
@@ -239,6 +278,7 @@ export function prepareFeedback(input: {
     email: email === "" ? null : email,
     emailConsent: email !== "" && input.emailConsent,
     context: input.context ? prepareFeedbackContext(input.context) : null,
+    images: [...(input.images ?? [])],
     turnstileToken: input.turnstileToken,
   };
 }
@@ -277,6 +317,9 @@ export function validateFeedback(raw: unknown): FeedbackValidation {
   const context = parseContext(raw.context);
   if (context === undefined) errors.context = "Contexto no válido.";
 
+  const images = parseImages(raw.images);
+  if (images === undefined) errors.images = "Alguna imagen no es válida.";
+
   const token = raw.turnstileToken;
   if (
     typeof token !== "string" ||
@@ -295,6 +338,7 @@ export function validateFeedback(raw: unknown): FeedbackValidation {
       email,
       emailConsent: email !== null,
       context: context ?? null,
+      images: images ?? [],
       turnstileToken: token as string,
     },
   };

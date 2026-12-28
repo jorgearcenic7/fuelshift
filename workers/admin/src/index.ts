@@ -3,7 +3,15 @@ import { accessGuard } from "./access";
 import type { ActionsPause } from "./actions";
 import { analytics, periodDays } from "./analytics";
 import { HttpError, readJson } from "./http";
-import { detail, inbox, remove, reveal, search, update } from "./suggestions";
+import {
+  detail,
+  image,
+  inbox,
+  remove,
+  reveal,
+  search,
+  update,
+} from "./suggestions";
 import { system } from "./system";
 import type { Env, Fetcher } from "./types";
 
@@ -119,6 +127,14 @@ export function createAdmin(
       if (path === "/api/suggestions/search") {
         if (req.method !== "POST") method();
         return Response.json(await search(db, await readJson(req, 2048), now));
+      }
+      const picture =
+        /^\/api\/suggestions\/([A-Za-z0-9_-]{1,80})\/images\/([01])$/.exec(
+          path,
+        );
+      if (picture) {
+        if (req.method !== "GET") method();
+        return image(db, picture[1], Number(picture[2]), now);
       }
       const match =
         /^\/api\/suggestions\/([A-Za-z0-9_-]{1,80})(?:\/(email|context))?$/.exec(

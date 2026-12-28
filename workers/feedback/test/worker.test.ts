@@ -22,10 +22,11 @@ import type {
 } from "../src/types";
 
 const ORIGIN = "https://fuelshift.pages.dev";
-const SCHEMA = readFileSync(
-  new URL("../migrations/0001_sugerencias.sql", import.meta.url),
-  "utf8",
-);
+const SCHEMA = ["0001_sugerencias", "0003_imagenes"]
+  .map((name) =>
+    readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), "utf8"),
+  )
+  .join("\n");
 const WRANGLER = readFileSync(
   new URL("../wrangler.toml", import.meta.url),
   "utf8",
@@ -245,12 +246,12 @@ describe("envío de sugerencias", () => {
   });
 
   it("rechaza rutas y métodos desconocidos", async () => {
-    const get = await handle(
-      new Request("https://sugerencias.example/sugerencias"),
+    const put = await handle(
+      new Request("https://sugerencias.example/sugerencias", { method: "PUT" }),
       env,
       deps,
     );
-    expect(get.status).toBe(404);
+    expect(put.status).toBe(404);
     const other = await handle(
       new Request("https://sugerencias.example/otra", { method: "POST" }),
       env,
@@ -276,7 +277,7 @@ describe("envío de sugerencias", () => {
       headers: {
         Origin: ORIGIN,
         "Content-Type": "application/json",
-        "Content-Length": "99999",
+        "Content-Length": "999999",
       },
       body: JSON.stringify(body),
     });
@@ -787,5 +788,109 @@ describe("conservación", () => {
       FEEDBACK_ENABLED: "false",
     });
     expect(response.status).toBe(503);
+  });
+});
+
+describe("imágenes", () => {
+  /** Base64 de un JPEG ficticio: solo importan la cabecera y el tamaño. */
+  const jpeg = (bytes = 300) => {
+    const data = Buffer.alloc(bytes, 7);
+    data.set([0xff, 0xd8, 0xff]);
+    return data.toString("base64");
+  };
+  const imageRows = () =>
+    db
+      .prepare(
+        "SELECT suggestion_id, position, created_at FROM suggestion_images ORDER BY suggestion_id, position",
+      )
+      .all();
+
+  it("anuncia cuántas admite solo al origen permitido y sin tocar D1", async () => {
+    const { database, calls } = counting(d1(db));
+    env.FEEDBACK_DB = database;
+    const get = (origin: string) =>
+      handle(
+        new Request("https://sugerencias.example/sugerencias", {
+          headers: { Origin: origin },
+        }),
+        env,
+        deps,
+      );
+    const allowed = await get(ORIGIN);
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toEqual({ images: FEEDBACK_LIMITS.imagesMax });
+    expect((await get("https://otra.example")).status).toBe(403);
+    env.FEEDBACK_ENABLED = "false";
+    expect((await get(ORIGIN)).status).toBe(503);
+    expect(calls).toEqual({ prepare: 0, batch: 0 });
+  });
+
+  it("guarda dos imágenes del tamaño máximo ligadas a su sugerencia", async () => {
+    const image = jpeg(FEEDBACK_LIMITS.imageMaxBytes);
+    const response = await handle(
+      post({ ...body, images: [image, image] }),
+      env,
+      deps,
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ ok: true, images: 2 });
+    const id = rows()[0]!.id;
+    expect(imageRows()).toEqual([
+      { suggestion_id: id, position: 0, created_at: now },
+      { suggestion_id: id, position: 1, created_at: now },
+    ]);
+  });
+
+  it("rechaza lo que no es un JPEG, pesa de más o supera el número", async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString("base64");
+    for (const images of [
+      [png],
+      ["<svg onload=alert(1)>"],
+      [jpeg(FEEDBACK_LIMITS.imageMaxBytes + 3)],
+      [jpeg(), jpeg(), jpeg()],
+      "texto",
+      [7],
+    ]) {
+      const response = await handle(post({ ...body, images }), env, deps);
+      expect(response.status).toBe(400);
+    }
+    expect(rows()).toHaveLength(0);
+    expect(siteverify).not.toHaveBeenCalled();
+  });
+
+  it("sin sitio o sin la tabla, el mensaje se guarda y se dice que faltan", async () => {
+    const insert = db.prepare(
+      "INSERT INTO suggestion_images VALUES (?, 0, ?, 'x')",
+    );
+    for (let k = 0; k < FEEDBACK_POLICY.maxStoredImages - 1; k += 1)
+      insert.run(`otra-${k}`, now);
+    const full = await handle(
+      post({ ...body, images: [jpeg(), jpeg()] }),
+      env,
+      deps,
+    );
+    expect(await full.json()).toEqual({ ok: true, images: 1 });
+    db.exec("DROP TABLE suggestion_images");
+    const missing = await handle(
+      post({ ...body, images: [jpeg()] }),
+      env,
+      deps,
+    );
+    expect(missing.status).toBe(201);
+    expect(await missing.json()).toEqual({ ok: true, images: 0 });
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("purga las imágenes a los 90 días y las de sugerencias borradas", async () => {
+    await handle(post({ ...body, images: [jpeg()] }), env, deps);
+    now += MINUTE;
+    await handle(post({ ...body, images: [jpeg()] }), env, deps);
+    const [first] = rows();
+    db.prepare("DELETE FROM suggestions WHERE id = ?").run(String(first!.id));
+    await purge(d1(db), now);
+    expect(imageRows()).toHaveLength(1);
+    await purge(d1(db), now + FEEDBACK_POLICY.imageRetentionDays * DAY + 1);
+    expect(imageRows()).toHaveLength(0);
+    expect(rows()).toHaveLength(1);
   });
 });

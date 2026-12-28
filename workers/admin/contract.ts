@@ -23,6 +23,7 @@ export interface SuggestionDetail extends Suggestion {
   version: number;
   hasEmail: boolean;
   hasContext: boolean;
+  images: number;
 }
 export interface Changes {
   status: Status;

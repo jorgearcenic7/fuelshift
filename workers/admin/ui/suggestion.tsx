@@ -104,6 +104,41 @@ function PrivateField({
   );
 }
 
+function Images({ url, count }: { url: string; count: number }) {
+  const [expanded, setExpanded] = useState(false);
+  if (!count) return <p className="metadata">Sin imágenes.</p>;
+  return (
+    <div>
+      <button
+        className="button secondary"
+        aria-expanded={expanded}
+        type="button"
+        onClick={() => setExpanded(!expanded)}
+      >
+        {expanded ? "Ocultar" : "Consultar"}{" "}
+        {count === 1 ? "imagen" : `${count} imágenes`}
+      </button>
+      {expanded && (
+        <div className="suggestion-images">
+          {Array.from({ length: count }, (_, index) => (
+            <a
+              key={index}
+              href={`${url}/images/${index}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <img
+                src={`${url}/images/${index}`}
+                alt={`Imagen ${index + 1} de la sugerencia`}
+              />
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DeleteDialog({
   busy,
   close,
@@ -284,6 +319,7 @@ function Editor({
         <div className="private-grid">
           <PrivateField url={url} kind="email" present={item.hasEmail} />
           <PrivateField url={url} kind="context" present={item.hasContext} />
+          <Images url={url} count={item.images} />
         </div>
       </Panel>
       <Panel title="Seguimiento privado">

@@ -23,7 +23,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/privacidad/",
 });
 
-const UPDATED_AT = "22 de diciembre de 2026";
+const UPDATED_AT = "28 de diciembre de 2026";
 
 const CONTROLLER = PRIVACY_CONTROLLER;
 
@@ -148,6 +148,11 @@ export default function PrivacidadPage() {
         "Correo opcional para responder a una sugerencia",
         "Cloudflare D1",
         "180 días y hasta una hora adicional para la purga; historial técnico 7 días más",
+      ],
+      [
+        "Imágenes opcionales de una sugerencia",
+        "Cloudflare D1",
+        "90 días y hasta una hora adicional para la purga; historial técnico 7 días más",
       ],
       [
         "Seudónimo de red sin enlace con la sugerencia",
@@ -300,6 +305,15 @@ export default function PrivacidadPage() {
               abusos (art. 6.1.f RGPD).
             </p>
             <p>
+              Puedes añadir hasta dos imágenes, con la misma finalidad y base
+              jurídica que el mensaje. Tu navegador las reduce y las redibuja
+              antes de enviarlas, así que no llevan la ubicación, la fecha ni
+              los datos de la cámara. Lo que se ve en ellas sí se envía: tapa
+              nombres, matrículas o cualquier dato que no quieras compartir. Al
+              abrir el formulario se consulta, sin enviar datos tuyos, si el
+              servicio admite imágenes.
+            </p>
+            <p>
               Cloudflare aloja el Worker y D1 como encargado del tratamiento. La
               base de datos D1 está creada con jurisdicción de la Unión Europea:
               según la documentación de Cloudflare, se ejecuta y guarda sus
@@ -337,12 +351,12 @@ export default function PrivacidadPage() {
               de tu navegador.
             </p>
             <p>
-              Las sugerencias se conservan 365 días, el correo 180 días y el
-              seudónimo de red 24 horas, con purga en la hora siguiente. El
-              seudónimo no se enlaza con la sugerencia. D1 conserva un historial
-              técnico de recuperación de siete días adicionales, también tras
-              una supresión solicitada. Puedes pedir acceso, corrección o
-              borrado en el contacto indicado arriba.
+              Las sugerencias se conservan 365 días, el correo 180 días, las
+              imágenes 90 días y el seudónimo de red 24 horas, con purga en la
+              hora siguiente. El seudónimo no se enlaza con la sugerencia. D1
+              conserva un historial técnico de recuperación de siete días
+              adicionales, también tras una supresión solicitada. Puedes pedir
+              acceso, corrección o borrado en el contacto indicado arriba.
             </p>
             <p>
               El responsable puede añadir notas, un estado y un borrador de

@@ -19,6 +19,7 @@ import {
 } from "react";
 
 import {
+  feedbackImagesAllowed,
   feedbackServiceConfig,
   sendFeedback,
   type FeedbackServiceConfig,
@@ -130,13 +131,19 @@ export function FeedbackProvider({
       if (!config) throw new Error("Servicio desactivado");
       const page = analyticsPage(window.location.pathname);
       try {
-        await sendFeedback(config, submission);
+        const saved = await sendFeedback(config, submission);
         trackAnalytics({ event: "feedback_used", page, detail: "submitted" });
+        return saved;
       } catch (error) {
         trackAnalytics({ event: "feedback_used", page, detail: "failed" });
         throw error;
       }
     },
+    [config],
+  );
+
+  const imagesAllowed = useCallback(
+    async () => (config ? feedbackImagesAllowed(config) : 0),
     [config],
   );
 
@@ -160,6 +167,7 @@ export function FeedbackProvider({
           initialCategory={request?.category}
           turnstileSiteKey={config.turnstileSiteKey}
           submit={submit}
+          imagesAllowed={imagesAllowed}
         />
       ) : null}
     </FeedbackApiContext.Provider>

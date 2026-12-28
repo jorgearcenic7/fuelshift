@@ -6,6 +6,7 @@ import {
   inbox,
   search,
   detail,
+  image,
   update,
   remove,
   reveal,
@@ -141,5 +142,31 @@ describe("administración de sugerencias sobre SQLite", () => {
     await remove(db, "one", { version: 1, confirm: "one" }, now);
     await expect(detail(db, "one", now)).rejects.toMatchObject({ status: 404 });
     sqlite.close();
+  });
+
+  it("cuenta y sirve las imágenes vigentes, también sin su migración", async () => {
+    const { sqlite, db } = setup();
+    const insert = sqlite.prepare(
+      "INSERT INTO suggestion_images VALUES (?,?,?,?)",
+    );
+    insert.run("one", 0, now - 10, "/9j/AAAA");
+    insert.run("two", 0, now - 91 * DAY, "/9j/AAAA");
+    expect((await detail(db, "one", now)).images).toBe(1);
+    expect((await detail(db, "two", now)).images).toBe(0);
+    const response = await image(db, "one", 0, now);
+    expect(response.headers.get("Content-Type")).toBe("image/jpeg");
+    expect([...new Uint8Array(await response.arrayBuffer())]).toEqual([
+      0xff, 0xd8, 0xff, 0, 0, 0,
+    ]);
+    for (const [id, position] of [
+      ["one", 1],
+      ["two", 0],
+      ["expired", 0],
+    ] as const)
+      await expect(image(db, id, position, now)).rejects.toMatchObject({
+        status: 404,
+      });
+    sqlite.exec("DROP TABLE suggestion_images");
+    expect((await detail(db, "one", now)).images).toBe(0);
   });
 });

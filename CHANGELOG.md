@@ -14,6 +14,10 @@ Todos los cambios relevantes de FuelShift. El formato sigue
   aceptación. Los rechazos anteriores se conservan ([ADR 0021](docs/decisions/0021-medicion-agregada.md)).
 - Pictogramas propios a color para Google Maps, Waze y Apple Maps, sin usar sus logotipos.
 - Búsquedas recientes guardadas solo en el navegador, sin coordenadas, con borrado individual y total.
+- Sugerencias admite hasta dos fotos o capturas. El navegador las reduce y les quita la ubicación y
+  los datos de la cámara. Se borran a los 90 días y se consultan en el panel privado
+  ([ADR 0023](docs/decisions/0023-imagenes-en-sugerencias.md)). El campo aparece solo cuando el
+  Worker publicado las admite.
 - «Reportar un problema» en las fichas de gasolineras y cargadores, con motivo e identificador.
 - Las fichas distinguen comunicación a MITECO, consulta y publicación. El histórico por estación
   permite ver 7, 14, 21, 28 y 90 días sin rellenar huecos.

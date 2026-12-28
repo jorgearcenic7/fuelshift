@@ -20,6 +20,13 @@ export const FEEDBACK_POLICY = {
   maxStoredSuggestions: 5_000,
   /** Aviso de la auditoría privada (80 % del techo); no limita la recepción. */
   warnStoredSuggestions: 4_000,
+  /**
+   * Techo de imágenes conservadas (ADR 0023): unos 133 MB de los 500 MB de D1
+   * Free. Al llegar, el mensaje se guarda igual y las imágenes no.
+   */
+  maxStoredImages: 400,
+  /** Imágenes: se borran mucho antes que el mensaje. */
+  imageRetentionDays: 90,
   /** Sugerencias: se borran pasado este plazo. */
   retentionDays: 365,
   /** Correos: se eliminan antes que el mensaje. */

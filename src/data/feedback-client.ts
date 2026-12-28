@@ -7,6 +7,7 @@
 // Activarlo exige además ampliar la CSP de `public/_headers` (ADR 0013).
 
 import {
+  FEEDBACK_LIMITS,
   type FeedbackErrorCode,
   type FeedbackSubmission,
 } from "@/domain/feedback";
@@ -53,6 +54,8 @@ export class FeedbackSendError extends Error {
 }
 
 const TIMEOUT_MS = 15_000;
+/** Con imágenes viajan hasta unos 700 KB: margen para una red móvil lenta. */
+const IMAGES_TIMEOUT_MS = 60_000;
 
 function codeForStatus(status: number): FeedbackErrorCode {
   if (status === 400) return "invalid";
@@ -62,14 +65,43 @@ function codeForStatus(status: number): FeedbackErrorCode {
   return "unavailable";
 }
 
-/** Envía la sugerencia; resuelve si el Worker la guardó (HTTP 201). */
+/**
+ * Cuántas imágenes admite el Worker publicado. El propietario lo despliega a
+ * mano, después de la web: mientras no las admita (404), no se ofrecen.
+ */
+export async function feedbackImagesAllowed(
+  config: FeedbackServiceConfig,
+  fetcher: typeof fetch = (input, init) => fetch(input, init),
+): Promise<number> {
+  try {
+    const response = await fetcher(`${config.url}/sugerencias`, {
+      credentials: "omit",
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) return 0;
+    const body = (await response.json()) as { images?: unknown } | null;
+    return typeof body?.images === "number"
+      ? Math.max(0, Math.min(FEEDBACK_LIMITS.imagesMax, body.images))
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Envía la sugerencia; resuelve si el Worker la guardó (HTTP 201), con el
+ * número de imágenes guardadas.
+ */
 export async function sendFeedback(
   config: FeedbackServiceConfig,
   submission: FeedbackSubmission,
   fetcher: typeof fetch = (input, init) => fetch(input, init),
-): Promise<void> {
+): Promise<number> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(
+    () => controller.abort(),
+    submission.images.length > 0 ? IMAGES_TIMEOUT_MS : TIMEOUT_MS,
+  );
   let response: Response;
   try {
     response = await fetcher(`${config.url}/sugerencias`, {
@@ -85,7 +117,12 @@ export async function sendFeedback(
   } finally {
     clearTimeout(timer);
   }
-  if (response.status === 201) return;
+  if (response.status === 201) {
+    const saved = (await response.json().catch(() => null)) as {
+      images?: unknown;
+    } | null;
+    return typeof saved?.images === "number" ? saved.images : 0;
+  }
   let fields: Record<string, string> = {};
   if (response.status === 400) {
     const body: unknown = await response.json().catch(() => null);

@@ -121,13 +121,41 @@ export async function search(
     pageSize,
   };
 }
-type DetailRow = Omit<SuggestionDetail, "hasEmail" | "hasContext"> & {
+type DetailRow = Omit<
+  SuggestionDetail,
+  "hasEmail" | "hasContext" | "images"
+> & {
   hasEmail: number;
   hasContext: number;
 };
-function dto(row: DetailRow): SuggestionDetail {
+const imagesSince = (now: number) =>
+  now - FEEDBACK_POLICY.imageRetentionDays * DAY;
+/** Sin la migración 0003 no hay tabla de imágenes: el detalle sigue abriendo. */
+async function imageCount(
+  db: AdminDB,
+  id: string,
+  now: number,
+): Promise<number> {
+  try {
+    const row = await db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM suggestion_images WHERE suggestion_id=? AND created_at>=?",
+      )
+      .bind(id, imagesSince(now))
+      .first<{ n: number }>();
+    return row?.n ?? 0;
+  } catch {
+    return 0;
+  }
+}
+async function dto(
+  db: AdminDB,
+  row: DetailRow,
+  now: number,
+): Promise<SuggestionDetail> {
   return {
     ...row,
+    images: await imageCount(db, row.id, now),
     hasEmail: Boolean(row.hasEmail),
     hasContext: Boolean(row.hasContext),
   };
@@ -144,7 +172,7 @@ export async function detail(db: AdminDB, id: string, now: number) {
     )
     .bind(emailSince(now), id, alive(now))
     .first<DetailRow>();
-  return row ? dto(row) : absent();
+  return row ? dto(db, row, now) : absent();
 }
 export async function reveal(
   db: AdminDB,
@@ -165,6 +193,23 @@ export async function reveal(
     .bind(...args)
     .first<{ value: string | null }>();
   return row ?? absent();
+}
+/** Imagen JPEG de una sugerencia vigente. */
+export async function image(
+  db: AdminDB,
+  id: string,
+  position: number,
+  now: number,
+): Promise<Response> {
+  const row = await db
+    .prepare(
+      "SELECT i.jpeg FROM suggestion_images i JOIN suggestions s ON s.id=i.suggestion_id WHERE i.suggestion_id=? AND i.position=? AND i.created_at>=? AND s.created_at>=?",
+    )
+    .bind(id, position, imagesSince(now), alive(now))
+    .first<{ jpeg: string }>();
+  if (!row) absent();
+  const bytes = Uint8Array.from(atob(row.jpeg), (char) => char.charCodeAt(0));
+  return new Response(bytes, { headers: { "Content-Type": "image/jpeg" } });
 }
 async function conflict(db: AdminDB, id: string, now: number): Promise<never> {
   if (
@@ -207,7 +252,7 @@ export async function update(
       emailSince(now),
     )
     .first<DetailRow>();
-  return row ? dto(row) : conflict(db, id, now);
+  return row ? dto(db, row, now) : conflict(db, id, now);
 }
 export async function remove(
   db: AdminDB,
