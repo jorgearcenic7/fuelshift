@@ -1289,7 +1289,7 @@ describe("comandos de entrega sin servicios reales", () => {
     ).toBe("2026-10-01");
   });
   it.each([false, true])(
-    "verify reintenta exactamente tres veces y solo confirma contenido íntegro (%s)",
+    "verify espera hasta tres minutos y solo confirma contenido íntegro (%s)",
     async (recovers) => {
       const { directory, receipt } = await snapshot();
       const files = await publishedFiles(directory, receipt);
@@ -1298,7 +1298,7 @@ describe("comandos de entrega sin servicios reales", () => {
       const fetchImpl = async (url, options) => {
         if (
           new URL(url).pathname === "/data/publication.json" &&
-          ++attempts < (recovers ? 3 : 100)
+          ++attempts < (recovers ? 13 : 100)
         )
           return new Response(null, { status: 503 });
         return good(url, options);
@@ -1307,8 +1307,8 @@ describe("comandos de entrega sin servicios reales", () => {
       const result = cli({}, { fetchImpl, sleep })(["verify", directory]);
       if (recovers) await result;
       else await expect(result).rejects.toThrow();
-      expect(sleep).toHaveBeenCalledTimes(2);
-      expect(sleep).toHaveBeenCalledWith(10000);
+      expect(sleep).toHaveBeenCalledTimes(12);
+      expect(sleep).toHaveBeenCalledWith(15_000);
     },
   );
   it.each(["private", "branch", "untrusted", "valid"])(

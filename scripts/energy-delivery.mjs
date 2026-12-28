@@ -33,6 +33,11 @@ import {
   restoreFromSite,
 } from "./price-history.mjs";
 
+// Tras publicar código nuevo, Pages puede tardar más de 20 s en servirlo:
+// se espera hasta 3 min antes de dar la publicación por fallida.
+const VERIFY_ATTEMPTS = 13;
+const VERIFY_WAIT_MS = 15_000;
+
 export async function folderBytes(directory) {
   let bytes = 0;
   for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -406,8 +411,8 @@ export function createDelivery({
           await verifyPublication(site(), expected, root, { fetchImpl });
           break;
         } catch (error) {
-          if (attempt === 2) throw error;
-          await sleep(10_000);
+          if (attempt === VERIFY_ATTEMPTS - 1) throw error;
+          await sleep(VERIFY_WAIT_MS);
         }
       }
       console.log(
