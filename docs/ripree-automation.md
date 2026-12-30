@@ -23,8 +23,8 @@ actualmente publicado: comprobar manifiesto y recibo tras una ejecución autoriz
    Recupera cada fuente, ingiere carburantes y selecciona cada conjunto por separado.
 4. Construye una única exportación, conserva históricos, escribe
    `/data/publication.json` y despliega con el mecanismo ya autorizado.
-5. Comprueba el recibo y todos los archivos publicados, con tres intentos separados
-   por diez segundos. Solo tras una verificación satisfactoria puede entregar un
+5. Comprueba el recibo y todos los archivos publicados, con trece intentos separados
+   por quince segundos (hasta tres minutos). Solo tras una verificación satisfactoria puede entregar un
    `energy-snapshot` diario con todos los JSON de `out/data/`.
 
 El recibo identifica ejecución, commit, fecha de publicación, fechas originales,
