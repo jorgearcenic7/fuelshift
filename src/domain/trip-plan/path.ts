@@ -1,4 +1,4 @@
-import { MIN_PURCHASE, type FuelModel } from "./optimizer";
+import { firstLegSlack, MIN_PURCHASE, type FuelModel } from "./optimizer";
 
 /**
  * Reparto de compras para una secuencia de paradas ya fijada (por ejemplo, tras
@@ -39,7 +39,11 @@ export function allocateOnPath(
   prices: readonly number[],
   model: Pick<
     FuelModel,
-    "tankCapacity" | "reserve" | "arrivalReserve" | "initialFuel"
+    | "tankCapacity"
+    | "reserve"
+    | "firstLegReserve"
+    | "arrivalReserve"
+    | "initialFuel"
   >,
 ): PathAllocation {
   if (legFuel.length !== prices.length + 1) {
@@ -47,12 +51,14 @@ export function allocateOnPath(
   }
   const usable = model.tankCapacity - model.reserve;
   const target = model.arrivalReserve - model.reserve;
+  // Solo el tramo hasta una primera parada puede gastar parte de la reserva.
+  const slack = prices.length > 0 ? firstLegSlack(model) : 0;
   let fuel = model.initialFuel - model.reserve;
-  if (fuel < -EPSILON) {
+  if (fuel < -slack - EPSILON) {
     return { feasible: false, reason: "initial-fuel-below-reserve", leg: 0 };
   }
   fuel -= legFuel[0];
-  if (fuel < -EPSILON) {
+  if (fuel < -slack - EPSILON) {
     return {
       feasible: false,
       reason:
@@ -68,7 +74,7 @@ export function allocateOnPath(
   const purchases: number[] = [];
   let cost = 0;
   for (let i = 0; i < k; i += 1) {
-    fuel = Math.max(0, fuel);
+    fuel = Math.max(i === 0 ? -slack : 0, fuel);
     let toCheaper: number | null = null;
     let distance = 0;
     for (let j = i + 1; j < k; j += 1) {

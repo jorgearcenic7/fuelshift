@@ -99,7 +99,7 @@ export interface Itinerary<T extends Station = Station> {
   detourFuel: number;
   initialFuel: number;
   arrivalFuel: number;
-  /** Mínimo alcanzado durante el viaje; nunca inferior a la reserva. */
+  /** Mínimo del viaje; solo el primer tramo puede bajar de la reserva. */
   minimumFuel: number;
   /** Autonomía por encima de la reserva al llegar a destino. */
   arrivalRangeMeters: number;
@@ -160,6 +160,11 @@ export function describeItinerary<T extends Station>(
   let fuel = model.initialFuel;
   let distance = 0;
   let minimum = fuel;
+  // La salida y la llegada a la primera parada pueden usar la reserva (ADR 0025).
+  const firstMinimum =
+    candidate.stops.length > 0
+      ? (model.firstLegReserve ?? model.reserve)
+      : model.reserve;
   let outlay = 0;
   let purchased = 0;
   let violated = false;
@@ -179,6 +184,8 @@ export function describeItinerary<T extends Station>(
     fuel -= legs[index].fuel;
     distance += legs[index].distanceMeters;
     minimum = Math.min(minimum, fuel);
+    if (fuel < (index === 0 ? firstMinimum : model.reserve) - tolerance)
+      violated = true;
     const arrivalFuel = fuel;
     fuel += stop.purchase;
     if (fuel > model.tankCapacity + tolerance) violated = true;
@@ -232,10 +239,7 @@ export function describeItinerary<T extends Station>(
     stop: null,
     rangeMeters: range(fuel),
   });
-  if (
-    minimum < model.reserve - tolerance ||
-    fuel < model.arrivalReserve - tolerance
-  ) {
+  if (fuel < Math.max(model.reserve, model.arrivalReserve) - tolerance) {
     violated = true;
   }
 

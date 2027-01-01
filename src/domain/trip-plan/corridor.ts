@@ -16,6 +16,7 @@ import {
   type Station,
 } from "@/domain/stations";
 import type { PlanningEdge, PlanningGraph } from "./graph";
+import { FIRST_LEG_FLOOR, FIRST_LEG_MARGIN_KM } from "./first-leg";
 import { fuelForDistance, type FuelModel } from "./optimizer";
 
 /**
@@ -325,7 +326,7 @@ export type CorridorPreselection<T extends Station> =
  *    cercana al trazado y la más barata. Lo que un tramo no usa pasa a los demás.
  * 4. Un tramo sin estaciones en el pasillo normal se amplía una vez, en local.
  * 5. Si con el combustible de salida no se llega a ninguna, se incluyen hasta
- *    tres a las que sí.
+ *    tres a las que sí; si la reserva lo impide, las más cercanas (ADR 0025).
  */
 export function preselectAlongCorridor<T extends Station>(
   stations: readonly T[],
@@ -421,9 +422,19 @@ export function preselectAlongCorridor<T extends Station>(
   }
   // Saliendo con poco combustible, las elegidas del primer tramo pueden quedar
   // todas fuera de alcance: se cambian hasta tres por otras a las que se llega.
-  const startKm = (start / model.consumptionPer100Km) * 100;
-  const reachable = (c: (typeof located)[number]) =>
-    c.alongKm + c.screeningKm * 1.5 <= startKm;
+  const roadKm = (c: (typeof located)[number]) =>
+    c.alongKm + c.screeningKm * 1.5;
+  const rangeKm = (fuelAmount: number) =>
+    (fuelAmount / model.consumptionPer100Km) * 100;
+  const nearestKm = located.reduce((min, c) => Math.min(min, roadKm(c)), 1e9);
+  const startKm =
+    nearestKm <= rangeKm(start)
+      ? rangeKm(start)
+      : Math.min(
+          rangeKm(model.initialFuel - Math.min(model.reserve, FIRST_LEG_FLOOR)),
+          nearestKm + FIRST_LEG_MARGIN_KM,
+        );
+  const reachable = (c: (typeof located)[number]) => roadKm(c) <= startKm;
   if (![...chosen.values()].some(reachable)) {
     const near = located.filter(reachable);
     const narrow = near.filter((c) => c.screeningKm <= options.radiusKm);

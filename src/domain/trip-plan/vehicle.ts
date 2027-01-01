@@ -19,7 +19,10 @@ export interface TripVehicle {
   fuel: RefuelFuel;
   tankCapacity: number;
   consumptionPer100Km: number;
-  /** Mínimo que debe quedar en el depósito en todo momento del trayecto. */
+  /**
+   * Mínimo que debe quedar en el depósito. Solo se gasta para llegar a la
+   * primera gasolinera si no hay otra forma (ADR 0025).
+   */
   reserve: number;
   /** Mínimo al llegar; nunca inferior a `reserve`. */
   arrivalReserve: number;
