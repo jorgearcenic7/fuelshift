@@ -1,6 +1,6 @@
 # 0025. Usar la reserva para llegar a la primera gasolinera
 
-Estado: propuesta el 1-1-2027 a petición del propietario; se acepta con la fusión de su PR. Solo afecta a los
+Estado: **Aceptada**. Propuesta el 1-1-2027 a petición del propietario y aceptada con la fusión de su PR. Solo afecta a los
 vehículos de combustión.
 
 ## Contexto

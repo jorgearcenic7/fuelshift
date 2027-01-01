@@ -1,8 +1,7 @@
 # 0023. Imágenes en Sugerencias
 
-Estado: **Propuesta** (28 de diciembre de 2026). El propietario ha pedido poder adjuntar
-archivos en Sugerencias. Fusionar la PR la acepta; aplicar la migración y desplegar siguen
-siendo suyos. Amplía la [ADR 0013](0013-sugerencias.md) y la
+Estado: **Aceptada**. Propuesta el 28 de diciembre de 2026 a petición del propietario, que fusionó
+la PR, aplicó la migración y desplegó los Workers el 31 de diciembre. Amplía la [ADR 0013](0013-sugerencias.md) y la
 [ADR 0015](0015-capacidad-sugerencias.md), que no se reescriben.
 
 ## Contexto

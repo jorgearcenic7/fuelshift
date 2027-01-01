@@ -26,11 +26,11 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0018](0018-paginas-municipios.md)               | Páginas estáticas por provincia y municipio                             | Propuesta             |
 | [0019](0019-historico-por-estacion.md)           | Histórico de 90 días por gasolinera                                     | Aceptada              |
 | [0020](0020-panel-administracion.md)             | Panel privado de administración, Access y operación de sugerencias      | Propuesta             |
-| [0021](0021-medicion-agregada.md)                | Recuento propio por defecto, sin aviso, y rechazo desde Privacidad      | Propuesta             |
-| [0022](0022-limites-por-visitante-rutas.md)      | Límites por visitante de Rutas: 5 por minuto y 15 al día                | Propuesta             |
-| [0023](0023-imagenes-en-sugerencias.md)          | Imágenes en Sugerencias, dentro de la misma base D1                     | Propuesta             |
-| [0024](0024-tiempos-sin-trafico-simulado.md)     | Tiempos de ruta sin el tráfico simulado de Geoapify                     | Propuesta             |
-| [0025](0025-salir-con-la-reserva.md)             | Usar la reserva para llegar a la primera gasolinera                     | Propuesta             |
+| [0021](0021-medicion-agregada.md)                | Recuento propio por defecto, sin aviso, y rechazo desde Privacidad      | Aceptada              |
+| [0022](0022-limites-por-visitante-rutas.md)      | Límites por visitante de Rutas: 5 por minuto y 15 al día                | Aceptada              |
+| [0023](0023-imagenes-en-sugerencias.md)          | Imágenes en Sugerencias, dentro de la misma base D1                     | Aceptada              |
+| [0024](0024-tiempos-sin-trafico-simulado.md)     | Tiempos de ruta sin el tráfico simulado de Geoapify                     | Aceptada              |
+| [0025](0025-salir-con-la-reserva.md)             | Usar la reserva para llegar a la primera gasolinera                     | Aceptada              |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
 registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)

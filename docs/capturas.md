@@ -1,8 +1,15 @@
 # Capturas de FuelShift
 
 Las imágenes son capturas reales de navegador, optimizadas a WebP. No se han
-generado ni reconstruido interfaces, mapas o precios. El README selecciona cinco
+generado ni reconstruido interfaces, mapas o precios. El README selecciona ocho
 vistas; esta página conserva el contexto, las demás vistas y las capturas anteriores.
+
+## Versión 1.4.0, 1 de enero de 2027
+
+Build local de pruebas (`npm run build:e2e`, Worker simulado) desde `d3e964c`. Chromium, móvil emulado de
+390 × 844. No se calculó ninguna ruta ni se consumió cuota, y la vista no contiene precios.
+
+- [Rutas en móvil, con el buscador en una línea](img/v1.4.0-rutas-movil.webp)
 
 ## Rama main · 22 de diciembre de 2026
 

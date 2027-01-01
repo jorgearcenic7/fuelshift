@@ -1,6 +1,6 @@
 # 0022. Límites por visitante de Rutas: 5 por minuto y 15 al día
 
-Estado: propuesta el 26-12-2026 a petición del propietario; se acepta con la fusión de su PR. Sustituye solo
+Estado: **Aceptada**. Propuesta el 26-12-2026 a petición del propietario y aceptada con la fusión de su PR. Sustituye solo
 los límites por visitante de las ADR [0007](0007-intermediario-de-rutas.md) y [0008](0008-motor-de-varias-paradas.md).
 
 ## Contexto

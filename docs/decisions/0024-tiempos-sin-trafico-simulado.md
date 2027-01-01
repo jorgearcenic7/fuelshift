@@ -1,6 +1,6 @@
 # 0024. Tiempos de ruta sin el tráfico simulado de Geoapify
 
-Estado: propuesta el 1-1-2027 a petición del propietario; se acepta con la fusión de su PR. Sustituye solo
+Estado: **Aceptada**. Propuesta el 1-1-2027 a petición del propietario y aceptada con la fusión de su PR. Sustituye solo
 el punto 1 («Tráfico típico») de la ADR [0016](0016-tiempos-de-ruta.md). El perfil del trazado, el
 repostaje variable y los descansos no cambian.
 
