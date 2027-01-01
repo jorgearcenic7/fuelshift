@@ -33,6 +33,7 @@ import {
 import { getBrandIdentity } from "@/domain/brands";
 import { appleMapsDestinationUrl } from "@/domain/navigation-links";
 import type { Coordinates, Station } from "@/domain/stations";
+import { stopArrivals, type ArrivalState } from "@/domain/trip-plan/opening";
 import type { AlternativeView, TripPlan } from "@/domain/trip-plan/planner";
 import type { StrategyId } from "@/domain/trip-plan/strategies";
 import {
@@ -906,6 +907,33 @@ function ExtraTimeSlider({
   );
 }
 
+const ARRIVAL_STATE_COPY: Record<ArrivalState, string> = {
+  open: "abierta",
+  closing: "pero cierra si haces los descansos",
+  closed: "cerrada a esa hora",
+  unknown: "horario sin confirmar",
+};
+
+/** «a las 23:40», con el día si no es el de la salida. */
+function formatArrivalTime(
+  time: number,
+  departAt: number,
+  timeZone: string | null,
+): string {
+  const zone = timeZone ? { timeZone } : {};
+  const day = (value: number) =>
+    new Date(value).toLocaleDateString("es-ES", { weekday: "long", ...zone });
+  const clock = new Date(time).toLocaleTimeString("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...zone,
+  });
+  const article = clock.startsWith("01") ? "a la" : "a las";
+  return day(time) === day(departAt)
+    ? `${article} ${clock}`
+    : `el ${day(time)} ${article} ${clock}`;
+}
+
 function ItineraryTimeline({
   alternative,
   originName,
@@ -914,8 +942,12 @@ function ItineraryTimeline({
   smallPositions,
   focusedStationId,
   onFocusStop,
+  departAt,
+  calculatedAt,
 }: {
   alternative: AlternativeView<Station>;
+  departAt: number | null;
+  calculatedAt: string;
   originName: string;
   destinationName: string;
   vocabulary: EnergyVocabulary;
@@ -926,6 +958,7 @@ function ItineraryTimeline({
   const { itinerary } = alternative;
   const unit = vocabulary.unit;
   const priceUnit = `€/${unit}`;
+  const arrivals = departAt === null ? null : stopArrivals(itinerary, departAt);
   const usesReserve =
     itinerary.stops.length > 0 &&
     itinerary.stops[0].arrivalFuel < itinerary.reserve - 0.05;
@@ -962,10 +995,11 @@ function ItineraryTimeline({
         <TimelineEndpoint
           kind="origin"
           title={`Salida · ${originName}`}
-          detail={`Sales con ${formatQuantity(itinerary.initialFuel, unit)}`}
+          detail={`Sales ${departAt === null ? "" : `${formatArrivalTime(departAt, Date.parse(calculatedAt), null)} `}con ${formatQuantity(itinerary.initialFuel, unit)}`}
         />
         {itinerary.stops.map((stop) => {
           const small = smallPositions.includes(stop.position);
+          const arrival = arrivals?.[stop.position - 1];
           const focused = focusedStationId === stop.stationId;
           return (
             <li
@@ -1014,6 +1048,25 @@ function ItineraryTimeline({
                     {formatQuantity(stop.departureFuel, unit)}
                   </span>
                 </span>
+                {arrival && departAt !== null ? (
+                  <span
+                    className="num text-ink-2 mt-1 block text-[0.8125rem] leading-[1.15rem]"
+                    data-arrival-state={arrival.state}
+                  >
+                    Llegas{" "}
+                    {formatArrivalTime(
+                      arrival.time,
+                      departAt,
+                      arrival.timeZone,
+                    )}
+                    ,{" "}
+                    <strong
+                      className={`font-extrabold ${arrival.state === "open" ? "" : "text-amber-900"}`}
+                    >
+                      {ARRIVAL_STATE_COPY[arrival.state]}
+                    </strong>
+                  </span>
+                ) : null}
                 <span className="trip-stop-meta num">
                   <span>
                     km{" "}
@@ -1618,6 +1671,8 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
       ) : null}
       <ItineraryTimeline
         alternative={selected}
+        departAt={plan.session.departAt}
+        calculatedAt={plan.route.computedAt}
         originName={props.originName}
         destinationName={props.destinationName}
         vocabulary={vocabulary}
@@ -1747,6 +1802,16 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
                   : `al menos ${formatQuantity(props.minPurchase, vocabulary.unit)}`}
                 . Al comparar opciones, lo que te sobra al llegar se descuenta
                 al precio más bajo del recorrido.
+              </p>
+            ) : null}
+            {plan.needsRefuel && plan.session.departAt !== null ? (
+              <p>
+                <strong className="text-ink-2">Horarios</strong>: los que
+                publica MITECO, a la hora a la que llegas
+                {plan.session.closedStations > 0
+                  ? `; ${formatCount(plan.session.closedStations)} del recorrido descartadas por estar cerradas`
+                  : ""}
+                . No incluyen festivos ni los descansos que hagas.
               </p>
             ) : null}
             {plan.needsRefuel ? (

@@ -97,6 +97,8 @@ const MOBILE_QUERY = "(max-width: 47.999rem)";
 const ZERO_INSETS: MapInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const STALE_TRIP_MESSAGE =
   "Has cambiado los datos del viaje: pulsa «Calcular» para obtener un itinerario nuevo.";
+const PAST_DEPARTURE_MESSAGE =
+  "La hora de salida ya ha pasado. Pon otra o elige «Ahora».";
 const RETURN_TRIP_MESSAGE =
   "Vuelta preparada como viaje independiente: revisa el nivel al salir (no se supone el de llegada) y pulsa «Calcular».";
 
@@ -116,6 +118,14 @@ function useIsMobile(): boolean {
     () => window.matchMedia(MOBILE_QUERY).matches,
     () => false,
   );
+}
+
+/** Salida al minuto: la elegida o, si está vacía, la de ahora. `null` si ya pasó. */
+function departureTimestamp(value: string): number | null {
+  const now = Math.floor(Date.now() / 60_000) * 60_000;
+  if (!value) return now;
+  const chosen = new Date(value).getTime();
+  return chosen >= now ? chosen : null;
 }
 
 export function RoutePlannerApp() {
@@ -143,6 +153,8 @@ export function RoutePlannerApp() {
   const isElectric = preferences.kind === "electric";
   const [vehicleDialog, setVehicleDialog] = useState({ open: false, key: 0 });
   const [origin, setOrigin] = useState<TripPlace | null>(null);
+  // Vacío es «Ahora»; si no, el valor local de `datetime-local`.
+  const [departTime, setDepartTime] = useState("");
   const [destination, setDestination] = useState<TripPlace | null>(null);
   const [locating, setLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState<string | null>(null);
@@ -290,19 +302,35 @@ export function RoutePlannerApp() {
         ].join("|")
       : null;
 
+  // Otra hora de salida cambia qué gasolineras estarán abiertas: se retira el
+  // resultado, como al cambiar de destino.
+  function changeDepartTime(value: string) {
+    setDepartTime(value);
+    setPlanMessage("");
+    if (state.phase === "idle") return;
+    reset();
+    setPlanMessage(STALE_TRIP_MESSAGE);
+  }
+
   function submit() {
     if (!canSubmit || !origin || !destination) return;
+    const departAt = departureTimestamp(departTime);
+    if (!isElectric && departAt === null) {
+      setPlanMessage(PAST_DEPARTURE_MESSAGE);
+      return;
+    }
     setPlanMessage("");
     setSelection(DEFAULT_SELECTION);
     setFocusedId(null);
     if (isElectric && preferences.electric) {
       setElectricStrategy("fastest");
       electric.run(origin.location, destination.location, preferences.electric);
-    } else
+    } else if (departAt !== null)
       void trip.run({
         origin: origin.location,
         destination: destination.location,
         vehicle,
+        departAt,
       });
     if (isMobile) {
       setSnap("peek");
@@ -329,13 +357,15 @@ export function RoutePlannerApp() {
                 "Ningún itinerario cumple la reserva mínima y la capacidad del depósito.",
             }
         : view.status === "infeasible"
-          ? view.reasons.length === 1 && view.reasons[0] === "no-candidates"
+          ? view.reasons.length === 1 &&
+            view.reasons[0] === "no-candidates" &&
+            view.closedStations === 0
             ? {
                 tone: "warning",
                 title: "Sin gasolineras candidatas",
                 message: `No hay gasolineras con precio de ${FUEL_LABELS[vehicle.fuel]} cerca del recorrido y el combustible no basta para llegar.`,
               }
-            : describeInfeasibility(view.reasons)
+            : describeInfeasibility(view.reasons, view.closedStations)
           : view.status === "error"
             ? noticeFromRoutingError(view.error)
             : view.status === "requires-new-plan"
@@ -924,6 +954,8 @@ export function RoutePlannerApp() {
           destination={destination}
           onOriginChange={changeOrigin}
           onDestinationChange={setDestination}
+          departTime={isElectric ? null : departTime}
+          onDepartTimeChange={changeDepartTime}
           onSwap={swapPlaces}
           onRequestLocation={requestLocation}
           locating={locating}
@@ -959,6 +991,7 @@ export function RoutePlannerApp() {
           canSubmit={canSubmit}
           loading={loading}
           hint={hint}
+          hintIsError={planMessage === PAST_DEPARTURE_MESSAGE}
           onSubmit={submit}
           onCancel={() => {
             reset();

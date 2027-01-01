@@ -89,6 +89,8 @@ export interface TripPlanRequest<T extends Station> {
   vehicle: TripVehicle;
   conditions: TripConditions;
   pricesRetrievedAt: string;
+  /** Hora de salida; con ella se evitan las gasolineras cerradas al llegar. */
+  departAt?: number | null;
   extraSeconds?: number;
   initialFuelPricePerUnit?: number | null;
   budget?: Partial<PlanBudgetLimits>;
@@ -123,6 +125,9 @@ export interface PlanSession<T extends Station> {
   provider: RoutingProviderId;
   freshness: PriceFreshness;
   route: RoadRoute;
+  departAt: number | null;
+  /** Gasolineras del recorrido descartadas por estar cerradas al llegar. */
+  closedStations: number;
   corridor: CorridorModel<T> | null;
   windows: CorridorWindow[];
   /** Combustible al salir con el que se eligieron las candidatas. */
@@ -151,6 +156,7 @@ export type TripPlanResult<T extends Station> =
       reasons: InfeasibilityReason[];
       freshness: PriceFreshness;
       route: RoadRoute | null;
+      closedStations: number;
       credits: CreditLedger;
     }
   /** Un cambio que exige nuevas consultas (otro combustible, o ahora hace falta repostar). */
@@ -210,6 +216,7 @@ function evaluate<T extends Station>(
       reasons: result.reasons,
       freshness: session.freshness,
       route: session.route,
+      closedStations: session.closedStations,
       credits: session.credits,
     };
   }
@@ -329,6 +336,8 @@ export async function planTrip<T extends Station>(
       provider: provider.id,
       freshness,
       route,
+      departAt: request.departAt ?? null,
+      closedStations: 0,
       corridor: null,
       searchedFuel: request.conditions.initialFuel,
       windows: [],
@@ -349,6 +358,7 @@ export async function planTrip<T extends Station>(
           provider.maxLocations,
         ),
       },
+      base.departAt,
     );
     // Sin necesidad de repostar no se pide ninguna matriz.
     if (!preselection.needed) return evaluate(base);
@@ -358,6 +368,7 @@ export async function planTrip<T extends Station>(
         reasons: ["no-candidates"],
         freshness,
         route,
+        closedStations: preselection.closed,
         credits: account.ledger,
       };
     }
@@ -393,6 +404,7 @@ export async function planTrip<T extends Station>(
     return evaluate({
       ...base,
       corridor,
+      closedStations: preselection.closed,
       windows: preselection.windows,
       credits: account.ledger,
     });
@@ -718,6 +730,7 @@ export function planKey(request: TripPlanRequest<Station>): string {
     request.vehicle,
     request.conditions,
     request.pricesRetrievedAt,
+    request.departAt ?? null,
     stationsFingerprint(request.stations, request.vehicle.fuel),
     request.extraSeconds ?? null,
     request.initialFuelPricePerUnit ?? null,

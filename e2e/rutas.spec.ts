@@ -768,6 +768,36 @@ test.describe("hallazgos de la revisión", () => {
     await expect(stops(page).first()).toBeVisible();
   });
 
+  test("solo propone gasolineras abiertas a la hora de llegada", async ({
+    page,
+  }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
+    await page.clock.setFixedTime("2027-01-04T22:30:00Z");
+    const log = await openPlanner(page);
+    await setVehicle(page, { percent: "25" });
+    await planMadridBarcelona(page);
+    await expandPanel(page, mobile);
+    const arrivals = panel(page).locator("[data-arrival-state]");
+    await expect(arrivals.first()).toContainText(
+      /Llegas a las? \d\d:\d\d|Llegas el /,
+    );
+    for (const state of await arrivals.evaluateAll((list) =>
+      list.map((item) => (item as HTMLElement).dataset.arrivalState),
+    ))
+      expect(["open", "unknown"]).toContain(state);
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
+
+    // Otra hora de salida retira el resultado; una pasada no se calcula.
+    await page.getByRole("button", { name: /Editar el viaje/ }).click();
+    await page.getByRole("button", { name: "Otra hora" }).click();
+    await expect(page.getByText(/pulsa «Calcular»/).first()).toBeVisible();
+    await expect(arrivals).toHaveCount(0);
+    await page.getByLabel("Día y hora de salida").fill("2027-01-04T08:00");
+    await page.getByRole("button", { name: "Calcular" }).click();
+    await expect(page.getByText(/ya ha pasado/).first()).toBeVisible();
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
+  });
+
   test("avisa si falta alguna provincia", async ({ page }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
     // Soria no se descarga: el plan solo compara las provincias cargadas.
