@@ -1,6 +1,6 @@
 # 0021. Medición agregada por defecto, sin aviso
 
-Estado: propuesta el 26-12-2026 a petición del propietario; se acepta con la fusión de su PR.
+Estado: **Aceptada**. Propuesta el 26-12-2026 a petición del propietario y aceptada con la fusión de su PR.
 Sustituye la parte de la ADR 0014 que exigía consentimiento previo para el colector propio.
 
 ## Contexto

@@ -7,6 +7,11 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+## [1.4.0] — 2027-01-01
+
+Reúne las PR #145–#161 desde la 1.3.0. Las [notas de la versión](docs/release-notes-v1.4.0.md)
+resumen los cambios para usuarios.
+
 ### Añadido (privacidad y mapa)
 
 - Sin aviso flotante de analítica: el recuento propio, agregado y sin identificadores, funciona
@@ -41,8 +46,7 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 - Los viajes duraban de más: Oviedo → Rota salía en 10 h 42 min de conducción frente a las 8 h 15 min
   de Google Maps. Se deja de usar el tráfico simulado de Geoapify y la ficha avisa de que no cuenta
-  atascos ([ADR 0024](docs/decisions/0024-tiempos-sin-trafico-simulado.md)). Requiere volver a
-  desplegar el Worker de rutas.
+  atascos ([ADR 0024](docs/decisions/0024-tiempos-sin-trafico-simulado.md)).
 
 ### Rutas: repostajes
 
@@ -993,7 +997,9 @@ Primera versión pública estable. Reúne todo lo fusionado en `main` desde el 1
 - Contraste insuficiente de los textos verdes y rojos, y el foco del teclado acompaña a la ficha
   al elegir una estación de la lista en pantallas estrechas (#25).
 
-[Sin publicar]: https://github.com/jorgearcenic7/fuelshift/compare/v1.2.0...main
+[Sin publicar]: https://github.com/jorgearcenic7/fuelshift/compare/v1.4.0...main
+[1.4.0]: https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.4.0
+[1.3.0]: https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.3.0
 [1.2.0]: https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.2.0
 [1.1.0]: https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.1.0
 [1.0.0]: https://github.com/jorgearcenic7/fuelshift/releases/tag/v1.0.0
