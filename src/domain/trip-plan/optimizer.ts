@@ -4,7 +4,8 @@ import type { PlanningEdge, PlanningGraph } from "./graph";
  * Optimizador de repostajes de varias paradas para vehículos de combustión.
  *
  * Modelo: el consumo es proporcional a la distancia (L/100 km o kg/100 km), el
- * depósito tiene capacidad fija y el combustible no baja nunca de la reserva.
+ * depósito tiene capacidad fija y el combustible no baja de la reserva, salvo en
+ * el primer tramo si es la única forma de llegar a una gasolinera (ADR 0025).
  * Se trabaja con el combustible por encima de la reserva («útil»), de modo que
  * la reserva equivale a un depósito vacío del problema clásico.
  *
@@ -41,6 +42,8 @@ import type { PlanningEdge, PlanningGraph } from "./graph";
 export interface FuelModel {
   tankCapacity: number;
   reserve: number;
+  /** Mínimo al llegar a la primera parada; ausente, `reserve` (ADR 0025). */
+  firstLegReserve?: number;
   arrivalReserve: number;
   consumptionPer100Km: number;
   initialFuel: number;
@@ -54,6 +57,13 @@ export interface FuelModel {
   minPurchase?: number;
   /** Llenar el depósito en cada parada; solo lo aplica `refuel-policy.ts`. */
   fillTank?: boolean;
+}
+
+/** Parte de la reserva que puede gastar el primer tramo; 0 si no hace falta. */
+export function firstLegSlack(
+  model: Pick<FuelModel, "reserve" | "firstLegReserve">,
+): number {
+  return Math.max(0, model.reserve - (model.firstLegReserve ?? model.reserve));
 }
 
 /** Duración de una parada que compra `purchase` (litros o kilos). */
@@ -264,12 +274,13 @@ export function optimizeRefuelling(
   const maxStops = model.maxStops ?? options.engineMaxStops ?? 6;
   const usable = model.tankCapacity - model.reserve;
   const start = model.initialFuel - model.reserve;
+  const slack = firstLegSlack(model);
   const target = model.arrivalReserve - model.reserve;
   const fuel = (edge: PlanningEdge) =>
     fuelForDistance(edge.distanceMeters, model.consumptionPer100Km);
   const n = graph.nodes.length;
 
-  if (start < -FUEL_EPSILON) {
+  if (start < -slack - FUEL_EPSILON) {
     return {
       status: "infeasible",
       reasons: ["initial-fuel-below-reserve"],
@@ -332,11 +343,12 @@ export function optimizeRefuelling(
       const edge = graph.fromOrigin[v];
       if (!edge) continue;
       const arrival = start - fuel(edge);
-      if (arrival < -FUEL_EPSILON) continue;
+      if (arrival < -slack - FUEL_EPSILON) continue;
       stats.transitions += 1;
       add({
         node: v,
-        arrival: Math.max(0, arrival),
+        // Negativo: por debajo de la reserva, que se repone en esta parada.
+        arrival: Math.max(-slack, arrival),
         cost: 0,
         time: edge.durationSeconds,
         distance: edge.distanceMeters,
@@ -455,7 +467,8 @@ function diagnose(
   const minStops = Array<number>(n).fill(Infinity);
   for (let v = 0; v < n; v += 1) {
     const edge = graph.fromOrigin[v];
-    if (edge && fuel(edge) <= start + FUEL_EPSILON) minStops[v] = 1;
+    if (edge && fuel(edge) <= start + firstLegSlack(model) + FUEL_EPSILON)
+      minStops[v] = 1;
   }
   if (minStops.every((value) => value === Infinity)) {
     return ["first-stop-unreachable"];

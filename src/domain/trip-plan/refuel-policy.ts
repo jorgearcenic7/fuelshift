@@ -1,5 +1,6 @@
 import type { PlanningEdge, PlanningGraph } from "./graph";
 import {
+  firstLegSlack,
   fuelForDistance,
   MIN_PURCHASE,
   optimizeRefuelling,
@@ -46,6 +47,7 @@ export function allocateStops(
     FuelModel,
     | "tankCapacity"
     | "reserve"
+    | "firstLegReserve"
     | "arrivalReserve"
     | "initialFuel"
     | "minPurchase"
@@ -57,7 +59,8 @@ export function allocateStops(
   const start = model.initialFuel - model.reserve;
   const target = model.arrivalReserve - model.reserve;
   const minimum = Math.max(0, model.minPurchase ?? 0);
-  if (start - legFuel[0] < -EPSILON) return null;
+  const slack = k > 0 ? firstLegSlack(model) : 0;
+  if (start - legFuel[0] < -slack - EPSILON) return null;
 
   if (model.fillTank) {
     const purchases: number[] = [];
@@ -200,7 +203,8 @@ function enumerate(
   if (maxStops >= 1)
     for (let v = 0; v < n; v += 1) {
       const edge = graph.fromOrigin[v];
-      if (edge && fuel(edge) <= start + EPSILON) extend([v], [edge]);
+      if (edge && fuel(edge) <= start + firstLegSlack(model) + EPSILON)
+        extend([v], [edge]);
     }
   if (found.length === 0) return null;
 

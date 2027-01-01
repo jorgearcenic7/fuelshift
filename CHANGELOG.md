@@ -30,6 +30,13 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Imagen nueva al compartir la web: el mapa de España dibujado con las gasolineras reales, coloreadas
   por su precio de gasolina 95 del 26-12-2026, y los cargadores en morado.
 
+### Corregido (salir con poco)
+
+- Saliendo con un nivel igual o menor que la reserva, Rutas decía que no se llegaba a ninguna
+  gasolinera aunque hubiera decenas al lado. Ahora propone una de las más cercanas y avisa de que
+  gasta parte de la reserva. Al bajar el nivel con un viaje ya calculado, pide volver a calcular en
+  vez de darlo por imposible ([ADR 0025](docs/decisions/0025-salir-con-la-reserva.md)).
+
 ### Corregido (tiempos de ruta)
 
 - Los viajes duraban de más: Oviedo → Rota salía en 10 h 42 min de conducción frente a las 8 h 15 min

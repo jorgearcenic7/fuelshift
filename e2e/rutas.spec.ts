@@ -749,6 +749,25 @@ test.describe("hallazgos de la revisión", () => {
     expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
   });
 
+  test("saliendo con la reserva justa propone una gasolinera cercana", async ({
+    page,
+  }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
+    await openPlanner(page);
+    await setVehicle(page, {
+      tank: "40",
+      consumption: "5,5",
+      reserve: "10",
+      percent: "25",
+    });
+    await planMadridBarcelona(page);
+    await expandPanel(page, mobile);
+    await expect(page.locator("[data-reserve-notice]")).toContainText(
+      "Sales con muy poco",
+    );
+    await expect(stops(page).first()).toBeVisible();
+  });
+
   test("avisa si falta alguna provincia", async ({ page }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
     // Soria no se descarga: el plan solo compara las provincias cargadas.

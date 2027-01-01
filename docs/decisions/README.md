@@ -30,6 +30,7 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0022](0022-limites-por-visitante-rutas.md)      | Límites por visitante de Rutas: 5 por minuto y 15 al día                | Propuesta             |
 | [0023](0023-imagenes-en-sugerencias.md)          | Imágenes en Sugerencias, dentro de la misma base D1                     | Propuesta             |
 | [0024](0024-tiempos-sin-trafico-simulado.md)     | Tiempos de ruta sin el tráfico simulado de Geoapify                     | Propuesta             |
+| [0025](0025-salir-con-la-reserva.md)             | Usar la reserva para llegar a la primera gasolinera                     | Propuesta             |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
 registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)

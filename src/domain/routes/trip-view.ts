@@ -174,12 +174,12 @@ const RANGE_REASONS: readonly InfeasibilityReason[] = [
 
 const REASON_COPY: Record<InfeasibilityReason, string> = {
   "initial-fuel-below-reserve":
-    "Sales con menos combustible que la reserva mínima.",
+    "Sales con menos combustible que la reserva mínima y no hay ninguna gasolinera a tu alcance.",
   "no-route": "No hay ruta por carretera entre la salida y el destino.",
   "no-candidates":
     "No hay gasolineras con precio de este combustible cerca del recorrido.",
   "first-stop-unreachable":
-    "Con el combustible de salida no llegas a ninguna gasolinera del recorrido sin bajar de la reserva.",
+    "Con el combustible de salida no llegas a ninguna gasolinera del recorrido, ni gastando la reserva.",
   "gap-exceeds-range":
     "Hay un tramo sin gasolineras más largo que la autonomía con el depósito lleno.",
   "arrival-reserve-unreachable":
@@ -204,13 +204,19 @@ export function describeInfeasibility(
 }
 
 export function describeNewPlanNeeded(
-  reason: "fuel-changed" | "refuel-now-needed" | "vehicle-changed",
+  reason:
+    | "fuel-changed"
+    | "refuel-now-needed"
+    | "vehicle-changed"
+    | "closer-stations-needed",
 ): TripNotice {
   const message = {
     "fuel-changed":
       "Has cambiado de combustible. Vuelve a calcular para comparar sus precios.",
     "refuel-now-needed":
       "Con este combustible al salir ya hace falta repostar. Vuelve a calcular para buscar gasolineras.",
+    "closer-stations-needed":
+      "Con tan poco al salir hacen falta gasolineras más cercanas. Vuelve a calcular.",
     "vehicle-changed":
       "Con estos datos del vehículo hacen falta otras gasolineras. Vuelve a calcular.",
   }[reason];

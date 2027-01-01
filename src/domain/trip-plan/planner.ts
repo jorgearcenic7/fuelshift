@@ -41,6 +41,8 @@ import {
   type FuelModel,
   type InfeasibilityReason,
 } from "./optimizer";
+import type { PlanningGraph } from "./graph";
+import { firstLegReserve } from "./first-leg";
 import { allocateOnPath } from "./path";
 import { planRefuelling, sequenceFits } from "./refuel-policy";
 import {
@@ -123,6 +125,8 @@ export interface PlanSession<T extends Station> {
   route: RoadRoute;
   corridor: CorridorModel<T> | null;
   windows: CorridorWindow[];
+  /** Combustible al salir con el que se eligieron las candidatas. */
+  searchedFuel: number;
   credits: CreditLedger;
   /** Identifica la planificación y sus recálculos, para no gastar dos veces el presupuesto. */
   planId: string;
@@ -152,7 +156,11 @@ export type TripPlanResult<T extends Station> =
   /** Un cambio que exige nuevas consultas (otro combustible, o ahora hace falta repostar). */
   | {
       status: "requires-new-plan";
-      reason: "fuel-changed" | "refuel-now-needed" | "vehicle-changed";
+      reason:
+        | "fuel-changed"
+        | "refuel-now-needed"
+        | "vehicle-changed"
+        | "closer-stations-needed";
     }
   | { status: "error"; error: RoutingError; credits: CreditLedger };
 
@@ -171,13 +179,30 @@ function modelOf(vehicle: TripVehicle, conditions: TripConditions): FuelModel {
   };
 }
 
+/** El modelo de la sesión, con lo que el primer tramo puede gastar de reserva. */
+function sessionModel<T extends Station>(
+  session: PlanSession<T>,
+  graph: PlanningGraph | null,
+): FuelModel {
+  const model = modelOf(session.vehicle, session.conditions);
+  return {
+    ...model,
+    firstLegReserve: firstLegReserve(
+      model,
+      (graph?.fromOrigin ?? []).flatMap((edge) =>
+        edge ? [edge.distanceMeters] : [],
+      ),
+    ),
+  };
+}
+
 /** Calcula estrategias y frontera con el estado de la sesión, sin red. */
 function evaluate<T extends Station>(
   session: PlanSession<T>,
 ): TripPlanResult<T> {
-  const model = modelOf(session.vehicle, session.conditions);
   const options = { engineMaxStops: ENGINE_MAX_STOPS };
   const corridor = session.corridor ?? emptyCorridor<T>(session.route);
+  const model = sessionModel(session, corridor.graph);
   const result = planRefuelling(corridor.graph, model, options);
   if (result.status !== "ok") {
     return {
@@ -305,6 +330,7 @@ export async function planTrip<T extends Station>(
       freshness,
       route,
       corridor: null,
+      searchedFuel: request.conditions.initialFuel,
       windows: [],
       credits: account.ledger,
       planId: `plan-${(planCounter += 1)}`,
@@ -437,8 +463,28 @@ export function replanLocally<T extends Station>(
     vehicle.tankCapacity !== session.vehicle.tankCapacity ||
     vehicle.reserve !== session.vehicle.reserve ||
     vehicle.consumptionPer100Km !== session.vehicle.consumptionPer100Km;
-  if (result.status === "infeasible" && rangeChanged) {
+  // Con menos combustible o más reserva que al buscar candidatas puede haber
+  // gasolineras más cercanas que no se pidieron: ni se da por imposible ni se
+  // apura la reserva con las que hay.
+  const keepsReserve =
+    !session.corridor ||
+    sessionModel(next, session.corridor.graph).firstLegReserve ===
+      vehicle.reserve;
+  if ((result.status === "infeasible" || !keepsReserve) && rangeChanged) {
     return { status: "requires-new-plan", reason: "vehicle-changed" };
+  }
+  const reachesNone =
+    result.status === "infeasible" &&
+    result.reasons.some(
+      (reason) =>
+        reason === "first-stop-unreachable" ||
+        reason === "initial-fuel-below-reserve",
+    );
+  if (
+    (reachesNone || !keepsReserve) &&
+    conditions.initialFuel < session.searchedFuel - 1e-9
+  ) {
+    return { status: "requires-new-plan", reason: "closer-stations-needed" };
   }
   return result;
 }
@@ -579,7 +625,7 @@ export async function validateAlternative<T extends Station>(
     const { legs, geometry, credits } = confirmation;
 
     const graph = withConfirmedLegs(corridor.graph, nodes, legs);
-    const model = modelOf(session.vehicle, session.conditions);
+    const model = sessionModel(session, graph);
     const legFuel = legs.map((leg) =>
       fuelForDistance(leg.distanceMeters, model.consumptionPer100Km),
     );

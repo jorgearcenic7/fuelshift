@@ -170,7 +170,7 @@ export function CombustionVehicleForm({
               "reserve",
               "Reserva mínima",
               unit,
-              "Nunca por debajo, ni al llegar",
+              "Lo que quieres conservar, también al llegar",
             )}
           </div>
         </div>

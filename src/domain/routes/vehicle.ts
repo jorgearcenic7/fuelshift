@@ -24,7 +24,7 @@ export interface RouteVehicle {
   fuel: RefuelFuel;
   tankCapacity: number;
   consumptionPer100Km: number;
-  /** Mínimo que debe quedar en todo momento y al llegar. */
+  /** Mínimo que debe quedar, también al llegar (excepción: ADR 0025). */
   reserve: number;
   /** Combustible al salir, en porcentaje del depósito (0–100). */
   initialPercent: number;

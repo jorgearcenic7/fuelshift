@@ -926,6 +926,9 @@ function ItineraryTimeline({
   const { itinerary } = alternative;
   const unit = vocabulary.unit;
   const priceUnit = `€/${unit}`;
+  const usesReserve =
+    itinerary.stops.length > 0 &&
+    itinerary.stops[0].arrivalFuel < itinerary.reserve - 0.05;
   return (
     <section
       aria-labelledby="trip-itinerary-title"
@@ -937,6 +940,24 @@ function ItineraryTimeline({
       >
         Itinerario
       </h3>
+      {usesReserve ? (
+        <p
+          className="bg-mist/70 text-ink-2 rounded-2xl px-4 py-3 text-[0.8125rem] leading-5"
+          data-reserve-notice
+        >
+          <strong className="text-ink font-extrabold">
+            Sales con muy poco.
+          </strong>{" "}
+          Para llegar a la primera gasolinera gastas parte de la reserva: llegas
+          con{" "}
+          <span className="num">
+            {formatQuantity(itinerary.stops[0].arrivalFuel, unit)}
+          </span>
+          , y tu mínimo es{" "}
+          <span className="num">{formatQuantity(itinerary.reserve, unit)}</span>
+          . Por eso la parada está cerca.
+        </p>
+      ) : null}
       <ol className="trip-timeline">
         <TimelineEndpoint
           kind="origin"
