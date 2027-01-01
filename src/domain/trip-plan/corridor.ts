@@ -16,6 +16,7 @@ import {
   type Station,
 } from "@/domain/stations";
 import type { PlanningEdge, PlanningGraph } from "./graph";
+import { closedOnArrival } from "./opening";
 import { FIRST_LEG_FLOOR, FIRST_LEG_MARGIN_KM } from "./first-leg";
 import { fuelForDistance, type FuelModel } from "./optimizer";
 
@@ -295,6 +296,47 @@ export const CORRIDOR_PRESELECTION: CorridorPreselectionOptions = {
   maxCandidates: 15,
 };
 
+/** Puntos del trazado por recuadro al descartar las gasolineras lejanas. */
+const BLOCK_POINTS = 64;
+
+/**
+ * Descarte rápido: falso solo si el punto queda a más de `radiusKm` de todo el
+ * trazado. Evita medir cada gasolinera de España contra miles de segmentos.
+ */
+export function nearRoute(
+  geometry: readonly Coordinates[],
+  radiusKm: number,
+): (point: Coordinates) => boolean {
+  // Un grado de latitud son unos 111 km; el 5 % cubre el redondeo.
+  const latitudeMargin = (radiusKm / 111) * 1.05;
+  const blocks: [number, number, number, number][] = [];
+  for (let i = 0; i < geometry.length; i += BLOCK_POINTS) {
+    // Con el primer punto del bloque siguiente, para no dejar huecos.
+    const block = geometry.slice(i, i + BLOCK_POINTS + 1);
+    const latitudes = block.map(({ latitude }) => latitude);
+    const longitudes = block.map(({ longitude }) => longitude);
+    const south = Math.min(...latitudes) - latitudeMargin;
+    const north = Math.max(...latitudes) + latitudeMargin;
+    const widest = Math.max(Math.abs(south), Math.abs(north));
+    const longitudeMargin =
+      latitudeMargin / Math.max(0.01, Math.cos((widest * Math.PI) / 180));
+    blocks.push([
+      south,
+      north,
+      Math.min(...longitudes) - longitudeMargin,
+      Math.max(...longitudes) + longitudeMargin,
+    ]);
+  }
+  return ({ latitude, longitude }) =>
+    blocks.some(
+      ([south, north, west, east]) =>
+        latitude >= south &&
+        latitude <= north &&
+        longitude >= west &&
+        longitude <= east,
+    );
+}
+
 /** Gasolineras que se añaden si no hay ninguna al alcance de la salida. */
 const FIRST_STOP_CANDIDATES = 3;
 
@@ -313,6 +355,8 @@ export type CorridorPreselection<T extends Station> =
       needed: true;
       candidates: (Candidate<T> & { alongKm: number })[];
       windows: CorridorWindow[];
+      /** Descartadas por estar cerradas al pasar por ellas. */
+      closed: number;
     };
 
 /**
@@ -327,6 +371,7 @@ export type CorridorPreselection<T extends Station> =
  * 4. Un tramo sin estaciones en el pasillo normal se amplía una vez, en local.
  * 5. Si con el combustible de salida no se llega a ninguna, se incluyen hasta
  *    tres a las que sí; si la reserva lo impide, las más cercanas (ADR 0025).
+ * Con `departAt` se descartan antes las cerradas a la llegada (ADR 0026).
  */
 export function preselectAlongCorridor<T extends Station>(
   stations: readonly T[],
@@ -341,6 +386,7 @@ export function preselectAlongCorridor<T extends Station>(
     | "consumptionPer100Km"
   >,
   options: CorridorPreselectionOptions = CORRIDOR_PRESELECTION,
+  departAt: number | null = null,
 ): CorridorPreselection<T> {
   const routeKm = route.leg.distanceMeters / 1000;
   const start = model.initialFuel - model.reserve;
@@ -354,7 +400,11 @@ export function preselectAlongCorridor<T extends Station>(
   const cumulative = cumulativeLengthsKm(route.geometry);
   const polylineKm = cumulative[cumulative.length - 1] ?? 0;
   const scale = polylineKm > 0 ? routeKm / polylineKm : 0;
+  const secondsAt = routeTimeProfile(route, cumulative);
+  let closed = 0;
+  const isNear = nearRoute(route.geometry, options.wideRadiusKm);
   const located = stations.flatMap((station) => {
+    if (!isNear(station.location)) return [];
     const price = getStationPrice(station, fuel);
     // Sin precio válido no hay coste que optimizar: se excluye.
     if (price === null || price <= 0 || !isValidCoordinates(station.location))
@@ -365,6 +415,17 @@ export function preselectAlongCorridor<T extends Station>(
       cumulative,
     );
     if (!location || location.offsetKm > options.wideRadiusKm) return [];
+    if (
+      departAt !== null &&
+      closedOnArrival(
+        station,
+        departAt,
+        polylineKm > 0 ? secondsAt(location.alongKm / polylineKm) : 0,
+      )
+    ) {
+      closed += 1;
+      return [];
+    }
     return [
       {
         station,
@@ -463,5 +524,5 @@ export function preselectAlongCorridor<T extends Station>(
   const candidates = [...chosen.values()].sort(
     (a, b) => a.alongKm - b.alongKm || (a.station.id < b.station.id ? -1 : 1),
   );
-  return { needed: true, candidates, windows };
+  return { needed: true, candidates, windows, closed };
 }

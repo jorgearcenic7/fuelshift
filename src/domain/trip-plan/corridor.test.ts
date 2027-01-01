@@ -5,10 +5,12 @@ import {
   buildCorridorModel,
   cumulativeLengthsKm,
   locateOnPolyline,
+  nearRoute,
   preselectAlongCorridor,
   routeTimeProfile,
 } from "./corridor";
 import { estimateLegsCredits, matrixCredits, routeCredits } from "./credits";
+import { seededRandom } from "./test-fixtures";
 import { pointAt, roadStation } from "./test-road";
 
 function straightRoute(lengthKm: number): RoadRoute {
@@ -329,5 +331,29 @@ describe("perfil de tiempo del trazado (ADR 0016)", () => {
     // velocidad uniforme el reparto falla y sobrestima la ida a B en 15 min.
     expect(between(withProfile)).toBeCloseTo(5460, 0);
     expect(between(uniform)).toBeCloseTo(6330, 0);
+  });
+});
+
+describe("nearRoute", () => {
+  it("nunca descarta un punto dentro del radio", () => {
+    const random = seededRandom(7);
+    const geometry = [{ latitude: 43.3, longitude: -5.8 }];
+    for (let i = 1; i < 500; i += 1)
+      geometry.push({
+        latitude: geometry[i - 1].latitude - random() * 0.02,
+        longitude: geometry[i - 1].longitude + (random() - 0.5) * 0.06,
+      });
+    const near = nearRoute(geometry, 6);
+    let dropped = 0;
+    for (let i = 0; i < 3000; i += 1) {
+      const point = {
+        latitude: 36 + random() * 8,
+        longitude: -9 + random() * 8,
+      };
+      if (near(point)) continue;
+      dropped += 1;
+      expect(locateOnPolyline(point, geometry)!.offsetKm).toBeGreaterThan(6);
+    }
+    expect(dropped).toBeGreaterThan(1000);
   });
 });

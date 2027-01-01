@@ -149,6 +149,60 @@ function DepartureGauge({
   );
 }
 
+/** `datetime-local` con la próxima hora en punto, en la hora del dispositivo. */
+function nextHour(): string {
+  const date = new Date();
+  date.setHours(date.getHours() + 1, 0, 0, 0);
+  const local = date.getTime() - date.getTimezoneOffset() * 60_000;
+  return new Date(local).toISOString().slice(0, 16);
+}
+
+/** Hora de salida: decide qué gasolineras estarán abiertas al llegar. */
+function DepartureTime({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <fieldset className="route-when" disabled={disabled}>
+      <legend className="sr-only">Hora de salida</legend>
+      <span aria-hidden="true" className="text-ink-2 text-[0.75rem] font-bold">
+        Sales
+      </span>
+      <button
+        type="button"
+        className="press"
+        aria-pressed={value === ""}
+        onClick={() => onChange("")}
+      >
+        Ahora
+      </button>
+      {value === "" ? (
+        <button
+          type="button"
+          className="press"
+          aria-pressed={false}
+          onClick={() => onChange(nextHour())}
+        >
+          Otra hora
+        </button>
+      ) : (
+        <input
+          type="datetime-local"
+          aria-label="Día y hora de salida"
+          className="num"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </fieldset>
+  );
+}
+
 function SwapIcon() {
   return (
     <svg
@@ -198,6 +252,8 @@ export function RouteSearchCard({
   destination,
   onOriginChange,
   onDestinationChange,
+  departTime,
+  onDepartTimeChange,
   onSwap,
   onRequestLocation,
   locating,
@@ -210,6 +266,7 @@ export function RouteSearchCard({
   canSubmit,
   loading,
   hint,
+  hintIsError,
   onSubmit,
   onCancel,
 }: {
@@ -226,6 +283,9 @@ export function RouteSearchCard({
   destination: TripPlace | null;
   onOriginChange: (place: TripPlace | null) => void;
   onDestinationChange: (place: TripPlace | null) => void;
+  /** Vacío es «Ahora»; `null` oculta el campo (eléctrico). */
+  departTime: string | null;
+  onDepartTimeChange: (value: string) => void;
   onSwap: () => void;
   onRequestLocation: () => void;
   locating: boolean;
@@ -242,6 +302,8 @@ export function RouteSearchCard({
   loading: boolean;
   /** Qué falta para calcular, o el estado de la ubicación. */
   hint: string;
+  /** Explica por qué no se ha calculado: también se ve en el móvil. */
+  hintIsError: boolean;
   onSubmit: () => void;
   onCancel: () => void;
 }) {
@@ -385,6 +447,15 @@ export function RouteSearchCard({
     </div>
   ) : null;
 
+  const departureTime =
+    departTime === null ? null : (
+      <DepartureTime
+        value={departTime}
+        disabled={loading}
+        onChange={onDepartTimeChange}
+      />
+    );
+
   return (
     <form
       ref={cardRef}
@@ -455,7 +526,12 @@ export function RouteSearchCard({
         </button>
       </div>
 
-      {showsTrip && compact ? departureControl : null}
+      {showsTrip && compact ? (
+        <>
+          {departureControl}
+          {departureTime}
+        </>
+      ) : null}
       {showsTrip ? (
         <div className="route-search-actions">
           <button
@@ -508,11 +584,16 @@ export function RouteSearchCard({
           </button>
         </div>
       ) : null}
-      {showsTrip && !compact ? departureControl : null}
+      {showsTrip && !compact ? (
+        <>
+          {departureControl}
+          {departureTime}
+        </>
+      ) : null}
 
       <p
         id="route-search-hint"
-        className={`text-muted min-h-4 px-1 text-[0.75rem] leading-4 ${compact && canSubmit ? "sr-only" : ""}`}
+        className={`text-muted min-h-4 px-1 text-[0.75rem] leading-4 ${compact && canSubmit && !hintIsError ? "sr-only" : ""}`}
         role="status"
         aria-live="polite"
       >

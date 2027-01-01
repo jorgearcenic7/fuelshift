@@ -38,6 +38,8 @@ export interface TripRequest {
   origin: Coordinates;
   destination: Coordinates;
   vehicle: RouteVehicle;
+  /** Hora de salida elegida, o la del cálculo si se sale ahora. */
+  departAt: number;
 }
 
 export type TripPlanState =
@@ -153,6 +155,7 @@ export function useTripPlan({
         vehicle: toTripVehicle(request.vehicle),
         conditions: toTripConditions(request.vehicle),
         pricesRetrievedAt,
+        departAt: request.departAt,
         extraSeconds,
       });
     } catch {

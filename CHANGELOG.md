@@ -7,6 +7,19 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Corregido (gasolineras cerradas)
+
+- Rutas podía proponer una gasolinera cerrada. Ahora cuenta la hora a la que llegas a cada una, descarta
+  las cerradas según MITECO y muestra la hora y el horario en cada parada. Se puede elegir otra hora de
+  salida ([ADR 0026](docs/decisions/0026-horario-a-la-llegada.md)). No añade consultas.
+- Si ninguna abierta sirve, lo dice en vez de proponer una cerrada.
+
+### Rendimiento (Rutas)
+
+- Elegir las gasolineras del recorrido ya no mide todas las de España contra cada punto del trazado. Con
+  11.533 gasolineras y un trazado de prueba de 895 km y 6.000 puntos baja de 3,2 s a 0,09 s, con las
+  mismas elegidas.
+
 ## [1.4.0] — 2027-01-01
 
 Reúne las PR #145–#161 desde la 1.3.0. Las [notas de la versión](docs/release-notes-v1.4.0.md)

@@ -191,15 +191,28 @@ const REASON_COPY: Record<InfeasibilityReason, string> = {
 
 export function describeInfeasibility(
   reasons: readonly InfeasibilityReason[],
+  closedStations = 0,
 ): TripNotice {
   const range = reasons.some((reason) => RANGE_REASONS.includes(reason));
   const messages = [...new Set(reasons.map((reason) => REASON_COPY[reason]))];
+  const message =
+    messages.join(" ") ||
+    "No hay ningún itinerario que cumpla la reserva y la capacidad del depósito.";
+  if (closedStations > 0) {
+    return {
+      tone: "warning",
+      title: "Sin gasolineras abiertas que te sirvan",
+      message: `${message} ${
+        closedStations === 1
+          ? "Hay 1 gasolinera del recorrido cerrada"
+          : `Hay ${closedStations.toLocaleString("es-ES")} gasolineras del recorrido cerradas`
+      } a la hora a la que pasarías. Prueba con otra hora de salida o sal con más combustible.`,
+    };
+  }
   return {
     tone: "warning",
     title: range ? "Autonomía insuficiente" : "Viaje no viable",
-    message:
-      messages.join(" ") ||
-      "No hay ningún itinerario que cumpla la reserva y la capacidad del depósito.",
+    message,
   };
 }
 
