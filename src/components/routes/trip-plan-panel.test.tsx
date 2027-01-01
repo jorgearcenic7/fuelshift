@@ -202,7 +202,7 @@ describe("panel del viaje de combustión", () => {
     expect(html).toContain("Con descansos");
     expect(html).toContain("en ruta");
     expect(html).toContain("La DGT recomienda parar cada 2 horas o 200 km");
-    expect(html).toContain("tráfico típico");
+    expect(html).toContain("atascos");
     expect(html).toContain("más el llenado a 35 L/min");
 
     const short = await fixture(120, 35);

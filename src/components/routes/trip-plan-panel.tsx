@@ -1755,8 +1755,8 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
             </p>
             <p>
               <strong className="text-ink-2">Rutas</strong>: consulta{" "}
-              {formatRetrievedAt(plan.route.computedAt)}, con tráfico típico (no
-              en directo).{" "}
+              {formatRetrievedAt(plan.route.computedAt)}, sin contar atascos: en
+              ciudad y en hora punta puede tardar más.{" "}
               <ClockIcon
                 className="inline size-3 align-[-1px]"
                 aria-hidden="true"

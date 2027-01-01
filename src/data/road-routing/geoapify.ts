@@ -30,10 +30,9 @@ import { parseLineGeometry } from "./geometry";
  * clave como secreto y contabiliza cada llamada. El navegador nunca llama a
  * Geoapify directamente.
  *
- * Tiempos con tráfico típico (ADR 0016): `traffic=approximated` reduce la
- * velocidad en las vías que suelen congestionarse. No es tráfico en directo ni
- * depende de la hora de salida, y no figura entre los parámetros con recargo
- * de la tabla de precios (consultada el 2026-12-21).
+ * Tiempos sin tráfico (ADR 0024): `traffic=approximated` frena casi todo el
+ * trazado sin mirar la hora y sumaba dos horas y media a un viaje de ocho por
+ * autovía. Se envía `free_flow`, el valor por defecto, para que conste.
  */
 export interface GeoapifyConfig {
   baseUrl?: string;
@@ -46,7 +45,7 @@ const PROVIDER = "geoapify" as const;
 const GEOAPIFY_MAX_MATRIX_CELLS = 1000;
 
 /** Modelo de velocidad de ruta y matriz: el mismo en ambas para no mezclar tiempos. */
-export const GEOAPIFY_TRAFFIC = "approximated";
+export const GEOAPIFY_TRAFFIC = "free_flow";
 
 const lonLat = ({ latitude, longitude }: Coordinates) => [longitude, latitude];
 
