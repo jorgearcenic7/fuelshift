@@ -21,10 +21,20 @@ export async function openPlanner(
 ) {
   const log = await mockRouting(page, options);
   await page.goto("/rutas/", { waitUntil: "domcontentloaded" });
+  await openSearch(page);
   await expect(
     page.getByRole("status").filter({ hasText: /Elige la salida/ }),
   ).toBeVisible({ timeout: 45_000 });
   return log;
+}
+
+/** En móvil el buscador empieza en una línea: se abre como haría una persona. */
+export async function openSearch(page: Page) {
+  const rest = page.getByRole("button", { name: "¿A dónde vas?" });
+  await expect(page.locator("form.route-search")).toBeVisible({
+    timeout: 45_000,
+  });
+  if (await rest.isVisible()) await rest.click();
 }
 
 /** Campo de salida o destino del planificador (combobox con sugerencias). */
@@ -46,6 +56,7 @@ export async function choosePlace(
   label: "Salida" | "Destino",
   text: string,
 ) {
+  await openSearch(page);
   const input = placeInput(page, label);
   await input.fill(text);
   await page
@@ -63,6 +74,47 @@ export async function choosePlace(
       exact: true,
     }),
   ).toBeVisible();
+  const level = pendingLevel.get(page);
+  if (
+    level &&
+    (await page.getByRole("button", { name: "Calcular" }).isVisible())
+  ) {
+    pendingLevel.delete(page);
+    await setDepartureLevel(page, level);
+  }
+}
+
+/**
+ * Deja a la vista el botón del vehículo. En móvil está con el buscador en
+ * reposo o con el viaje completo: con los lugares vacíos, se vuelve al reposo
+ * tocando el mapa.
+ */
+export async function showVehicleButton(page: Page) {
+  const edit = page.getByRole("button", { name: /Editar el viaje/ });
+  if (await edit.isVisible()) await edit.click();
+  const button = page.getByRole("button", { name: /Vehículo/ });
+  await expect(page.locator("form.route-search")).toBeVisible();
+  if (!(await button.isVisible())) {
+    const map = (await page.locator(".route-workspace").boundingBox())!;
+    await page.mouse.click(map.x + 20, map.y + map.height - 40);
+  }
+  await expect(button).toBeVisible();
+  return button;
+}
+
+/** Abre el diálogo del vehículo. */
+export async function openVehicleDialog(page: Page) {
+  await (await showVehicleButton(page)).click();
+}
+
+/** Nivel al salir guardado, también cuando el móvil aún no enseña la barra. */
+export async function expectDepartureLevel(page: Page, percent: string) {
+  const range = page.locator("#route-departure-level");
+  if ((await range.count()) > 0) await expect(range).toHaveValue(percent);
+  else
+    await expect(page.getByRole("button", { name: /Vehículo/ })).toContainText(
+      `${percent} % al salir`,
+    );
 }
 
 export interface VehicleInput {
@@ -73,6 +125,9 @@ export interface VehicleInput {
   percent?: string;
 }
 
+/** Nivel pedido antes de elegir el viaje en móvil; lo aplica `choosePlace`. */
+const pendingLevel = new WeakMap<Page, string>();
+
 /**
  * Nivel al salir: es una condición del viaje y se cambia en el buscador, no
  * en el perfil del vehículo.
@@ -81,6 +136,13 @@ export async function setDepartureLevel(page: Page, percent: string) {
   const edit = page.getByRole("button", { name: /Editar el viaje/ });
   if (await edit.isVisible()) await edit.click();
   const range = page.locator("#route-departure-level");
+  if (!(await page.getByRole("button", { name: "Calcular" }).isVisible())) {
+    // En móvil el nivel aparece con los dos lugares puestos.
+    pendingLevel.set(page, percent);
+    return;
+  }
+  const exact = page.getByRole("button", { name: "Poner los litros exactos" });
+  if (await exact.isVisible()) await exact.click();
   await range.fill(percent);
   await expect(range).toHaveValue(percent);
 }
@@ -90,9 +152,7 @@ export async function setDepartureLevel(page: Page, percent: string) {
  * elegido y guarda; el nivel al salir se ajusta después en el buscador.
  */
 export async function setVehicle(page: Page, input: VehicleInput) {
-  const edit = page.getByRole("button", { name: /Editar el viaje/ });
-  if (await edit.isVisible()) await edit.click();
-  await page.getByRole("button", { name: /Vehículo/ }).click();
+  await openVehicleDialog(page);
   const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
   if (input.fuel)
     await dialog.getByLabel("Combustible").selectOption(input.fuel);

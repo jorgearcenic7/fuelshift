@@ -5,6 +5,7 @@ import { expect, test, type Page } from "./fixtures";
 import {
   choosePlace,
   openPlanner,
+  openVehicleDialog,
   placeInput,
   placeSuggestions,
   planTrip,
@@ -111,7 +112,7 @@ for (const viewport of VIEWPORTS) {
         await page.getByRole("button", { name: "Detalle del viaje" }).click();
         await shot("09-panel-contraido");
       }
-      await page.getByRole("button", { name: /Vehículo/ }).click();
+      await openVehicleDialog(page);
       await shot("10-vehiculo");
     });
 

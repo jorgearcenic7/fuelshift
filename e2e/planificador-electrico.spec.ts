@@ -3,6 +3,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { expect, test, type Page } from "./fixtures";
 import {
   choosePlace,
+  expectDepartureLevel,
+  openVehicleDialog,
   isMobileProject,
   setDepartureLevel,
   setVehicle,
@@ -58,9 +60,7 @@ const panel = (page: Page) =>
   page.getByRole("region", { name: "Viaje", exact: true });
 
 async function openVehicle(page: Page) {
-  const edit = page.getByRole("button", { name: /Editar el viaje/ });
-  if (await edit.isVisible()) await edit.click();
-  await page.getByRole("button", { name: /Vehículo/ }).click();
+  await openVehicleDialog(page);
   await expect(dialog(page)).toBeVisible();
 }
 
@@ -781,6 +781,9 @@ test.describe("planificador eléctrico integrado", () => {
     await page.goto("/rutas/");
     await setVehicle(page, { tank: "55", consumption: "7,2" });
     await configureElectric(page);
+    // En móvil el nivel al salir se ajusta con el viaje elegido.
+    await choosePlace(page, "Salida", "Madrid");
+    await choosePlace(page, "Destino", "Barcelona");
     await openVehicle(page);
     const profiles = dialog(page).getByRole("radio");
     await expect(profiles).toHaveCount(2);
@@ -801,7 +804,7 @@ test.describe("planificador eléctrico integrado", () => {
     await expect(
       page.getByRole("button", { name: /Vehículo: Mi eléctrico/ }),
     ).toBeVisible();
-    await expect(page.locator("#route-departure-level")).toHaveValue("75");
+    await expectDepartureLevel(page, "75");
     await openVehicle(page);
     await expect(
       dialog(page).getByRole("radio", { name: /Mi eléctrico/ }),

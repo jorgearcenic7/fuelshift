@@ -355,6 +355,7 @@ export function RoutePlannerApp() {
   // --- Diseño: escritorio o móvil ---
   const isMobile = useIsMobile();
   const [searchCollapsed, setSearchCollapsed] = useState(false);
+  const [searchOpened, setSearchOpened] = useState(false);
   const [snap, setSnap] = useState<SheetSnap>("peek");
   const [dockExpanded, setDockExpanded] = useState(false);
   // Sin detalle (un aviso, por ejemplo) la hoja solo muestra su cabecera.
@@ -444,12 +445,16 @@ export function RoutePlannerApp() {
     swapPlaces();
     setSearchCollapsed(false);
     setSnap("peek");
-    requestAnimationFrame(() =>
-      (
-        document.getElementById("route-departure-level") ??
-        document.getElementById("route-submit")
-      )?.focus(),
-    );
+    requestAnimationFrame(() => {
+      // En móvil la barra está plegada: el foco va al primer nivel del depósito.
+      const level = document.getElementById("route-departure-level");
+      const target = level?.offsetParent
+        ? level
+        : (cardRef.current?.querySelector<HTMLElement>(
+            ".route-gauge-stops button",
+          ) ?? document.getElementById("route-submit"));
+      target?.focus();
+    });
   }
 
   /** Parada enfocada desde el mapa o la lista: se resalta en ambos. */
@@ -560,7 +565,14 @@ export function RoutePlannerApp() {
     if (panelRef.current) observer.observe(panelRef.current);
     if (headerRef.current) observer.observe(headerRef.current);
     return () => observer.disconnect();
-  }, [isMobile, panelVisible, searchCollapsed, dockExpanded, state.phase]);
+  }, [
+    isMobile,
+    panelVisible,
+    searchCollapsed,
+    searchOpened,
+    dockExpanded,
+    state.phase,
+  ]);
 
   // Con el teclado abierto, la zona visible es menor que el diseño: el
   // buscador se limita a ella y se desplaza por dentro.
@@ -856,6 +868,17 @@ export function RoutePlannerApp() {
       data-mobile={isMobile}
       data-sheet-open={isMobile && panelVisible}
       data-map-controls={mapControlsLayout}
+      // Tocar fuera del buscador vacío devuelve el mapa. Con `click`, y no al
+      // pulsar, los controles no se mueven bajo el dedo.
+      onClick={(event) => {
+        if (
+          searchOpened &&
+          !origin &&
+          !destination &&
+          !cardRef.current?.contains(event.target as Node)
+        )
+          setSearchOpened(false);
+      }}
       data-electric-elapsed-ms={
         isElectric ? electric.state.elapsedMs : undefined
       }
@@ -886,6 +909,16 @@ export function RoutePlannerApp() {
           onExpand={() => {
             setSearchCollapsed(false);
             setSnap("peek");
+          }}
+          compact={isMobile}
+          opened={searchOpened}
+          onOpen={() => {
+            setSearchOpened(true);
+            requestAnimationFrame(() =>
+              cardRef.current
+                ?.querySelector<HTMLInputElement>('input[role="combobox"]')
+                ?.focus(),
+            );
           }}
           origin={origin}
           destination={destination}

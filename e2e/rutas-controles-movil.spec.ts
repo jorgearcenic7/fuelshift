@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "./fixtures";
 import {
+  choosePlace,
   openPlanner,
-  placeInput,
   planMadridBarcelona,
   setVehicle,
 } from "./helpers";
@@ -105,8 +105,10 @@ test("mantiene el buscador desplazable al reducirse el viewport visual", async (
 }) => {
   await page.setViewportSize({ width: 390, height: 664 });
   await openMap(page);
-  const destination = placeInput(page, "Destino");
-  await destination.focus();
+  await choosePlace(page, "Salida", "Madrid");
+  await choosePlace(page, "Destino", "Barcelona");
+  const exact = page.getByRole("button", { name: "Poner los litros exactos" });
+  await exact.focus();
   // Simula la reducción del viewport visual, sin atribuirse un teclado de SO.
   await page.evaluate(() => {
     const viewport = window.visualViewport!;
@@ -117,7 +119,7 @@ test("mantiene el buscador desplazable al reducirse el viewport visual", async (
     viewport.dispatchEvent(new Event("resize"));
   });
   const card = page.locator("form.route-search");
-  await expect(destination).toBeFocused();
+  await expect(exact).toBeFocused();
   await expect
     .poll(() =>
       card.evaluate(
