@@ -15,8 +15,9 @@ import { PlaceField } from "./place-field";
 import type { PlaceAutocomplete } from "./use-place-autocomplete";
 
 // Buscador flotante: salida, destino, intercambio, vehículo, nivel al salir y
-// cálculo. En móvil, tras calcular, se reduce a una sola línea para dejar
-// sitio al mapa.
+// cálculo. En móvil crece por pasos para dejar sitio al mapa: una línea en
+// reposo, los lugares al tocarla y el resto cuando ya hay viaje. Tras calcular
+// vuelve a una línea.
 
 /** Condición del viaje que se edita aquí, fuera del perfil del vehículo. */
 export interface DepartureLevel {
@@ -56,7 +57,14 @@ const GAUGE_STOPS = [
 const formatAmount = (value: number) =>
   value.toLocaleString("es-ES", { maximumFractionDigits: 1 });
 
-function DepartureGauge({ departure }: { departure: DepartureLevel }) {
+function DepartureGauge({
+  departure,
+  compact,
+}: {
+  departure: DepartureLevel;
+  compact: boolean;
+}) {
+  const [exact, setExact] = useState(false);
   const gauge = departure.gauge!;
   const amount = (departure.percent / 100) * gauge.capacity;
   const range =
@@ -64,7 +72,19 @@ function DepartureGauge({ departure }: { departure: DepartureLevel }) {
       ? Math.round((amount / gauge.consumptionPer100Km) * 100)
       : null;
   return (
-    <fieldset className="route-gauge" disabled={departure.disabled}>
+    <fieldset className="route-gauge relative" disabled={departure.disabled}>
+      {compact && !exact ? (
+        <button
+          type="button"
+          className="text-accent num absolute -top-9 right-1 min-h-11 text-[0.75rem] font-bold"
+          onClick={() => setExact(true)}
+          aria-label="Poner los litros exactos"
+        >
+          {amount > 0
+            ? `${formatAmount(amount)} ${gauge.unit}, ajustar`
+            : "Poner litros"}
+        </button>
+      ) : null}
       <legend className="text-ink-2 text-[0.75rem] font-bold">
         ¿Cómo está tu depósito?
       </legend>
@@ -81,7 +101,7 @@ function DepartureGauge({ departure }: { departure: DepartureLevel }) {
           </button>
         ))}
       </div>
-      <div className="route-departure">
+      <div className="route-departure" hidden={compact && !exact}>
         <label htmlFor="route-departure-level" className="sr-only">
           {departure.label}
         </label>
@@ -114,7 +134,11 @@ function DepartureGauge({ departure }: { departure: DepartureLevel }) {
           <span aria-hidden="true">{gauge.unit}</span>
         </label>
       </div>
-      <p className="text-muted num text-[0.75rem] leading-4" aria-live="polite">
+      <p
+        className="text-muted num text-[0.75rem] leading-4"
+        aria-live="polite"
+        hidden={compact && !exact}
+      >
         {amount === 0
           ? "Indica cuánto llevas al salir."
           : range !== null
@@ -167,6 +191,9 @@ export function RouteSearchCard({
   vehicleButtonRef,
   collapsed,
   onExpand,
+  compact,
+  opened,
+  onOpen,
   origin,
   destination,
   onOriginChange,
@@ -191,6 +218,10 @@ export function RouteSearchCard({
   vehicleButtonRef: RefObject<HTMLButtonElement | null>;
   collapsed: boolean;
   onExpand: () => void;
+  /** Móvil: el buscador crece por pasos para no tapar el mapa. */
+  compact: boolean;
+  opened: boolean;
+  onOpen: () => void;
   origin: TripPlace | null;
   destination: TripPlace | null;
   onOriginChange: (place: TripPlace | null) => void;
@@ -274,10 +305,91 @@ export function RouteSearchCard({
     );
   }
 
+  // En reposo, una sola línea: el mapa queda a la vista hasta que se toca.
+  if (compact && !opened && !origin && !destination) {
+    return (
+      <form
+        ref={cardRef}
+        className="route-search route-search-compact glass"
+        onSubmit={(event) => event.preventDefault()}
+      >
+        <button
+          type="button"
+          className="route-search-collapsed press"
+          onClick={onOpen}
+        >
+          <span
+            aria-hidden="true"
+            className="place-dot place-dot-destination ml-1"
+          />
+          <span className="text-ink-2 min-w-0 flex-1 truncate text-left text-[1rem] font-semibold">
+            ¿A dónde vas?
+          </span>
+        </button>
+        <button
+          ref={vehicleButtonRef}
+          type="button"
+          className="route-collapsed-vehicle press"
+          onClick={onEditVehicle}
+          aria-haspopup="dialog"
+          title="Vehículo"
+        >
+          <CarIcon />
+          <span className="sr-only">
+            Vehículo: {vehicleSummary.title}, {vehicleSummary.figures}
+            {departure ? `, ${departure.percent} % al salir` : ""}
+          </span>
+        </button>
+      </form>
+    );
+  }
+  // El depósito y «Calcular» llegan cuando ya hay viaje que calcular.
+  const showsTrip = !compact || loading || Boolean(origin && destination);
+  const departureControl = departure?.gauge ? (
+    <>
+      <DepartureGauge departure={departure} compact={compact} />
+      {compact ? null : (
+        <FillTankToggle
+          checked={departure.gauge.fillTank}
+          disabled={departure.disabled}
+          onChange={departure.gauge.onFillTankChange}
+        />
+      )}
+    </>
+  ) : departure ? (
+    <div className="route-departure">
+      <label
+        htmlFor="route-departure-level"
+        className="text-ink-2 shrink-0 text-[0.75rem] font-bold"
+      >
+        {departure.label}
+      </label>
+      <input
+        id="route-departure-level"
+        type="range"
+        disabled={departure.disabled}
+        min={departure.min}
+        max={departure.max}
+        step={1}
+        value={departure.percent}
+        onChange={(event) => departure.onChange(Number(event.target.value))}
+        aria-valuetext={`${departure.percent} %`}
+        className="route-departure-range min-w-0 flex-1"
+      />
+      <output
+        htmlFor="route-departure-level"
+        className="num text-ink w-11 shrink-0 text-right text-[0.8125rem] font-extrabold"
+      >
+        {departure.percent} %
+      </output>
+    </div>
+  ) : null;
+
   return (
     <form
       ref={cardRef}
       className="route-search glass"
+      data-compact={compact}
       aria-labelledby="route-search-title"
       aria-describedby="route-privacy"
       onSubmit={(event) => {
@@ -343,98 +455,64 @@ export function RouteSearchCard({
         </button>
       </div>
 
-      <div className="route-search-actions">
-        <button
-          ref={vehicleButtonRef}
-          type="button"
-          className="route-vehicle press"
-          onClick={onEditVehicle}
-          aria-haspopup="dialog"
-        >
-          <CarIcon />
-          <span className="min-w-0 flex-1">
-            <span className="sr-only">Vehículo: </span>
-            <span className="text-ink block text-[0.8125rem] leading-4 font-bold wrap-anywhere">
-              {vehicleSummary.title}
+      {showsTrip && compact ? departureControl : null}
+      {showsTrip ? (
+        <div className="route-search-actions">
+          <button
+            ref={vehicleButtonRef}
+            type="button"
+            className="route-vehicle press"
+            onClick={onEditVehicle}
+            aria-haspopup="dialog"
+          >
+            <CarIcon />
+            <span className="min-w-0 flex-1">
+              <span className="sr-only">Vehículo: </span>
+              <span className="text-ink block text-[0.8125rem] leading-4 font-bold wrap-anywhere">
+                {vehicleSummary.title}
+              </span>
+              <span className="text-muted num block text-[0.6875rem] leading-4 font-semibold max-md:truncate">
+                {/* Cada cifra con su unidad en una pieza: el salto de línea
+                    cae entre cifras, nunca dentro de «L/100 km». */}
+                {vehicleSummary.figures.split(" · ").map((part, index) => (
+                  <Fragment key={index}>
+                    {index > 0 ? " · " : null}
+                    <span className="whitespace-nowrap">{part}</span>
+                  </Fragment>
+                ))}
+              </span>
             </span>
-            <span className="text-muted num block text-[0.6875rem] leading-4 font-semibold">
-              {/* Cada cifra con su unidad en una pieza: el salto de línea
-                  cae entre cifras, nunca dentro de «L/100 km». */}
-              {vehicleSummary.figures.split(" · ").map((part, index) => (
-                <Fragment key={index}>
-                  {index > 0 ? " · " : null}
-                  <span className="whitespace-nowrap">{part}</span>
-                </Fragment>
-              ))}
-            </span>
-          </span>
-        </button>
-        {/* «Calcular» no se transforma en «Cancelar» ni se mueve: en su sitio,
-            un doble clic cancelaría el cálculo recién pedido (ya cobrado) y,
-            si React reutilizara el elemento, el clic volvería a enviar el
-            formulario. «Cancelar» aparece a su izquierda; «Calcular» sigue en
-            el borde derecho, con ancho fijo, enfocable (aria-disabled) y un
-            segundo envío no hace nada. */}
-        {loading ? (
-          <button type="button" className="btn btn-soft" onClick={onCancel}>
-            <span className="optical">Cancelar</span>
           </button>
-        ) : null}
-        <button
-          id="route-submit"
-          type="submit"
-          className="btn btn-primary w-[7.75rem] shrink-0 px-2"
-          disabled={!canSubmit && !loading}
-          aria-disabled={loading || undefined}
-          aria-describedby="route-search-hint"
-        >
-          <span className="optical">
-            {loading ? "Calculando…" : "Calcular"}
-          </span>
-        </button>
-      </div>
-
-      {departure?.gauge ? (
-        <>
-          <DepartureGauge departure={departure} />
-          <FillTankToggle
-            checked={departure.gauge.fillTank}
-            disabled={departure.disabled}
-            onChange={departure.gauge.onFillTankChange}
-          />
-        </>
-      ) : departure ? (
-        <div className="route-departure">
-          <label
-            htmlFor="route-departure-level"
-            className="text-ink-2 shrink-0 text-[0.75rem] font-bold"
+          {/* «Calcular» no se transforma en «Cancelar» ni se mueve: en su sitio,
+              un doble clic cancelaría el cálculo recién pedido (ya cobrado) y,
+              si React reutilizara el elemento, el clic volvería a enviar el
+              formulario. «Cancelar» aparece a su izquierda; «Calcular» sigue en
+              el borde derecho, con ancho fijo, enfocable (aria-disabled) y un
+              segundo envío no hace nada. */}
+          {loading ? (
+            <button type="button" className="btn btn-soft" onClick={onCancel}>
+              <span className="optical">Cancelar</span>
+            </button>
+          ) : null}
+          <button
+            id="route-submit"
+            type="submit"
+            className="btn btn-primary w-[7.75rem] shrink-0 px-2"
+            disabled={!canSubmit && !loading}
+            aria-disabled={loading || undefined}
+            aria-describedby="route-search-hint"
           >
-            {departure.label}
-          </label>
-          <input
-            id="route-departure-level"
-            type="range"
-            disabled={departure.disabled}
-            min={departure.min}
-            max={departure.max}
-            step={1}
-            value={departure.percent}
-            onChange={(event) => departure.onChange(Number(event.target.value))}
-            aria-valuetext={`${departure.percent} %`}
-            className="route-departure-range min-w-0 flex-1"
-          />
-          <output
-            htmlFor="route-departure-level"
-            className="num text-ink w-11 shrink-0 text-right text-[0.8125rem] font-extrabold"
-          >
-            {departure.percent} %
-          </output>
+            <span className="optical">
+              {loading ? "Calculando…" : "Calcular"}
+            </span>
+          </button>
         </div>
       ) : null}
+      {showsTrip && !compact ? departureControl : null}
 
       <p
         id="route-search-hint"
-        className="text-muted min-h-4 px-1 text-[0.75rem] leading-4"
+        className={`text-muted min-h-4 px-1 text-[0.75rem] leading-4 ${compact && canSubmit ? "sr-only" : ""}`}
         role="status"
         aria-live="polite"
       >

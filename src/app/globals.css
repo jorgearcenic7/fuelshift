@@ -882,6 +882,14 @@ body:has(.route-workspace) {
   }
 }
 
+/* El HTML estático trae el buscador de escritorio: en móvil no se enseña hasta
+   que la aplicación arranca y lo cambia por la línea de reposo. */
+@media (max-width: 47.999rem) {
+  .route-search[data-compact="false"] {
+    visibility: hidden;
+  }
+}
+
 .route-places {
   display: flex;
   align-items: center;
@@ -3247,4 +3255,8 @@ body:has(.route-workspace) {
   padding-inline: 0.5rem;
   text-align: right;
   box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.route-departure[hidden] {
+  display: none;
 }

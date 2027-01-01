@@ -182,6 +182,11 @@ Gasolineras y cargadores comparten mapa, búsqueda y lista ([ADR 0010](docs/deci
 - **Escritorio (≥ 1024 px):** buscador y panel del viaje en una columna de 376 px a la
   izquierda; el resto es mapa. **Tableta:** el panel ocupa la franja inferior.
   **Móvil:** hoja inferior de tres posiciones bajo el buscador recogido.
+- **Buscador en móvil, por pasos:** en reposo, una línea («¿A dónde vas?») y el botón del
+  vehículo; al tocarla, salida y destino; con los dos puestos, los niveles del depósito, el
+  vehículo y «Calcular». La barra y los litros exactos se abren con «ajustar». Nunca ocupa
+  más de medio mapa salvo con las sugerencias o los ajustes abiertos. Tocar el mapa con
+  los campos vacíos vuelve al reposo.
 - **Buscador:** salida y destino como combobox; primero los municipios de los datos
   cargados y, aparte, «Direcciones · servicio externo» tras 700 ms de pausa, con la lupa
   o con Intro si ningún municipio coincide (máximo 8 automáticas por visita). Un

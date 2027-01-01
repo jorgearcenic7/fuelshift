@@ -55,6 +55,9 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 - El mapa abre con el buscador, el combustible y «Las más baratas cerca de mí», que centra la zona y
   muestra el ranking. El origen de los datos pasa a un desplegable.
+- Rutas abre con una sola línea, «¿A dónde vas?», y el mapa a la vista. Al tocarla salen la salida y el
+  destino, y con los dos puestos, el depósito y «Calcular». «Llenar el depósito en cada parada» queda
+  en el resultado.
 - Rutas quita los pasos iniciales y pliega el detalle de los datos que se envían.
 - Los créditos del mapa se pliegan a los 5 segundos en móvil; el botón «i» los muestra.
 - El Comparador parte de los precios medios del día, sin guardar nada hasta que se edita.

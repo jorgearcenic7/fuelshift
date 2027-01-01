@@ -2,6 +2,7 @@ import { expect, test, type Page } from "./fixtures";
 
 import {
   choosePlace,
+  expectDepartureLevel,
   isMobileProject,
   openPlanner,
   placeInput,
@@ -9,6 +10,7 @@ import {
   planMadridBarcelona,
   planTrip,
   setVehicle,
+  showVehicleButton,
   SMALL_TANK,
   stableBox,
 } from "./helpers";
@@ -96,9 +98,13 @@ test.describe("planificador de rutas", () => {
     ).toBeAttached();
   });
 
-  test("empieza sin resultados ni consultas", async ({ page }) => {
+  test("empieza sin resultados ni consultas", async ({ page }, testInfo) => {
     const log = await openPlanner(page);
-    await expect(page.getByRole("button", { name: "Calcular" })).toBeDisabled();
+    // En móvil «Calcular» llega con los dos lugares puestos.
+    const submit = page.getByRole("button", { name: "Calcular" });
+    if (isMobileProject(testInfo.project.name))
+      await expect(submit).toHaveCount(0);
+    else await expect(submit).toBeDisabled();
     await expect(panel(page)).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Ver todo el recorrido" }),
@@ -107,6 +113,27 @@ test.describe("planificador de rutas", () => {
       page.getByRole("button", { name: "Intercambiar salida y destino" }),
     ).toBeDisabled();
     expect(log).toEqual({ route: 0, legs: 0, autocomplete: 0, itinerary: 0 });
+  });
+
+  test("en móvil el buscador crece por pasos y deja ver el mapa", async ({
+    page,
+  }, testInfo) => {
+    test.skip(!isMobileProject(testInfo.project.name), "Solo móvil");
+    await openPlanner(page);
+    const card = page.locator("form.route-search");
+    const rest = page.getByRole("button", { name: "¿A dónde vas?" });
+    // Tocar el mapa con los campos vacíos vuelve a la línea de reposo.
+    await showVehicleButton(page);
+    await expect(rest).toBeVisible();
+    expect((await card.boundingBox())!.height).toBeLessThan(80);
+    await rest.click();
+    await expect(placeInput(page, "Salida")).toBeFocused();
+    await expect(page.getByRole("button", { name: "Calcular" })).toHaveCount(0);
+    await choosePlace(page, "Salida", "Madrid");
+    await choosePlace(page, "Destino", "Barcelona");
+    await expect(page.getByRole("button", { name: "Calcular" })).toBeVisible();
+    const map = (await page.locator(".route-workspace").boundingBox())!;
+    expect((await card.boundingBox())!.height).toBeLessThan(map.height / 2);
   });
 
   test("sugiere municipios locales al escribir sin consultar el servicio", async ({
@@ -455,7 +482,7 @@ test.describe("planificador de rutas", () => {
 
   test("valida, guarda y recuerda el vehículo", async ({ page }) => {
     await openPlanner(page);
-    const vehicle = page.getByRole("button", { name: /Vehículo/ });
+    const vehicle = await showVehicleButton(page);
     await vehicle.click();
     const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
     await expect(dialog).toBeVisible();
@@ -513,10 +540,10 @@ test.describe("planificador de rutas", () => {
       );
     });
     await openPlanner(page);
-    const vehicle = page.getByRole("button", { name: /Vehículo/ });
+    const vehicle = await showVehicleButton(page);
     await expect(vehicle).toContainText("Mi coche");
     await expect(vehicle).toContainText("Gasóleo A · 62 L");
-    await expect(page.locator("#route-departure-level")).toHaveValue("30");
+    await expectDepartureLevel(page, "30");
 
     await vehicle.click();
     const dialog = page.getByRole("dialog", { name: "Tu vehículo" });
@@ -566,7 +593,8 @@ test.describe("planificador de rutas", () => {
 
   test("retira el itinerario al cambiar el destino y prepara la vuelta", async ({
     page,
-  }) => {
+  }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
     const log = await openPlanner(page);
     await planMadridBarcelona(page);
     await page.getByRole("button", { name: "Planificar la vuelta" }).click();
@@ -578,7 +606,11 @@ test.describe("planificador de rutas", () => {
     const card = page.getByRole("form", { name: "Salida, destino y vehículo" });
     await expect(card).toContainText("Salida: Barcelona");
     await expect(card).toContainText("Destino: Madrid");
-    await expect(page.locator("#route-departure-level")).toBeFocused();
+    await expect(
+      mobile
+        ? page.getByRole("button", { name: "Reserva", exact: true })
+        : page.locator("#route-departure-level"),
+    ).toBeFocused();
     // La vuelta no se calcula sola: solo con «Calcular».
     expect(log.route).toBe(1);
 

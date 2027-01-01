@@ -230,7 +230,7 @@ export function PlaceField({
         {dot}
         <span className="sr-only">{label}: </span>
         <span className="min-w-0 flex-1 py-2">
-          <span className="text-ink block text-[0.9375rem] leading-5 font-semibold wrap-anywhere">
+          <span className="text-ink block text-[0.9375rem] leading-5 font-semibold wrap-anywhere max-md:truncate">
             {placeLabel(value)}
           </span>
           {/* Un municipio de la lista no es un punto exacto: se dice cuál. */}
