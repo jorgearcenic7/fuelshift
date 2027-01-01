@@ -30,6 +30,13 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 - Imagen nueva al compartir la web: el mapa de España dibujado con las gasolineras reales, coloreadas
   por su precio de gasolina 95 del 26-12-2026, y los cargadores en morado.
 
+### Corregido (tiempos de ruta)
+
+- Los viajes duraban de más: Oviedo → Rota salía en 10 h 42 min de conducción frente a las 8 h 15 min
+  de Google Maps. Se deja de usar el tráfico simulado de Geoapify y la ficha avisa de que no cuenta
+  atascos ([ADR 0024](docs/decisions/0024-tiempos-sin-trafico-simulado.md)). Requiere volver a
+  desplegar el Worker de rutas.
+
 ### Rutas: repostajes
 
 - Ninguna parada propone menos de 10 L (o medio depósito útil si es menor). Antes podían salir

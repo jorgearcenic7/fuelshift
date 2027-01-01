@@ -49,7 +49,7 @@ El comparador usa una tarifa eléctrica de ejemplo. El planificador muestra los 
 | [Comparador](https://fuelshift.pages.dev/comparador/)     | Calcula el gasto de gasolina, diésel y electricidad con tu consumo y kilometraje. Puedes usar un perfil de Rutas y combinar recarga doméstica y pública.                      |
 | [Estadísticas](https://fuelshift.pages.dev/estadisticas/) | Consulta medias, extremos, diferencias provinciales y coste de un depósito. «¿Lleno hoy o espero?» resume la tendencia reciente del histórico diario.                         |
 
-Los tiempos de viaje incluyen tráfico típico, paradas y descansos. Los cálculos de energía
+Los tiempos de viaje incluyen paradas y descansos, pero no atascos. Los cálculos de energía
 son estimaciones. Los favoritos, perfiles y descuentos se guardan en el navegador.
 
 ## Datos y actualización

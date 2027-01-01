@@ -237,20 +237,20 @@ describe("coste sin cota verificable", () => {
     }
   });
 
-  it("pide tráfico típico, sin recargo en la tabla de precios (ADR 0016)", async () => {
+  it("pide tiempos sin tráfico simulado (ADR 0024)", async () => {
     const harness = createHarness();
     await harness.send(post("/v1/route", trip));
     await harness.send(post("/v1/legs", tripLegs));
     const requests = harness.provider.stats().requests;
     const route = requests.find((r) => r.startsWith("/v1/routing?"));
     const matrices = requests.filter((r) => r.startsWith("/v1/routematrix?"));
-    expect(route).toContain("traffic=approximated");
+    expect(route).toContain("traffic=free_flow");
     expect(matrices.length).toBeGreaterThan(0);
     for (const matrix of matrices) {
-      expect(matrix).toContain('"traffic":"approximated"');
+      expect(matrix).toContain('"traffic":"free_flow"');
     }
     // El valor es fijo: el visitante no puede elegir otro modelo.
-    expect(requests.join(" ")).not.toContain("free_flow");
+    expect(requests.join(" ")).not.toContain("approximated");
   });
 });
 

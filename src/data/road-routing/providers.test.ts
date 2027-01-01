@@ -61,7 +61,7 @@ describe("Geoapify", () => {
     );
     expect(JSON.parse(String(calls[0].init.body))).toMatchObject({
       mode: "drive",
-      traffic: "approximated",
+      traffic: "free_flow",
       sources: [{ location: [-3.7, 40.4] }],
       targets: [{ location: [-3.6, 40.5] }, { location: [-3.5, 40.6] }],
     });
@@ -101,7 +101,7 @@ describe("Geoapify", () => {
     const url = new URL(calls[0].url);
     expect(url.origin + url.pathname).toBe("https://rutas.example/v1/routing");
     expect(url.searchParams.get("waypoints")).toBe("40.4,-3.7|40.5,-3.6");
-    expect(url.searchParams.get("traffic")).toBe("approximated");
+    expect(url.searchParams.get("traffic")).toBe("free_flow");
     expect(url.searchParams.has("apiKey")).toBe(false);
   });
 
