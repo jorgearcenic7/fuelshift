@@ -45,7 +45,7 @@ const PROVIDER = "geoapify" as const;
 const GEOAPIFY_MAX_MATRIX_CELLS = 1000;
 
 /** Modelo de velocidad de ruta y matriz: el mismo en ambas para no mezclar tiempos. */
-export const GEOAPIFY_TRAFFIC = "free_flow";
+const GEOAPIFY_TRAFFIC = "free_flow";
 
 const lonLat = ({ latitude, longitude }: Coordinates) => [longitude, latitude];
 

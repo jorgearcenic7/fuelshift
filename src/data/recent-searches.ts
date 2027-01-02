@@ -1,5 +1,5 @@
 export const RECENT_KEY = "fuelshift:lugares:v1";
-export const MAX_RECENT = 6;
+const MAX_RECENT = 6;
 // Un par de coordenadas escrito a mano es una ubicación precisa: no se guarda.
 const COORDINATES = /-?\d{1,3}[.,]\d{3,}\D+\d{1,3}[.,]\d{3,}/;
 export function parseRecent(raw: string | null): string[] {

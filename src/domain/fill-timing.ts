@@ -24,7 +24,7 @@ export interface FillTiming {
 }
 
 /** Cambio que se considera movimiento: un céntimo por litro. */
-export const TREND_THRESHOLD = 0.01;
+const TREND_THRESHOLD = 0.01;
 /** Ventaja mínima del día más barato: dos décimas de céntimo. */
 const WEEKDAY_THRESHOLD = 0.002;
 const MIN_WEEKS = 4;
