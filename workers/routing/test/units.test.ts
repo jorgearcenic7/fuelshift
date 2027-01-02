@@ -137,14 +137,14 @@ describe("política económica previa", () => {
     });
   });
 
-  it("un solo presupuesto de 2400 créditos por 24 h, bajo la cuota gratuita", () => {
+  it("un solo presupuesto de 2800 créditos por 24 h, bajo la cuota gratuita", () => {
     const { providerCredits, endpointCredits, windowMs } = DEFAULT_LIMITS;
     expect(windowMs).toBe(24 * 60 * 60 * 1000);
-    expect(providerCredits.geoapify).toBe(2400);
-    // ADR 0008: ruta 300 → 450 y matriz 1800 → 1650, sin ampliar el total.
+    expect(providerCredits.geoapify).toBe(2800);
+    // ADR 0027: ruta 450 → 550 y matriz 1650 → 1950.
     expect(endpointCredits).toEqual({
-      matrix: 1650,
-      routing: 450,
+      matrix: 1950,
+      routing: 550,
       autocomplete: 300,
     });
     expect(

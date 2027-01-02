@@ -397,9 +397,9 @@ describe("planTrip", () => {
     });
   });
 
-  it("degrada de forma tipada si el proveedor agota la cuota y cuenta lo enviado", async () => {
+  it("degrada de forma tipada si el proveedor falla y cuenta lo enviado", async () => {
     const road = fakeRoad(600, {
-      fail: { legs: new RoutingError("quota-exceeded", "Límite", "geoapify") },
+      fail: { legs: new RoutingError("timeout", "Tiempo", "geoapify") },
     });
     const result = await planTrip(
       road.provider,
@@ -407,7 +407,7 @@ describe("planTrip", () => {
     );
     expect(result).toMatchObject({
       status: "error",
-      error: { kind: "quota-exceeded" },
+      error: { kind: "timeout" },
     });
     if (result.status === "error") {
       expect(

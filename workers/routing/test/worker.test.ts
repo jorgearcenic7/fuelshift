@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { ROUTING_LIMIT_MESSAGE } from "@/domain/refuel/road-routing";
 
+import { DEFAULT_LIMITS } from "../src/limits";
 import {
   createHarness,
   get,
@@ -46,24 +47,24 @@ describe("presupuesto global bajo concurrencia", () => {
       ),
     );
 
-    // Cada búsqueda reserva 2 × 15 = 30 créditos de matriz (límite 1650).
+    // Cada búsqueda reserva 2 × 15 = 30 créditos de matriz (límite 1950).
     const counts = statusCounts(responses);
     expect(counts[200]).toBeGreaterThan(0);
-    expect(counts[200]).toBeLessThanOrEqual(55);
+    expect(counts[200]).toBeLessThanOrEqual(65);
     expect(
       responses.every((response) => [200, 429, 503].includes(response.status)),
     ).toBe(true);
     // La operación pendiente también puede cortar la ráfaga; después se
     // comprueba por separado que el saldo restante se agota y persiste.
-    while (harness.spent("matrix") < 1650) {
+    while (harness.spent("matrix") < 1950) {
       harness.advance(1001);
       await harness.send(
         post("/v1/legs", nearbyBody(), ipFor(4000 + harness.spent())),
       );
     }
-    expect(harness.spent("matrix")).toBe(1650);
-    expect(harness.spent()).toBeLessThanOrEqual(2400);
-    expect(harness.provider.stats().charged).toBeLessThanOrEqual(1650);
+    expect(harness.spent("matrix")).toBe(1950);
+    expect(harness.spent()).toBeLessThanOrEqual(2800);
+    expect(harness.provider.stats().charged).toBeLessThanOrEqual(1950);
     const rejected = await harness.send(
       post("/v1/legs", nearbyBody(), ipFor(9999)),
     );
@@ -90,10 +91,10 @@ describe("presupuesto global bajo concurrencia", () => {
     });
     await Promise.all(requests.map((request) => harness.send(request)));
 
-    expect(harness.spent("matrix")).toBeLessThanOrEqual(1650);
-    expect(harness.spent("routing")).toBeLessThanOrEqual(450);
+    expect(harness.spent("matrix")).toBeLessThanOrEqual(1950);
+    expect(harness.spent("routing")).toBeLessThanOrEqual(550);
     expect(harness.spent("autocomplete")).toBeLessThanOrEqual(300);
-    expect(harness.spent()).toBeLessThanOrEqual(2400);
+    expect(harness.spent()).toBeLessThanOrEqual(2800);
     // Todo lo que el proveedor habría cobrado está contabilizado.
     expect(harness.provider.stats().charged).toBe(harness.spent());
   });
@@ -109,6 +110,35 @@ describe("presupuesto global bajo concurrencia", () => {
     expect(counts[200]).toBeLessThanOrEqual(30);
     expect((counts[200] ?? 0) + (counts[429] ?? 0)).toBe(1000);
     expect(harness.provider.stats().calls).toBeLessThanOrEqual(60);
+  });
+});
+
+describe("varias personas a la vez", () => {
+  it("espera a que termine la otra operación en lugar de rechazar", async () => {
+    const harness = createHarness();
+    const responses = await Promise.all(
+      [1, 2].map((index) =>
+        harness.send(post("/v1/legs", nearbyBody(), ipFor(index))),
+      ),
+    );
+    expect(responses.map(({ status }) => status)).toEqual([200, 200]);
+    expect(harness.provider.stats().charged).toBe(harness.spent());
+  });
+
+  it("el límite por visitante se rechaza sin esperar", async () => {
+    let waits = 0;
+    const harness = createHarness({
+      limits: {
+        ...DEFAULT_LIMITS,
+        visitor: { ...DEFAULT_LIMITS.visitor, searchesPerMinute: 0 },
+      },
+      wait: async () => {
+        waits += 1;
+      },
+    });
+    const response = await harness.send(post("/v1/legs", nearbyBody()));
+    expect(response.status).toBe(429);
+    expect(waits).toBe(0);
   });
 });
 

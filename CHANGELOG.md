@@ -7,6 +7,15 @@ Todos los cambios relevantes de FuelShift. El formato sigue
 
 ## [Sin publicar]
 
+### Añadido (Rutas con mucha gente)
+
+- Modo de reserva: si se agotan los créditos que miden el desvío a cada gasolinera, Rutas sigue con la ruta
+  real y desvíos aproximados por lo alto, y lo avisa. Se puede confirmar con la ruta real
+  ([ADR 0027](docs/decisions/0027-modo-de-reserva.md)).
+- El presupuesto de Geoapify pasa de 2400 a 2800 créditos cada 24 horas, bajo los 3000 gratuitos.
+- Si otra persona está calculando en ese instante, el servicio espera unos segundos en vez de dar error.
+  Requiere desplegar el Worker de rutas.
+
 ### Corregido (gasolineras cerradas)
 
 - Rutas podía proponer una gasolinera cerrada. Ahora cuenta la hora a la que llegas a cada una, descarta

@@ -944,10 +944,13 @@ function ItineraryTimeline({
   onFocusStop,
   departAt,
   calculatedAt,
+  approximateAccess,
 }: {
   alternative: AlternativeView<Station>;
   departAt: number | null;
   calculatedAt: string;
+  /** Modo de reserva: el desvío de cada parada no está medido por carretera. */
+  approximateAccess: boolean;
   originName: string;
   destinationName: string;
   vocabulary: EnergyVocabulary;
@@ -959,6 +962,10 @@ function ItineraryTimeline({
   const unit = vocabulary.unit;
   const priceUnit = `€/${unit}`;
   const arrivals = departAt === null ? null : stopArrivals(itinerary, departAt);
+  const approximate =
+    approximateAccess &&
+    itinerary.stops.length > 0 &&
+    itinerary.validation !== "validated";
   const usesReserve =
     itinerary.stops.length > 0 &&
     itinerary.stops[0].arrivalFuel < itinerary.reserve - 0.05;
@@ -973,6 +980,18 @@ function ItineraryTimeline({
       >
         Itinerario
       </h3>
+      {approximate ? (
+        <p
+          className="rounded-2xl bg-amber-50 px-4 py-3 text-[0.8125rem] leading-5 text-amber-950"
+          data-approximate-notice
+        >
+          <strong className="font-extrabold">Desvíos aproximados.</strong> Ahora
+          mismo no quedan consultas gratuitas para medir el desvío por
+          carretera. La ruta es real, pero el desvío a cada gasolinera es un
+          cálculo nuestro, por lo alto. Antes de salir, confírmalo con la ruta
+          real.
+        </p>
+      ) : null}
       {usesReserve ? (
         <p
           className="bg-mist/70 text-ink-2 rounded-2xl px-4 py-3 text-[0.8125rem] leading-5"
@@ -1076,7 +1095,8 @@ function ItineraryTimeline({
                   </span>
                   {stop.detour ? (
                     <span>
-                      +{formatDuration(stop.detour.durationSeconds)} de desvío
+                      {approximate ? "unos " : "+"}
+                      {formatDuration(stop.detour.durationSeconds)} de desvío
                     </span>
                   ) : null}
                   <span>{formatDuration(stop.refuelSeconds)} parado</span>
@@ -1673,6 +1693,7 @@ export function TripPlanDetails(props: TripPlanDetailsProps) {
         alternative={selected}
         departAt={plan.session.departAt}
         calculatedAt={plan.route.computedAt}
+        approximateAccess={plan.session.approximateAccess}
         originName={props.originName}
         destinationName={props.destinationName}
         vocabulary={vocabulary}

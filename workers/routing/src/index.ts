@@ -60,6 +60,8 @@ export interface Deps {
   fetch?: typeof fetch;
   limits?: RoutingLimits;
   now?: () => number;
+  /** Espera entre intentos de reserva; las pruebas la sustituyen. */
+  wait?: (ms: number) => Promise<void>;
   /**
    * `ctx.waitUntil` de Cloudflare: mantiene viva la operación (llamadas y
    * liquidación) aunque el visitante corte la conexión, para que ninguna
@@ -190,7 +192,16 @@ interface Context {
   visitor: string;
   limits: RoutingLimits;
   http: HttpOptions;
+  wait: (ms: number) => Promise<void>;
 }
+
+/**
+ * Solo hay una operación facturable a la vez. Si otra está en curso se espera un
+ * momento en lugar de rechazar: con varias personas a la vez casi todas coinciden.
+ */
+const BUSY_ATTEMPTS = 8;
+const BUSY_WAIT_MS = 350;
+const BUSY: readonly DenyReason[] = ["concurrency", "global-second"];
 
 async function budgetCall(
   context: Context,
@@ -217,11 +228,25 @@ async function reserve(
   context: Context,
   input: Omit<ReserveInput, "visitor" | "provider">,
 ) {
-  const result = (await budgetCall(context, "/reserve", {
-    ...input,
-    visitor: context.visitor,
-    provider: "geoapify",
-  })) as ReserveResult;
+  const attempt = async () =>
+    (await budgetCall(context, "/reserve", {
+      ...input,
+      visitor: context.visitor,
+      provider: "geoapify",
+    })) as ReserveResult;
+  let result = await attempt();
+  for (
+    let i = 1;
+    i < BUSY_ATTEMPTS &&
+    input.action !== "retry" &&
+    result?.ok === false &&
+    BUSY.includes(result.reason);
+    i += 1
+  ) {
+    // Con algo de azar, para que quienes esperan no vuelvan todos a la vez.
+    await context.wait(BUSY_WAIT_MS * (1 + Math.random()));
+    result = await attempt();
+  }
   if (!result || result.ok !== true || !Array.isArray(result.ids)) {
     throw new ApiError(
       result && result.ok === false
@@ -537,6 +562,7 @@ export async function handleRequest(
         retries: 0,
         timeoutMs: limits.providerTimeoutMs,
       },
+      wait: deps.wait ?? ((ms) => new Promise((done) => setTimeout(done, ms))),
     };
     const work =
       route === "legs"

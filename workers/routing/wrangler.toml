@@ -15,7 +15,7 @@ GEOAPIFY_ENABLED = "false"
 # Matriz y ruta no tienen cota de coste previa (recargo por distancia). Solo se habilitan
 # con el valor exacto "confirmada-por-escrito": Geoapify confirmó por escrito el
 # 27-11-2026 que superar la cuota Free no genera cargos (HTTP 429). Cualquier otro valor
-# las bloquea. Presupuesto propio: 2400 créditos por cada 24 h (ADR 0007).
+# las bloquea. Presupuesto propio: 2800 créditos por cada 24 h (ADR 0027).
 # Estos valores del repositorio quedan desactivados: la activación se hace con --var al
 # desplegar, de modo que un despliegue sin ellas vuelve al estado seguro.
 GEOAPIFY_CHARGE_GUARANTEE = "ninguna"

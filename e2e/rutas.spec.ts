@@ -798,6 +798,21 @@ test.describe("hallazgos de la revisión", () => {
     expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
   });
 
+  test("sin créditos para los desvíos sigue con desvíos aproximados", async ({
+    page,
+  }, testInfo) => {
+    const mobile = isMobileProject(testInfo.project.name);
+    const log = await openPlanner(page, { legsQuota: true });
+    await setVehicle(page, { percent: "25" });
+    await planMadridBarcelona(page);
+    await expandPanel(page, mobile);
+    const notice = panel(page).locator("[data-approximate-notice]");
+    await expect(notice).toContainText("Desvíos aproximados");
+    await expect(stops(page).first()).toContainText(/unos \d+ min de desvío/);
+    await expect(panel(page).getByText("Estimado").first()).toBeVisible();
+    expect(log).toMatchObject({ route: 1, legs: 1, itinerary: 0 });
+  });
+
   test("avisa si falta alguna provincia", async ({ page }, testInfo) => {
     const mobile = isMobileProject(testInfo.project.name);
     // Soria no se descarga: el plan solo compara las provincias cargadas.

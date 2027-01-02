@@ -180,6 +180,7 @@ export function createHarness(
     roadFactor?: number;
     env?: Partial<Env>;
     failingStorage?: () => boolean;
+    wait?: Deps["wait"];
   } = {},
 ) {
   const limits = { ...DEFAULT_LIMITS, ...options.limits };
@@ -208,7 +209,13 @@ export function createHarness(
     ...options.env,
   };
   budget = new RoutingBudget({ storage }, env, limits, now);
-  const deps: Deps = { fetch: provider.fetch, limits, now };
+  const deps: Deps = {
+    fetch: provider.fetch,
+    limits,
+    now,
+    // Sin esperas reales: el intento siguiente llega enseguida.
+    wait: options.wait ?? (() => new Promise((done) => setTimeout(done, 0))),
+  };
 
   const spent = (endpoint?: string) => {
     const exists = db
