@@ -15,7 +15,7 @@ import {
   type FuelCode,
   type Station,
 } from "@/domain/stations";
-import type { PlanningEdge, PlanningGraph } from "./graph";
+import type { EdgeSource, PlanningEdge, PlanningGraph } from "./graph";
 import { closedOnArrival } from "./opening";
 import { FIRST_LEG_FLOOR, FIRST_LEG_MARGIN_KM } from "./first-leg";
 import { fuelForDistance, type FuelModel } from "./optimizer";
@@ -174,14 +174,16 @@ export function inconsistencyToleranceMeters(routeMeters: number): number {
   return Math.max(1500, routeMeters * 0.01);
 }
 
-const providerEdge = (leg: RoadLeg): PlanningEdge => ({
+const edgeFrom = (leg: RoadLeg, source: EdgeSource): PlanningEdge => ({
   ...leg,
-  source: "provider",
+  source,
 });
 
 export function buildCorridorModel<T extends Station>(
   route: RoadRoute,
   candidates: readonly CorridorCandidate<T>[],
+  /** Procedencia de los accesos; `estimate` en el modo de reserva (ADR 0027). */
+  accessSource: EdgeSource = "provider",
 ): CorridorModel<T> {
   const L = route.leg.distanceMeters;
   const T0 = route.leg.durationSeconds;
@@ -256,10 +258,12 @@ export function buildCorridorModel<T extends Station>(
   return {
     graph: {
       nodes: located.map(({ station, price }) => ({ id: station.id, price })),
-      direct: providerEdge(route.leg),
-      fromOrigin: located.map(({ toStation }) => providerEdge(toStation)),
+      direct: edgeFrom(route.leg, "provider"),
+      fromOrigin: located.map(({ toStation }) =>
+        edgeFrom(toStation, accessSource),
+      ),
       toDestination: located.map(({ fromStation }) =>
-        providerEdge(fromStation),
+        edgeFrom(fromStation, accessSource),
       ),
       between,
     },

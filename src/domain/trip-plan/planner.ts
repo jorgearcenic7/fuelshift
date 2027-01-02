@@ -7,6 +7,7 @@ import {
 } from "@/domain/refuel/road-routing";
 import type { Coordinates, Station } from "@/domain/stations";
 import { createPlanCoordinator } from "./coordinator";
+import { approximateCorridorLegs } from "./approximate-legs";
 import {
   buildCorridorModel,
   CORRIDOR_PRESELECTION,
@@ -128,6 +129,8 @@ export interface PlanSession<T extends Station> {
   departAt: number | null;
   /** Gasolineras del recorrido descartadas por estar cerradas al llegar. */
   closedStations: number;
+  /** Modo de reserva: el acceso a las gasolineras es aproximado (ADR 0027). */
+  approximateAccess: boolean;
   corridor: CorridorModel<T> | null;
   windows: CorridorWindow[];
   /** Combustible al salir con el que se eligieron las candidatas. */
@@ -338,6 +341,7 @@ export async function planTrip<T extends Station>(
       route,
       departAt: request.departAt ?? null,
       closedStations: 0,
+      approximateAccess: false,
       corridor: null,
       searchedFuel: request.conditions.initialFuel,
       windows: [],
@@ -383,14 +387,23 @@ export async function planTrip<T extends Station>(
       account.ledger,
       provider.id,
     );
+    const points = candidates.map((candidate) => candidate.station.location);
+    let approximateAccess = false;
     const legs = await requestCorridorLegs(
       provider,
       origin,
       destination,
-      candidates.map((candidate) => candidate.station.location),
+      points,
       account,
       request.signal,
-    );
+    ).catch((error: unknown) => {
+      // Sin créditos compartidos para los accesos se aproximan en local. Un
+      // límite por visitante u otro fallo sigue siendo un error.
+      if (!(error instanceof RoutingError && error.kind === "quota-exceeded"))
+        throw error;
+      approximateAccess = true;
+      return approximateCorridorLegs(route, points);
+    });
 
     const corridor = buildCorridorModel(
       route,
@@ -400,10 +413,12 @@ export async function planTrip<T extends Station>(
         toStation: legs.toSite[index],
         fromStation: legs.fromSite[index],
       })),
+      approximateAccess ? "estimate" : "provider",
     );
     return evaluate({
       ...base,
       corridor,
+      approximateAccess,
       closedStations: preselection.closed,
       windows: preselection.windows,
       credits: account.ledger,

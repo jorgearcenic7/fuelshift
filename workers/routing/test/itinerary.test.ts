@@ -246,13 +246,13 @@ describe("protección de cuotas con itinerarios", () => {
       );
       harness.advance(31_000);
     }
-    expect(harness.spent("routing")).toBeLessThanOrEqual(450);
-    expect(harness.spent()).toBeLessThanOrEqual(2400);
+    expect(harness.spent("routing")).toBeLessThanOrEqual(550);
+    expect(harness.spent()).toBeLessThanOrEqual(2800);
     expect(harness.provider.stats().charged).toBeLessThanOrEqual(
       harness.spent(),
     );
     // Solo una operación en curso a la vez: la ráfaga no lanza llamadas en paralelo.
-    expect(harness.provider.stats().calls).toBeLessThanOrEqual(450 / 6);
+    expect(harness.provider.stats().calls).toBeLessThanOrEqual(550 / 6);
   }, 30_000);
 
   it("un timeout conserva la reserva completa y el reintento se reserva aparte", async () => {

@@ -146,6 +146,8 @@ export interface RoutingMockOptions {
   validationScenario?: Exclude<RoutingScenario, "ok">;
   /** Worker anterior a la ADR 0008: sin `legs` y `vias` rechazado con 400. */
   legacyWorker?: boolean;
+  /** Créditos de la matriz agotados: la ruta responde y los tramos no. */
+  legsQuota?: boolean;
 }
 
 export async function mockRouting(
@@ -198,6 +200,11 @@ export async function mockRouting(
       if (url.pathname === "/v1/legs") log.legs += 1;
       const { status, error } = ERRORS[scenario];
       return json(route, status, { error, message: error });
+    }
+
+    if (options.legsQuota && url.pathname === "/v1/legs") {
+      log.legs += 1;
+      return json(route, 503, { error: "quota", message: "quota" });
     }
 
     const body = request.postDataJSON() as {

@@ -31,7 +31,8 @@ alternativas descartadas y sus consecuencias. Explican **por qué** el sistema e
 | [0023](0023-imagenes-en-sugerencias.md)          | Imágenes en Sugerencias, dentro de la misma base D1                     | Aceptada              |
 | [0024](0024-tiempos-sin-trafico-simulado.md)     | Tiempos de ruta sin el tráfico simulado de Geoapify                     | Aceptada              |
 | [0025](0025-salir-con-la-reserva.md)             | Usar la reserva para llegar a la primera gasolinera                     | Aceptada              |
-| [0026](0026-horario-a-la-llegada.md)             | Descartar en Rutas las gasolineras cerradas a la llegada                | Propuesta             |
+| [0026](0026-horario-a-la-llegada.md)             | Descartar en Rutas las gasolineras cerradas a la llegada                | Aceptada              |
+| [0027](0027-modo-de-reserva.md)                  | Modo de reserva de Rutas y 2800 créditos cada 24 h                      | Propuesta             |
 
 La ADR 0011 aprueba el diseño D1–D7. Su [plan histórico](../planificador-electrico-plan.md)
 registra el orden de implementación; el código y el [CHANGELOG](../../CHANGELOG.md)

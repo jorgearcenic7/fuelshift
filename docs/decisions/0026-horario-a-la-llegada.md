@@ -1,6 +1,6 @@
 # 0026. Horario de las gasolineras a la hora de llegada
 
-Estado: propuesta el 2-1-2027 a petición del propietario; se acepta con la fusión de su PR. Solo afecta a los
+Estado: **Aceptada**. Propuesta el 2-1-2027 a petición del propietario y aceptada con la fusión de su PR. Solo afecta a los
 vehículos de combustión.
 
 ## Contexto

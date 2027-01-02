@@ -129,12 +129,12 @@ El objetivo es **0 €/mes** con Pages, Workers, Cloudflare One, D1 y los servic
 del proyecto. El presupuesto depende de las cuotas compartidas y de la configuración de
 cada proveedor. [Límites y seguimiento](docs/cuotas-servicios.md)
 
-| Recurso      | Límite de referencia                                                |
-| ------------ | ------------------------------------------------------------------- |
-| Workers Free | 100 000 peticiones al día por cuenta y 10 ms de CPU por invocación. |
-| Pages Free   | 20 000 archivos por sitio y 25 MiB por archivo.                     |
-| D1 Free      | 5 millones de filas leídas y 100 000 escritas al día por cuenta.    |
-| Geoapify     | FuelShift limita el uso a 2 400 créditos por ventana de 24 horas.   |
+| Recurso      | Límite de referencia                                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Workers Free | 100 000 peticiones al día por cuenta y 10 ms de CPU por invocación.                                                                 |
+| Pages Free   | 20 000 archivos por sitio y 25 MiB por archivo.                                                                                     |
+| D1 Free      | 5 millones de filas leídas y 100 000 escritas al día por cuenta.                                                                    |
+| Geoapify     | FuelShift limita el uso a 2 800 créditos por ventana de 24 horas. Si se agotan los de medir desvíos, Rutas los aproxima y lo avisa. |
 
 ## Desarrollo local
 

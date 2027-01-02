@@ -66,14 +66,14 @@ export interface RoutingLimits {
 export const DEFAULT_LIMITS: RoutingLimits = {
   windowMs: 24 * 60 * 60 * 1000,
   retentionMs: 48 * 60 * 60 * 1000,
-  // Margen de 600 créditos sobre la cuota gratuita, por disponibilidad: el
+  // Margen de 200 créditos sobre la cuota gratuita (ADR 0027), por disponibilidad: el
   // recargo por distancia no tiene cota previa y la liquidación de la última
   // operación admitida puede superar el presupuesto. Sin la garantía escrita
   // del proveedor solo se reservan costes fijos (costs.ts).
-  providerCredits: { geoapify: 2400 },
-  // ADR 0008: la validación de itinerarios traslada gasto de la matriz a la
-  // ruta. El total sigue en 2400.
-  endpointCredits: { matrix: 1650, routing: 450, autocomplete: 300 },
+  providerCredits: { geoapify: 2800 },
+  // ADR 0027: al agotarse la matriz, Rutas sigue con accesos aproximados y solo
+  // gasta ruta; por eso su parte también crece.
+  endpointCredits: { matrix: 1950, routing: 550, autocomplete: 300 },
   maxCreditsPerReservation: 120,
   visitor: {
     // ADR 0022: una planificación con sus dos confirmaciones usa cuatro.
