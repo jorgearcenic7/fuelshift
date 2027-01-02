@@ -1,6 +1,6 @@
 # 0027. Modo de reserva de Rutas y 2800 créditos cada 24 horas
 
-Estado: propuesta el 2-1-2027 a petición del propietario; se acepta con la fusión de su PR. Sustituye el
+Estado: **Aceptada**. Propuesta el 2-1-2027 a petición del propietario y aceptada con la fusión de su PR. Sustituye el
 presupuesto y el reparto de las ADR [0007](0007-intermediario-de-rutas.md) y
 [0008](0008-motor-de-varias-paradas.md). No cambia los límites por visitante
 ([0022](0022-limites-por-visitante-rutas.md)).
