@@ -10,6 +10,9 @@ describe("CSP de servicios desactivados por defecto", () => {
   it("conserva exactamente la CSP actual sin configuración", () => {
     expect(serviceHeaders(base, {})).toBe(base);
   });
+  it("exige HTTPS durante un año", () => {
+    expect(base).toContain("Strict-Transport-Security: max-age=31536000");
+  });
   it("permite solo los orígenes necesarios al activar servicios", () => {
     const result = serviceHeaders(base, {
       NEXT_PUBLIC_WEB_ANALYTICS_ENABLED: "true",
