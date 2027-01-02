@@ -29,6 +29,11 @@ Todos los cambios relevantes de FuelShift. El formato sigue
   11.533 gasolineras y un trazado de prueba de 895 km y 6.000 puntos baja de 3,2 s a 0,09 s, con las
   mismas elegidas.
 
+### Seguridad
+
+- Actualizadas `ws`, `js-yaml` y `minimatch`, herramientas de desarrollo con fallos conocidos.
+- La web envía HSTS. [Revisión completa](docs/security-audit.md).
+
 ## [1.4.0] — 2027-01-01
 
 Reúne las PR #145–#161 desde la 1.3.0. Las [notas de la versión](docs/release-notes-v1.4.0.md)

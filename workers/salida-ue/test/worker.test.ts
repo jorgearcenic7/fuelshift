@@ -216,6 +216,7 @@ describe("salida UE: reenvío", () => {
       });
       const response = await worker.fetch(authorized(path, { method }), env);
       expect(response.status).toBe(502);
+      expect(response.headers.get("x-content-type-options")).toBe("nosniff");
       expect(await response.json()).toEqual({
         error: `${provider} no respondió desde la UE.`,
       });

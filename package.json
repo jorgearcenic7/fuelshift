@@ -30,7 +30,10 @@
   },
   "overrides": {
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.18"
+      "minimatch": "11.0.33"
+    },
+    "miniflare": {
+      "ws": "8.23.4"
     }
   },
   "dependencies": {
@@ -52,7 +55,7 @@
     "esbuild": "0.28.2",
     "eslint": "9.39.1",
     "eslint-config-next": "16.4.6",
-    "js-yaml": "4.3.2",
+    "js-yaml": "4.4.1",
     "playwright-core": "1.64.0",
     "prettier": "3.6.2",
     "prettier-plugin-tailwindcss": "0.7.1",

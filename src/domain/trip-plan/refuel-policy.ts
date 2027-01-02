@@ -23,7 +23,7 @@ import {
  */
 
 /** Mínimo por parada: 10 L (o kg), o medio depósito útil si es menor. */
-export const MIN_STOP_PURCHASE = 10;
+const MIN_STOP_PURCHASE = 10;
 
 export function minStopPurchase(tankCapacity: number, reserve: number): number {
   return Math.min(MIN_STOP_PURCHASE, Math.max(0, tankCapacity - reserve) / 2);

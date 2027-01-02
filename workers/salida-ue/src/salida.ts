@@ -75,6 +75,7 @@ function json(status: number, body: unknown): Response {
     headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
+      "x-content-type-options": "nosniff",
     },
   });
 }
@@ -203,6 +204,7 @@ export class SalidaUE {
 
     const headers = pickHeaders(upstream.headers, FORWARDED_RESPONSE_HEADERS);
     headers.set("x-fuelshift-salida", "ue");
+    headers.set("x-content-type-options", "nosniff");
     return new Response(upstream.body, { status: upstream.status, headers });
   }
 

@@ -20,7 +20,7 @@ export const DISCOUNT_LIMITS: Record<DiscountKind, number> = {
   percent: 30,
 };
 
-export function isValidDiscount(value: unknown): value is BrandDiscount {
+function isValidDiscount(value: unknown): value is BrandDiscount {
   if (!value || typeof value !== "object") return false;
   const { brand, kind, value: amount } = value as Record<string, unknown>;
   return (

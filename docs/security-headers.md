@@ -12,6 +12,7 @@ cabeceras de todas.
 | Cabecera                                   | Valor                             | Motivo                                                                                       |
 | ------------------------------------------ | --------------------------------- | -------------------------------------------------------------------------------------------- |
 | `Content-Security-Policy`                  | Ver la tabla siguiente            | Limita de dónde se cargan scripts, estilos, imágenes y conexiones.                           |
+| `Strict-Transport-Security`                | `max-age=31536000`                | El navegador usa solo HTTPS durante un año.                                                  |
 | `X-Content-Type-Options`                   | `nosniff`                         | El navegador no reinterpreta el tipo de los archivos.                                        |
 | `X-Frame-Options`                          | `DENY`                            | Impide incrustar la web en marcos de otros sitios (clickjacking), junto a `frame-ancestors`. |
 | `Referrer-Policy`                          | `strict-origin-when-cross-origin` | A otros sitios solo se envía el origen, nunca la ruta ni la búsqueda.                        |
@@ -86,5 +87,6 @@ protocolos distintos de HTTPS; no añade comodines ni modifica `frame-ancestors`
 Revisar CSP, privacidad y comportamiento real del navegador conjuntamente antes
 de autorizar la publicación. Véanse [analítica](analitica.md) y ADR 0013.
 
-- `*.pages.dev` está en la lista de precarga HSTS del dominio `.dev`, así que no hace falta
-  `Strict-Transport-Security`. Si se usa un dominio propio, conviene añadirla.
+- `Strict-Transport-Security` no lleva `includeSubDomains` ni `preload`: `.dev` ya está entero en la lista
+  de precarga de los navegadores, así que la cabecera solo refuerza esa protección. Con un dominio propio,
+  revisar ambos valores.

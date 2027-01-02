@@ -1,5 +1,19 @@
 # Auditoría de seguridad del frontend — 16/11/2026
 
+## Revisión general, 2/1/2027
+
+Revisión de 18 puntos: claves, entorno, panel, sesiones, permisos, validación, XSS, límites, CORS, cabeceras,
+errores, dependencias, archivos expuestos, D1 e historial de Git. Sin fallos graves.
+
+- **Dependencias de desarrollo**: `ws` 8.23.4 (con un override de Miniflare), `js-yaml` 4.4.1 y `minimatch`
+  11.0.33. `npm audit` queda sin avisos. Las de producción ya no tenían ninguno. Retirar el override de `ws`
+  cuando Miniflare pida una versión corregida.
+- **Cabeceras**: HSTS en la web y `nosniff` en la salida por la UE, que se aplicará en su próximo despliegue.
+- **Historial de Git**: búsqueda por patrones en todas las ramas, sin secretos reales. Dos archivos `.env` de
+  noviembre solo contenían la URL pública de Rutas.
+- **Se mantiene a propósito**: `script-src 'unsafe-inline'` ([motivo](security-headers.md)) y la analítica sin
+  límite por IP, para no tratar ese dato ([ADR 0014](decisions/0014-analitica-privada.md)).
+
 ## Seguimiento de dependencias · 19/12/2026
 
 La corrección de cierre actualiza las dependencias transitivas afectadas y solo

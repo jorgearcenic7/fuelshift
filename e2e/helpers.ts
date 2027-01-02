@@ -29,7 +29,7 @@ export async function openPlanner(
 }
 
 /** En móvil el buscador empieza en una línea: se abre como haría una persona. */
-export async function openSearch(page: Page) {
+async function openSearch(page: Page) {
   const rest = page.getByRole("button", { name: "¿A dónde vas?" });
   await expect(page.locator("form.route-search")).toBeVisible({
     timeout: 45_000,
